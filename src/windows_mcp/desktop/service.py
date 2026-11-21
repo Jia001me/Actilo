@@ -11,7 +11,6 @@ from windows_mcp.vdm.core import (
 )
 from windows_mcp.desktop.views import DesktopState, Window, Browser, Status, Size, Display
 from windows_mcp.tree.views import BoundingBox, TreeElementNode, TreeState
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from PIL import ImageFont, ImageDraw, Image
 from windows_mcp.tree.service import Tree
@@ -660,12 +659,7 @@ class Desktop:
             if matched_app:
                 matched_name = matched_app[0]
         if appid is None:
-            # Not in the Start menu: fall back to executables on PATH (notepad, calc, mspaint...).
-            import shutil
-
-            exe = shutil.which(name) or shutil.which(f"{name}.exe")
-            if exe:
-                return self._shell_execute(exe)
+            # PATH executables were already tried above.
             return (f"{name.title()} not found in the Start menu or on PATH.", 1, 0)
         if os.path.exists(appid) or "\\" in appid:
             return self._shell_execute(resolve_known_folder_guid_path(appid))
@@ -834,13 +828,19 @@ class Desktop:
 
             finally:
                 for tid in reversed(attached_threads):
-                    win32process.AttachThreadInput(current_tid, tid, False)
+                    try:
+                        win32process.AttachThreadInput(current_tid, tid, False)
+                    except Exception as e:
+                        # A thread may have exited; still detach the remaining ones.
+                        logger.debug(f"AttachThreadInput detach failed for thread {tid}: {e}")
 
         except Exception as e:
             logger.exception(f"Failed to bring window to top: {e}")
 
     def get_coordinates_from_label(self, label: int) -> tuple[int, int]:
         tree_state = self.desktop_state.tree_state
+        if label < 0:
+            raise IndexError(f"Label {label} out of range")
         if label < len(tree_state.interactive_nodes):
             element_node = tree_state.interactive_nodes[label]
         else:
@@ -860,6 +860,8 @@ class Desktop:
 
         results = []
         for label in labels:
+            if label < 0:
+                raise IndexError(f"Label {label} out of range")
             if label < interactive_len:
                 element_node = interactive_nodes[label]
             else:
@@ -941,16 +943,19 @@ class Desktop:
         except Exception:
             pass
         uia.SetClipboardText(text)
-        # Tiny pause so the OS clipboard write settles before Ctrl+V reads.
-        sleep(0.05)
-        native_input.press_keys("ctrl+v")
-        sleep(0.15)
-        # Restore prior clipboard so we don't surprise other tools.
-        if prior is not None:
-            try:
-                uia.SetClipboardText(prior)
-            except Exception:
-                pass
+        try:
+            # Tiny pause so the OS clipboard write settles before Ctrl+V reads.
+            sleep(0.05)
+            native_input.press_keys("ctrl+v")
+            sleep(0.15)
+        finally:
+            # Restore the prior clipboard even if Ctrl+V failed, so the pasted text
+            # (possibly sensitive) never lingers on the clipboard.
+            if prior is not None:
+                try:
+                    uia.SetClipboardText(prior)
+                except Exception:
+                    pass
 
     def scroll(
         self,
@@ -1056,8 +1061,9 @@ class Desktop:
         """Press a key combination ("ctrl+s", "alt+f4") or a sequence ("ctrl+k ctrl+s")."""
         native_input.press_keys(shortcut, repeat=repeat)
 
-    def multi_select(self, press_ctrl: bool | str = False, locs: list[tuple[int, int]] = []):
+    def multi_select(self, press_ctrl: bool | str = False, locs: list[tuple[int, int]] | None = None):
         press_ctrl = truthy(press_ctrl)
+        locs = locs or []
         flash_overlay.cancel_active_flash()
         # Ctrl is held for the whole sequence and always released, even if a click fails.
         with native_input.hold("ctrl") if press_ctrl else nullcontext():
@@ -1450,9 +1456,13 @@ class Desktop:
                 label_y = bottom + 2
             draw_label(label_text, label_x, label_y, color)
 
-        # Draw annotations in parallel
-        with ThreadPoolExecutor() as executor:
-            executor.map(draw_annotation, range(len(nodes)), nodes)
+        # Draw sequentially: Pillow's ImageDraw/FreeType font are not thread-safe, and the work is
+        # tiny. One bad node must not lose the whole screenshot, but it is logged, not swallowed.
+        for index, node in enumerate(nodes):
+            try:
+                draw_annotation(index, node)
+            except Exception:
+                logger.debug("Could not annotate element %s", index, exc_info=True)
 
         # Draw cursor highlight if pos provided
         if cursor_pos:

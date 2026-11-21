@@ -3,6 +3,7 @@
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +53,36 @@ def test_token_default_owner_is_accepted_for_administrator_created_directory(tmp
     monkeypatch.setattr(win32security, "GetTokenInformation", lambda token, kind: administrator if kind == win32security.TokenOwner else original(token, kind))
     monkeypatch.setattr(win32security, "GetNamedSecurityInfo", lambda *args: SimpleNamespace(GetSecurityDescriptorOwner=lambda: administrator))
     settings.validate(settings.value)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows drive letters")
+def test_nonexistent_drive_is_rejected_instead_of_hanging(tmp_path):
+    import string
+    import threading
+    home = tmp_path / "home"
+    settings = SettingsService(home, env={"LOCALAPPDATA": str(home / "AppData")})
+    free = next(letter for letter in reversed(string.ascii_uppercase) if not os.path.exists(f"{letter}:\\"))
+    outcome = []
+
+    def attempt():
+        try:
+            settings.scoped_directory(Path(f"{free}:\\ActiloData"))
+        except ManagerError as exc:
+            outcome.append(exc)
+
+    worker = threading.Thread(target=attempt, daemon=True)
+    worker.start()
+    worker.join(10)
+    assert not worker.is_alive(), "scoped_directory looped forever on a missing drive"
+    assert outcome
+
+
+def test_client_discovery_does_not_alias_the_settings_dictionary(tmp_path):
+    from installer.detection import ClientDiscovery
+    live = {"codex": "C:/a.exe"}
+    discovery = ClientDiscovery(tmp_path, live)
+    discovery.overrides["claude"] = "C:/b.exe"
+    assert live == {"codex": "C:/a.exe"}
 
 
 def test_settings_roundtrip_and_unsupported_environment(tmp_path):

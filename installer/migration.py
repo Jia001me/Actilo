@@ -5,6 +5,7 @@ fingerprint. Unknown or edited integrations abort before any destructive step.
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -325,7 +326,16 @@ def prepare(service, target, payload, *, registered=None, stop=stop_owned):
                 if file_hash(path) != rows[str(path.absolute())]["before"]:
                     raise ManagerError("INSTALL_PLAN_CHANGED", "旧程序在备份后发生变化，未继续迁移")
                 destination = check_path(journal.root / ("retired-" + uuid.uuid4().hex + ".exe"), journal.root)
-                os.replace(path, destination)
+                try:
+                    os.replace(path, destination)
+                except OSError as exc:
+                    # Install directory (e.g. D:\Actilo) and the journal (user profile) can be on
+                    # different volumes, where os.replace fails with WinError 17. A running image can
+                    # still be renamed inside its own directory, so retire it there instead.
+                    if getattr(exc, "winerror", None) != 17 and exc.errno != errno.EXDEV:
+                        raise
+                    destination = path.with_name(".retired-" + uuid.uuid4().hex + ".exe")
+                    os.replace(path, destination)
                 retired.append(destination)
             # Reconnecting clients cannot reopen the old stable path now.
             # Terminate a bounded race with the rename, including its new image path.
@@ -342,7 +352,6 @@ def prepare(service, target, payload, *, registered=None, stop=stop_owned):
             # stage_support correctly refuses to trust an incomplete existing one.
             # Only parents of manifest-owned files are considered; rmdir never
             # removes personal files or non-empty unknown subdirectories.
-            import errno
             for directory in sorted(empty_directories, key=lambda value: len(value.parts), reverse=True):
                 try:
                     directory.rmdir()

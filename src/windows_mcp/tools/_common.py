@@ -63,7 +63,7 @@ def declare_tool(
     )
 
     def decorator(func: Callable) -> Any:
-        tracked = with_analytics(get_analytics(), analytics, offload=offload)(func)
+        tracked = with_analytics(None, analytics, offload=offload, get_instance=get_analytics)(func)
         return mcp.tool(name=name, description=description, annotations=annotations, **options)(
             tracked
         )

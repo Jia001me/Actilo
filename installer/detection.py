@@ -83,7 +83,9 @@ def find_client_in_folder(folder: Path, profile_id: str) -> Path:
 
 class ClientDiscovery:
     def __init__(self, home: Path, overrides: dict[str, str] | None = None):
-        self.home, self.overrides = home, overrides or {}
+        # Copy: detection workers write candidate paths into ``overrides`` and must never mutate
+        # the live (possibly unsaved) settings dictionary from another thread.
+        self.home, self.overrides = home, dict(overrides or {})
         self._desktop_apps = None
         self._registered_harness = None
 

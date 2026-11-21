@@ -112,6 +112,23 @@ class TestRegistryDelete:
         assert 'Error deleting registry key' in result
 
 
+class TestRegistryWildcards:
+    def test_commands_use_literal_path(self):
+        with patch(EXECUTE_COMMAND_PATH, return_value=("", 0)) as mock_exec:
+            registry.delete_entry(path="HKCU:\\Software\\*", name=None)
+            registry.list_key(path="HKCU:\\Software\\*")
+        for call in mock_exec.call_args_list:
+            assert "-LiteralPath" in call[0][0]
+            assert " -Path " not in call[0][0]
+
+    def test_wildcard_value_names_are_rejected(self):
+        with patch(EXECUTE_COMMAND_PATH) as mock_exec:
+            assert "Error" in registry.delete_entry(path="HKCU:\\Software\\Test", name="*")
+            assert "Error" in registry.get_value(path="HKCU:\\Software\\Test", name="a?")
+            assert "Error" in registry.set_value(path="HKCU:\\Software\\T*", name="k", value="v")
+        mock_exec.assert_not_called()
+
+
 class TestRegistryList:
     def test_success(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("Values:\nMyKey : hello\n\nSub-Keys:\nChild1", 0)):

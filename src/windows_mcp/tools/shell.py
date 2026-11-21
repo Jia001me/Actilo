@@ -1,11 +1,15 @@
 """PowerShell tool — shell/command execution."""
 
 from functools import partial
+import threading
 from windows_mcp.powershell import PowerShellExecutor
 from fastmcp import Context
 from typing import Literal
 from pathlib import Path
 from windows_mcp.tools._common import declare_tool
+
+# Terminal calls run on the background thread pool; guard the lazy Terminals() creation.
+_TERMINALS_LOCK = threading.Lock()
 
 
 def register(mcp, *, get_desktop, get_analytics):
@@ -46,8 +50,9 @@ def register(mcp, *, get_desktop, get_analytics):
         state = runtime.current()
         if operation == "execute":
             return execute(command, shell=shell, cwd=cwd, timeout=timeout, cancelled=state.cancelled, encoding=encoding, include_raw=include_raw)
-        if runtime.terminals is None:
-            runtime.terminals = Terminals()
+        with _TERMINALS_LOCK:
+            if runtime.terminals is None:
+                runtime.terminals = Terminals()
         manager = runtime.terminals
         if operation == "start":
             return manager.start(state.session_id, shell, cwd or str(Path.home()))

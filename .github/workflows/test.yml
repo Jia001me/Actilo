@@ -63,12 +63,14 @@ jobs:
       - name: Install current dependency generation in an isolated environment
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           uv venv .venv-compat
           uv pip install --python .venv-compat/Scripts/python.exe -e ".[dev,browser,installer]" "fastmcp>=4,<5" "mcp>=2,<3" "pydantic-settings>=2.14.2"
           .venv-compat/Scripts/python.exe -m playwright install chromium
       - name: Check source and run tests without physical desktop input
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           .venv-compat/Scripts/ruff.exe check src tests scripts installer
           .venv-compat/Scripts/python.exe -m compileall -q src/windows_mcp
           .venv-compat/Scripts/python.exe -m pytest

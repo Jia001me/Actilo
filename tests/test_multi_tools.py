@@ -56,6 +56,16 @@ def test_get_coordinates_from_labels_returns_bulk_coordinates():
     assert desktop.get_coordinates_from_labels([0, 1, 2]) == [(10, 10), (40, 40), (80, 80)]
 
 
+def test_negative_labels_are_rejected_not_indexed_from_the_end():
+    import pytest
+
+    desktop = make_desktop_with_tree_state()
+    with pytest.raises(IndexError):
+        desktop.get_coordinates_from_labels([-1])
+    with pytest.raises(IndexError):
+        desktop.get_coordinates_from_label(-1)
+
+
 def test_multiselect_uses_bulk_coordinate_resolution():
     desktop = MagicMock()
     desktop.desktop_state = object()

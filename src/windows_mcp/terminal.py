@@ -103,10 +103,15 @@ class TerminalProcess:
                 self.readers.append(reader)
                 reader.start()
         except BaseException:
-            if self.process is not None:
-                self.process.kill()
-                self.process.wait(timeout=5)
-            self.job.Close()
+            try:
+                if self.process is not None:
+                    self.process.kill()
+                    try:
+                        self.process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+            finally:
+                self.job.Close()
             raise
 
     def _read(self, name):
@@ -179,14 +184,22 @@ class TerminalProcess:
 
     def close(self):
         with self.lifecycle:
-            if self.job is not None:
-                self.job.Close()  # Also terminates orphan descendants after the shell exits.
-                self.job = None
-            self.process.wait(timeout=5)
-            for reader in self.readers:
-                reader.join(2)
-            if self.process.stdin and not self.process.stdin.closed:
-                self.process.stdin.close()
+            try:
+                if self.job is not None:
+                    self.job.Close()  # Also terminates orphan descendants after the shell exits.
+                    self.job = None
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+            finally:
+                for reader in self.readers:
+                    reader.join(2)
+                if self.process.stdin and not self.process.stdin.closed:
+                    try:
+                        self.process.stdin.close()
+                    except OSError:
+                        pass
 
 
 class Terminals:
@@ -212,10 +225,13 @@ class Terminals:
 
     def close(self, owner, key):
         item = self.get(owner, key)
-        item.stop()
-        item.close()
-        with self.lock:
-            self.sessions.pop(key, None)
+        try:
+            item.stop()
+            item.close()
+        finally:
+            # Always free the slot, otherwise a stuck process would eat one of the 16 sessions.
+            with self.lock:
+                self.sessions.pop(key, None)
         return item.status()
 
     def close_owner(self, owner):

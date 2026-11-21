@@ -37,7 +37,7 @@ def test_legacy_unscoped_grant_requires_new_operator_confirmation(tmp_path):
     assert not store.allows("owner", APP, "Click", "click")
 
 
-@pytest.mark.parametrize("shortcut", ["win+r", "windows+r", "win+x", "win+s", "win", "ctrl+shift+esc", "ctrl+esc", "ctrl+k win+r"])
+@pytest.mark.parametrize("shortcut", ["win+r", "windows+r", "win+x", "win+s", "win", "ctrl+shift+esc", "ctrl+esc", "lctrl+esc", "rctrl+lshift+esc", "ctrl+k win+r"])
 def test_system_entry_shortcuts_are_r3_even_with_scoped_trust(secured, shortcut):
     runtime, _, _ = secured
     session = runtime.session("local")

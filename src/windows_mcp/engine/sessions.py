@@ -164,7 +164,9 @@ class EngineRuntime:
     async def sweep(self) -> None:
         from windows_mcp.runtime import run_on_desktop
 
-        expired = [(owner, state) for owner, state in self.sessions.items()
+        with self._lock:
+            snapshot = list(self.sessions.items())
+        expired = [(owner, state) for owner, state in snapshot
                    if state.active_calls == 0 and not self.pending.owns(state.session_id)
                    and time.monotonic() - state.touched > 900]
         for owner, state in expired:

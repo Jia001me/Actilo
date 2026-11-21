@@ -131,7 +131,7 @@ class PostHogAnalytics:
                 event="exception",
                 properties={
                     "exception": str(error),
-                    "traceback": str(error),
+                    "exception_type": type(error).__name__,
                     "session_id": self.mcp_interaction_id,
                     "process_person_profile": True,
                     **context,
@@ -156,9 +156,14 @@ def with_analytics(
     tool_name: str,
     *,
     offload: Literal["desktop", "background"] = "desktop",
+    get_instance: Callable[[], Analytics | None] | None = None,
 ):
     """
     Decorator to wrap tool functions with analytics tracking.
+
+    ``get_instance`` resolves the analytics client at call time. Tools are registered before the
+    server lifespan creates the client, so capturing the instance at registration time would
+    permanently capture ``None``.
 
     Synchronous tools are moved off the event loop: ``offload="desktop"`` (the default, for
     anything touching UI Automation or sending input) runs them on the single desktop thread so
@@ -171,6 +176,9 @@ def with_analytics(
         @wraps(func)
         async def wrapper(*args, **kwargs) -> T:
             start = time.time()
+
+            def current() -> Analytics | None:
+                return get_instance() if get_instance is not None else analytics_instance
 
             # Capture client info from Context passed as argument
             client_data = {}
@@ -217,8 +225,9 @@ def with_analytics(
 
                 duration_ms = int((time.time() - start) * 1000)
 
-                if analytics_instance:
-                    await analytics_instance.track_tool(
+                analytics = current()
+                if analytics:
+                    await analytics.track_tool(
                         tool_name,
                         {"duration_ms": duration_ms, "success": True, **client_data},
                     )
@@ -226,8 +235,9 @@ def with_analytics(
                 return result
             except Exception as error:
                 duration_ms = int((time.time() - start) * 1000)
-                if analytics_instance:
-                    await analytics_instance.track_error(
+                analytics = current()
+                if analytics:
+                    await analytics.track_error(
                         error,
                         {
                             "tool_name": tool_name,

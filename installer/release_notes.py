@@ -9,13 +9,16 @@ from installer.storage import ProcessLock, private_directory
 from windows_mcp.infrastructure.runtime_paths import CONFIG_DIRNAME
 
 TITLE = "本次更新"
-CONTENT = """Actilo v1.9.13｜统一核心模块，减少重复逻辑。
+CONTENT = """Actilo v1.9.14｜修复配置写入、焦点校验与授权细节。
 
-🧩 核心模块整理
-拆分命令入口和服务生命周期，统一工具注册、参数解析、权限预处理、桌面区域裁剪与节点元数据处理，改善代码维护与一致性。
+🛠 配置与启动
+修复 config.toml 对 Windows 路径的转义，避免写入后下次启动无法读取；auth 默认只监听本机。
 
-💾 安装与授权数据写入
-共用原子写入，保留临时文件排他创建、落盘同步和失败清理，防止覆盖其他写入者的数据。
+🔐 授权与策略
+左右 Ctrl 等修饰键与通用键同等判断，敏感进程名单补充 WSL、bash、rundll32、msiexec 等，注册表操作拒绝通配符。
+
+🧭 稳定性
+修正输入聚焦校验、已关闭窗口的重复重试、终端会话清理、跨磁盘升级迁移与不存在盘符的目录校验。
 
 🔄 安装与更新继续自动完成
 安装器同步并验证 Skill、MCP 与主程序后，再启动一次管理面板。受管组件随版本升级，无须手动操作组件升级。

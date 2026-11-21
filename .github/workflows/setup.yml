@@ -40,6 +40,7 @@ jobs:
         run: uv sync --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build
       - name: Check installer source and configuration rollback
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build ruff check src tests scripts installer
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build pytest tests/test_installer.py tests/test_docs.py tests/test_install_state.py tests/test_uninstall_safe.py tests/test_recovery.py tests/test_health_update.py tests/test_manager_settings.py tests/test_installer_ui.py tests/test_portable.py tests/test_runtime_bundle.py tests/test_trust.py tests/test_actilo_startup.py tests/test_actilo_migration.py tests/test_execution_security.py
       - name: Build standalone GUI and MCP service
@@ -47,6 +48,7 @@ jobs:
       - name: Verify actual EXE installation and stdio connection
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Path dist/setup -Force | Out-Null
           Copy-Item -LiteralPath build/payload/setup-source-verification.json -Destination dist/setup/setup-source-verification.json
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_setup.py build/payload/Windows-MCP/Windows-MCP.exe --require-native-components --output dist/setup/setup-validation.json
@@ -54,6 +56,7 @@ jobs:
       - name: Build installation wizard and portable ZIP
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_windows_installer.py build/payload/Windows-MCP/Windows-MCP.exe --out dist/setup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_portable.py build/payload/Windows-MCP/Windows-MCP.exe --out dist/setup
@@ -62,6 +65,7 @@ jobs:
       - name: Verify chosen installation directory, system uninstall and extracted portable EXE
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $wizardPackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Actilo_*_setup.exe' | Select-Object -First 1
           $portablePackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Windows-MCP-PortableBundle-v*-x64.zip' | Select-Object -First 1
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_windows_installer.py $wizardPackage.FullName --payload build/payload/Windows-MCP/Windows-MCP.exe --output dist/setup/installer-validation.json

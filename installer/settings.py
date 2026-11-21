@@ -59,8 +59,10 @@ class SettingsService:
             import win32con
             import win32security
             parent = path
-            while not parent.exists():
+            while not parent.exists() and parent != parent.parent:
                 parent = parent.parent
+            if not parent.exists():
+                raise ManagerError("INVALID_DIRECTORY", "所选磁盘或目录不存在，请选择当前用户的有效目录")
             token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
             try:
                 current = win32security.GetTokenInformation(token, win32security.TokenUser)[0]

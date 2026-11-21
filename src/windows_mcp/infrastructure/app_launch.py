@@ -9,6 +9,8 @@ import struct
 
 from windows_mcp.infrastructure.execution_security import ExecutionDenied
 
+RPC_E_CHANGED_MODE = -2147417850
+
 
 def shortcut_command(path):
     with Path(path).open("rb") as stream:
@@ -17,14 +19,24 @@ def shortcut_command(path):
         raise ExecutionDenied("ELEVATION_REQUEST_DENIED: shortcut requests RunAsUser")
     import pythoncom
     from win32com.shell import shell
-    pythoncom.CoInitialize()
+    # The calling thread may already be initialised in another apartment (the desktop worker
+    # thread uses MTA through comtypes). CoInitialize then fails with RPC_E_CHANGED_MODE; the
+    # existing apartment is perfectly usable, so carry on and skip the matching uninitialise.
+    initialised = True
+    try:
+        pythoncom.CoInitialize()
+    except pythoncom.com_error as exc:
+        if exc.hresult != RPC_E_CHANGED_MODE:
+            raise
+        initialised = False
     try:
         link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink)
         link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(path), 0)
         executable = os.path.expandvars(link.GetPath(0)[0])
         arguments, directory = link.GetArguments(), link.GetWorkingDirectory()
     finally:
-        pythoncom.CoUninitialize()
+        if initialised:
+            pythoncom.CoUninitialize()
     shell32, kernel32 = ctypes.WinDLL("shell32"), ctypes.WinDLL("kernel32")
     shell32.CommandLineToArgvW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
     shell32.CommandLineToArgvW.restype = ctypes.POINTER(wintypes.LPWSTR)

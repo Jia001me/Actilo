@@ -16,6 +16,12 @@ from windows_mcp.profiling import snapshot_profile_enabled
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
+
+def _printable(text: str) -> str:
+    """Drop control and private-use characters but keep real text (CJK, accents, ...)."""
+    return ''.join(ch for ch in text if ch.isprintable())
+
+
 # Control types are classified once per module load, not once per visited node.
 _NOT_SCROLLABLE_TYPES = INTERACTIVE_CONTROL_TYPE_NAMES | INFORMATIVE_CONTROL_TYPE_NAMES
 _ROLE_CHECKED_TYPES = INTERACTIVE_CONTROL_TYPE_NAMES | DOCUMENT_CONTROL_TYPE_NAMES
@@ -216,6 +222,10 @@ class Tree:
                         if win_sem_node is not None:
                             window_sem_nodes.append(win_sem_node)
                     break
+                except UIADeadElementError:
+                    # The window closed while we were reading it; retrying cannot succeed.
+                    logger.debug(f"Window {handle:#x} closed during capture; not retrying")
+                    break
                 except Exception as e:
                     retry_counts[handle] = attempt + 1
                     try:
@@ -226,14 +236,12 @@ class Tree:
                         f"Error in processing window '{window_name}' (handle {handle}), "
                         f"retry attempt {retry_counts[handle]}/{THREAD_MAX_RETRIES}\nError: {e}"
                     )
-                    if attempt < THREAD_MAX_RETRIES:
-                        wait_time = 0.5 * (2 ** attempt)
-                        logger.debug(f"Retrying window {handle} in {wait_time}s...")
-                        sleep(wait_time)
-                    else:
+                    if attempt >= THREAD_MAX_RETRIES:
                         logger.error(f"Task failed completely for handle {handle} after {THREAD_MAX_RETRIES} retries")
                         failed_handles.append(handle)
                         break
+                    # The exponential backoff happens once, at the start of the next
+                    # ``get_nodes`` call (wait_time above); do not sleep here as well.
 
         return interactive_nodes, scrollable_nodes, dom_informative_nodes, failed_handles, window_sem_nodes
 
@@ -338,7 +346,7 @@ class Tree:
                     try:
                         help_text = node.CachedHelpText
                         if help_text:
-                            metadata['help_text']=help_text.encode('ascii', 'ignore').decode('ascii')
+                            metadata['help_text']=_printable(help_text)
                     except Exception:
                         pass
                 if child.Name.strip():
@@ -434,7 +442,7 @@ class Tree:
         try:
             help_text = node.CachedHelpText
             if help_text:
-                metadata['help_text']=help_text.encode('ascii', 'ignore').decode('ascii')
+                metadata['help_text']=_printable(help_text)
         except Exception:
             pass
 
@@ -495,7 +503,7 @@ class Tree:
 
             try:
                 can_select_multiple=node.GetCachedPropertyValue(PropertyId.SelectionCanSelectMultipleProperty)
-                metadata['is_selection_required']=can_select_multiple
+                metadata['can_select_multiple']=can_select_multiple
             except Exception:
                 pass
 

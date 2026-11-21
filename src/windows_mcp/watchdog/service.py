@@ -162,6 +162,7 @@ class WatchDog:
                     self._focus_handler = FocusChangedEventHandler(self)
                     self.uia.AddFocusChangedEventHandler(None, self._focus_handler)
                 except Exception as e:
+                    self._focus_handler = None  # Not registered: allow a retry, skip teardown.
                     logger.debug(f"Failed to add focus handler: {e}")
             elif not self._focus_callback and not listening and self._focus_handler:
                 try:
@@ -206,6 +207,8 @@ class WatchDog:
                     )
                     self._active_structure_element = target
                 except Exception as e:
+                    self._structure_handler = None
+                    self._active_structure_element = None
                     logger.debug(f"Failed to add structure handler: {e}")
 
             # --- Property Monitoring ---
@@ -258,6 +261,9 @@ class WatchDog:
                     self._active_property_element = target
                     self._active_property_ids = p_ids
                 except Exception as e:
+                    self._property_handler = None
+                    self._active_property_element = None
+                    self._active_property_ids = None
                     logger.debug(f"Failed to add property handler: {e}")
 
             # Pump events for this thread

@@ -10,9 +10,17 @@ import json5
 TOKEN = re.compile(r'''\s+|//[^\r\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[{}\[\],:]|[^\s{}\[\],:]+''')
 
 
+def _tokenize(source: str):
+    return [(m.group(), m.start(), m.end()) for m in TOKEN.finditer(source) if not m.group().isspace() and not m.group().startswith(("//", "/*"))]
+
+
 def patch_member(source: str, path: list[str], value) -> str:
     source = source or "{}"
-    tokens = [(m.group(), m.start(), m.end()) for m in TOKEN.finditer(source) if not m.group().isspace() and not m.group().startswith(("//", "/*"))]
+    tokens = _tokenize(source)
+    if not tokens:
+        # Empty, whitespace-only or comment-only file: start a fresh object, keeping any comments.
+        source = source.rstrip() + ("\n" if source.strip() else "") + "{}"
+        tokens = _tokenize(source)
 
     def end(index):
         if tokens[index][0] not in ("{", "["):

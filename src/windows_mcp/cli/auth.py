@@ -105,7 +105,7 @@ def _gen_tls(host: str, cert_path, key_path) -> None:
 )
 @click.option(
     "--host",
-    default="0.0.0.0",
+    default="127.0.0.1",
     show_default=True,
     help="Host to bind the server to.",
 )

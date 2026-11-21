@@ -251,8 +251,8 @@ def apply_update(path: Path, nonce: str):
                 try:
                     if psutil.pid_exists(parent["pid"]) and abs(psutil.Process(parent["pid"]).create_time() - parent["created"]) < 0.01:
                         active = True
-                except psutil.NoSuchProcess:
-                    pass
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass  # A PID recycled by a protected process is not our parent.
             if not active:
                 break
             if time.monotonic() > deadline:
@@ -285,7 +285,7 @@ def apply_update(path: Path, nonce: str):
                 row.update(state="recovery_required", error="新版尚未完成维护；保留新旧程序，未中断写入")
                 atomic_write(path, json.dumps(row).encode())
                 return False
-            if not result_path.exists() or not json.loads(result_path.read_text())["ok"]:
+            if not result_path.exists() or not json.loads(result_path.read_text(encoding="utf-8"))["ok"]:
                 # A PyInstaller one-file process can have a bootloader child. Wait
                 # for its normal exit; never kill it in the middle of a journal.
                 if child.poll() is None:

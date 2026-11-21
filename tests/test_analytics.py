@@ -48,6 +48,22 @@ class TestWithAnalytics:
         result = await my_tool()
         assert result == 42
 
+    async def test_instance_resolved_lazily_at_call_time(self):
+        """Tools are registered before the lifespan creates the client; it must still be used."""
+        holder: dict = {"analytics": None}
+        mock_analytics = AsyncMock()
+
+        @with_analytics(None, "test_tool", get_instance=lambda: holder["analytics"])
+        async def my_tool():
+            return 1
+
+        assert await my_tool() == 1
+        mock_analytics.track_tool.assert_not_called()
+
+        holder["analytics"] = mock_analytics
+        assert await my_tool() == 1
+        mock_analytics.track_tool.assert_called_once()
+
     async def test_duration_measurement(self):
         mock_analytics = AsyncMock()
 

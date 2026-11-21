@@ -6,6 +6,7 @@ from functools import partial
 from fastmcp import Context
 
 from windows_mcp.coercion import truthy
+from windows_mcp.desktop.coordination import DesktopBusyError
 from windows_mcp.tools._common import declare_tool
 from windows_mcp.tools._snapshot_helpers import (
     capture_desktop_state,
@@ -13,6 +14,10 @@ from windows_mcp.tools._snapshot_helpers import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Policy denials (PermissionError subclasses) and desktop-busy errors carry meaning for the
+# caller and the audit log; only unexpected failures are wrapped with a generic message.
+_PASS_THROUGH = (PermissionError, DesktopBusyError)
 
 # Populated by register(); exposed for backward-compatible test imports.
 state_tool = None
@@ -65,6 +70,8 @@ def register(mcp, *, get_desktop, get_analytics):
                 window_handles=window_handles,
                 use_words=truthy(use_words),
             )
+        except _PASS_THROUGH:
+            raise  # Keep policy / busy errors (and their .code) intact for the audit log.
         except Exception as e:
             logger.warning(
                 "Snapshot failed with display=%s use_vision=%s use_dom=%s",
@@ -103,6 +110,8 @@ def register(mcp, *, get_desktop, get_analytics):
                 display=display,
                 tool_name="Screenshot tool",
             )
+        except _PASS_THROUGH:
+            raise
         except Exception as e:
             logger.warning(
                 "Screenshot failed with display=%s",

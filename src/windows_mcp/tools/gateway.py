@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from functools import wraps
 
@@ -129,8 +130,11 @@ class ToolGateway:
                         authorization = DispatchAuthorization(self.runtime.policy, state.session_id, name, arguments, scope, risk, trusted, generation, capability_one_use)
                         with self.runtime.policy.network_call(state.session_id, risk, scope), bind_dispatch(authorization if name in _DISPATCH_BOUND else None), bind_motion(self.runtime.motion):
                             result = await func(**bound.arguments)
-                    except Exception as exc:
-                        self.runtime.audit.record(session=state.session_id, tool=name, digest=digest, status=getattr(exc, "code", "FAILED"), audit_id=audit_id)
+                    except BaseException as exc:
+                        # BaseException so a cancelled call (asyncio.CancelledError) does not leave
+                        # its audit row stuck at REQUESTED; it is always re-raised.
+                        outcome = "CANCELLED" if isinstance(exc, asyncio.CancelledError) else getattr(exc, "code", "FAILED")
+                        self.runtime.audit.record(session=state.session_id, tool=name, digest=digest, status=outcome, audit_id=audit_id)
                         raise
                     finally:
                         state.active_calls -= 1

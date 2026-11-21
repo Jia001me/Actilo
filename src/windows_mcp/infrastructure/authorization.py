@@ -12,7 +12,8 @@ DESKTOP_TOOLS = frozenset({"Click", "Type", "Shortcut", "MultiSelect", "MultiEdi
 TRUST_TOOLS = DESKTOP_TOOLS | {"Browser", "FileSystem", "NativeAPI"}
 SENSITIVE_PROCESSES = frozenset({"cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "conhost.exe",
     "regedit.exe", "mmc.exe", "taskmgr.exe", "wscript.exe", "cscript.exe", "mshta.exe",
-    "searchhost.exe", "startmenuexperiencehost.exe"})
+    "searchhost.exe", "startmenuexperiencehost.exe", "wsl.exe", "wslhost.exe", "bash.exe",
+    "mintty.exe", "git-bash.exe", "rundll32.exe", "msiexec.exe", "powershell_ise.exe"})
 
 
 def window_scope(hwnd: int) -> dict:
@@ -119,12 +120,17 @@ def sensitive_shortcut(spec: str) -> bool:
     from windows_mcp.desktop import native_input
 
     for chord in native_input.parse_sequence(spec):
-        keys = set(chord.modifiers) | set(chord.keys)
+        # Fold left/right variants (lctrl/rctrl, lshift/rshift, lalt/ralt) into the generic keys so
+        # "lctrl+esc" cannot slip past the Ctrl+Esc / Ctrl+Shift+Esc checks.
+        keys = {_GENERIC_KEYS.get(key, key) for key in (*chord.modifiers, *chord.keys)}
         win = bool(keys & {0x5B, 0x5C})
         if ((win and (len(keys) == 1 or bool(keys & {ord("R"), ord("X"), ord("S"), ord("Q")})))
                 or ({0x11, 0x1B} <= keys)):
             return True
     return False
+
+
+_GENERIC_KEYS = {0xA0: 0x10, 0xA1: 0x10, 0xA2: 0x11, 0xA3: 0x11, 0xA4: 0x12, 0xA5: 0x12}
 
 
 def scope_applications(scope: dict) -> list[str]:

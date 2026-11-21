@@ -1835,7 +1835,18 @@ def act(desktop: Any, element: Element, action: str, value: str | None = None, v
     if action == "focus":
         if via == "input":
             outcome = _pointer(desktop, element, "left", 1)
-            fresh, focused = _poll_state(outcome.element or element, "focused", False) if not element.focused else (element, True)
+            if element.focused:
+                fresh, focused = element, True
+            else:
+                # ``focused`` is an Element attribute, not a ``state`` entry: poll it directly.
+                deadline = time.monotonic() + 1.0
+                fresh = outcome.element or element
+                while True:
+                    fresh = refresh(element) or fresh
+                    focused = fresh.focused
+                    if focused or time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.05)
         else:
             try:
                 from windows_mcp.engine.dispatch import record_uia
