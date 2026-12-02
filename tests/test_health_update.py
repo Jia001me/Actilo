@@ -47,13 +47,13 @@ class Session:
 
 
 def release(content, digest=True):
-    asset = {"name": "Windows-MCP-Setup-1.3.0.exe", "size": len(content), "browser_download_url": "https://github.com/CyanQX/Windows11-mcp/releases/download/v1.3.0/Windows-MCP-Setup-1.3.0.exe"}
+    asset = {"name": "Windows-MCP-Setup-1.3.0.exe", "size": len(content), "browser_download_url": "https://github.com/CyanQX/Actilo/releases/download/v1.3.0/Windows-MCP-Setup-1.3.0.exe"}
     if digest:
         asset["digest"] = "sha256:" + hashlib.sha256(content).hexdigest()
     return {"tag_name": "v1.3.0", "draft": False, "prerelease": False, "assets": [asset], "body": "Release notes"}
 
 
-@pytest.mark.parametrize("url", ["http://github.com/CyanQX/Windows11-mcp/releases/download/a/b", "https://github.com/evil/Windows11-mcp/releases/download/a/b", "https://github.com.evil.test/CyanQX/Windows11-mcp/releases/download/a/b", "https://github.com/CyanQX/Windows11-mcp/releases/download/a/b?token=x"])
+@pytest.mark.parametrize("url", ["http://github.com/CyanQX/Actilo/releases/download/a/b", "https://github.com/evil/Actilo/releases/download/a/b", "https://github.com.evil.test/CyanQX/Actilo/releases/download/a/b", "https://github.com/CyanQX/Actilo/releases/download/a/b?token=x"])
 def test_update_source_scope(url):
     with pytest.raises(ManagerError, match="UPDATE_SOURCE_INVALID"):
         official_url(url)
@@ -102,7 +102,7 @@ def test_pre_17_major_upgrade_requires_manual_download_without_staging(tmp_path,
     service = UpdateService(tmp_path, version, Session(Response(metadata)))
     result = service.check()
     assert result["kind"] == "manual" and result["name"] == "Actilo_1.9.10_setup.exe"
-    assert result["url"] == "https://github.com/CyanQX/Windows11-mcp/releases/latest"
+    assert result["url"] == "https://github.com/CyanQX/Actilo/releases/latest"
     with pytest.raises(ManagerError, match="MANUAL_UPGRADE_REQUIRED"):
         service.download(result)
     assert not (tmp_path / "updates").exists()

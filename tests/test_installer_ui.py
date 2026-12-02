@@ -55,7 +55,7 @@ def window(native_window, tmp_path, monkeypatch):
     service.install_targets(["codex"])
     native_window.service = service
     native_window.undo_transaction = service.latest_install()
-    from windows_mcp.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.approvals import ApprovalStore
     native_window.approval_store = ApprovalStore(tmp_path / "manager-approvals")
     native_window.known_requests = set()
     native_window.pending_approvals = 0
@@ -477,7 +477,7 @@ def test_settings_notification_dot_is_on_the_right_and_preserves_row_alignment(w
 
 
 def test_settings_approval_entry_opens_defaults_before_any_request(window, monkeypatch):
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.mark_operator_window", lambda _: None)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.mark_operator_window", lambda _: None)
     popup = SettingsHub(window)
     popup.controls["操作审批"].click()
     dialog = window.operator_window
@@ -508,9 +508,9 @@ def test_plain_settings_keep_left_alignment_and_update_dot(window):
 
 def test_full_access_switch_immediately_persists_and_revokes_without_another_click(window, monkeypatch):
     from installer.ui.operator_dialog import OperatorCenter
-    from windows_mcp.infrastructure.policy import PolicyBlocked, PolicyGate
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.mark_operator_window", lambda _: None)
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    from actilo.infrastructure.policy import PolicyBlocked, PolicyGate
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.mark_operator_window", lambda _: None)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     store = window.approval_store
     dialog = OperatorCenter(window, store)
     assert not dialog.trust.full_access()
@@ -530,7 +530,7 @@ def test_full_access_switch_immediately_persists_and_revokes_without_another_cli
 
 def test_programmatic_checkbox_restore_or_refresh_never_grants_access(window, monkeypatch):
     from installer.ui.operator_dialog import OperatorCenter
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.mark_operator_window", lambda _: None)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.mark_operator_window", lambda _: None)
     dialog = OperatorCenter(window, window.approval_store)
     dialog.auto_approve.setChecked(True)
     assert not dialog.trust.full_access()
@@ -541,7 +541,7 @@ def test_programmatic_checkbox_restore_or_refresh_never_grants_access(window, mo
 
 def test_manager_drops_late_review_notifications_when_automatic_is_active(window, monkeypatch, tmp_path):
     import json
-    from windows_mcp.infrastructure.trust import TrustStore
+    from actilo.infrastructure.trust import TrustStore
 
     store = window.approval_store
     TrustStore(store.directory).grant_automatic()
@@ -569,7 +569,7 @@ def test_manager_drops_late_review_notifications_when_automatic_is_active(window
 
 
 def test_native_review_wake_reopens_known_pending_request_without_authorizing(window, monkeypatch):
-    from windows_mcp.infrastructure.trust import TrustStore
+    from actilo.infrastructure.trust import TrustStore
 
     request = window.approval_store.request("session", "Click", {"loc": [1, 2]}, 2, "review wake")
     request_id = request["request_id"]
@@ -588,7 +588,7 @@ def test_native_review_wake_reopens_known_pending_request_without_authorizing(wi
 
 
 def test_invalid_legacy_wake_does_not_block_signed_approval_poll(monkeypatch, tmp_path):
-    from windows_mcp.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.approvals import ApprovalStore
 
     wake = tmp_path / "legacy-wake.json"
     wake.write_text("partial legacy notification")
@@ -687,13 +687,13 @@ def test_failed_work_retains_error_instead_of_silently_closing(isolated_closing_
 @pytest.fixture
 def operator_dialog(window, tmp_path, monkeypatch):
     from installer.ui.operator_dialog import OperatorCenter
-    from windows_mcp.infrastructure.approvals import ApprovalStore
-    from windows_mcp.infrastructure.policy import PolicyGate
+    from actilo.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.policy import PolicyGate
 
     # Exercise real widgets and signed temporary records without depending on
     # another application's live human-review window or sending desktop input.
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.mark_operator_window", lambda _: None)
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.mark_operator_window", lambda _: None)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     store = ApprovalStore(tmp_path / "approval-checkbox")
     request = store.request("fixture-session", "Click", {"loc": [100, 200]}, 2, "isolated click", authorization_scope={"application": "notepad.exe"})
     dialog = OperatorCenter(window, store, request["request_id"])
@@ -704,7 +704,7 @@ def operator_dialog(window, tmp_path, monkeypatch):
 
 def test_operator_unchecked_approval_is_single_use(operator_dialog, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
-    from windows_mcp.infrastructure.policy import PolicyBlocked
+    from actilo.infrastructure.policy import PolicyBlocked
 
     dialog, gate, _ = operator_dialog
     assert not dialog.auto_approve.isChecked()
@@ -718,7 +718,7 @@ def test_operator_unchecked_approval_is_single_use(operator_dialog, monkeypatch)
 
 
 def test_operator_full_access_immediately_covers_clients_and_restarts(operator_dialog):
-    from windows_mcp.infrastructure.policy import PolicyGate
+    from actilo.infrastructure.policy import PolicyGate
     dialog, gate, _ = operator_dialog
     QTest.mouseClick(dialog.auto_approve, Qt.MouseButton.LeftButton)
     assert gate.trust.full_access() and gate.approvals.pending() == []
@@ -742,7 +742,7 @@ def test_failed_full_access_save_restores_switch_and_reports_inline(operator_dia
 
 def test_operator_request_expiry_never_approves(operator_dialog, monkeypatch):
     dialog, gate, request = operator_dialog
-    monkeypatch.setattr("windows_mcp.infrastructure.approvals.time.time", lambda: request["expires_at"] + 1)
+    monkeypatch.setattr("actilo.infrastructure.approvals.time.time", lambda: request["expires_at"] + 1)
     dialog.decide(True)
     assert not gate.approvals.consume("fixture-session", "Click", {"loc": [100, 200]})
     assert not gate.trust.allows()
@@ -753,9 +753,9 @@ def test_empty_or_automatic_review_does_not_pause_but_remains_protected(window, 
     from types import SimpleNamespace
     from PySide6.QtWidgets import QDialog
     from installer.ui.operator_dialog import OperatorCenter
-    from windows_mcp.infrastructure import operator_ui
-    from windows_mcp.infrastructure.authorization import window_scope
-    from windows_mcp.infrastructure.policy import PolicyBlocked
+    from actilo.infrastructure import operator_ui
+    from actilo.infrastructure.authorization import window_scope
+    from actilo.infrastructure.policy import PolicyBlocked
 
     dialog = OperatorCenter(window, window.approval_store)
     popup = QDialog(dialog)
@@ -914,7 +914,7 @@ def test_worker_releases_busy_even_if_the_error_log_cannot_be_written(window, mo
 
 def test_expired_explicit_approval_never_switches_or_grants(window, tmp_path):
     from installer.ui.operator_dialog import OperatorCenter
-    from windows_mcp.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.approvals import ApprovalStore
     store = ApprovalStore(tmp_path / "approval-fixture")
     other = store.request("synthetic-session", "Files", {"operation": "write"}, 2, "isolated fixture")
     dialog = OperatorCenter(window, store, "0" * 32)
@@ -994,7 +994,7 @@ def test_user_requested_update_launches_without_another_wizard_preview(window, m
 def test_clear_all_selection_keeps_popup_and_does_not_change_installed_files(window):
     selector, service = window.selector, window.service
     profile = service.backend.clients["codex"]
-    files = [profile.config, profile.skill_root / "windows-mcp/SKILL.md", service.backend.receipt_path(profile)]
+    files = [profile.config, profile.skill_root / "actilo/SKILL.md", service.backend.receipt_path(profile)]
     before = {path: path.read_bytes() for path in files}
     selector.toggle()
     popup = selector.popup

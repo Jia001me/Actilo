@@ -296,7 +296,7 @@ def run(base, *, capture_path=None, size=None, scale=1.0, verify=False, dark=Fal
         from PySide6.QtWidgets import QApplication
         QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontUseNativeDialogs)
     app = application()
-    with tempfile.TemporaryDirectory(prefix="windows-mcp-glass-demo-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="actilo-glass-demo-") as temporary:
         home = Path(temporary)
         settings = SettingsService(home, env={"LOCALAPPDATA": str(home / "local")})
         Theme(settings, base).apply()

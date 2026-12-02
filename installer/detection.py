@@ -11,7 +11,8 @@ import struct
 from collections import deque
 from pathlib import Path
 
-from installer.backend import Configuration, Installer, Profile, SERVER, mcp_entry, read_file
+from installer.backend import Configuration, Installer, Profile, mcp_entry, read_file
+from actilo.product import CURRENT, layout_of_receipt
 from installer.models import IntegrationStatus as Status, ManagerError, Presence, TargetState
 from installer.storage import check_path, file_hash
 
@@ -213,8 +214,9 @@ class TargetDetector:
             raise ManagerError("RECEIPT_MISMATCH", "收据与当前目标路径不一致")
         if not isinstance(receipt.get("files"), dict):
             raise ManagerError("RECEIPT_INVALID", "收据文件清单无效")
+        server = layout_of_receipt(receipt).server
         for relative, item in receipt["files"].items():
-            check_path(profile.skill_root / SERVER / relative, profile.skill_root / SERVER)
+            check_path(profile.skill_root / server / relative, profile.skill_root / server)
             if item.get("backup"):
                 check_path(Path(item["backup"]), self.backend.data / "backups")
         if receipt.get("config_backup"):
@@ -227,18 +229,22 @@ class TargetDetector:
         presence, client_path = Presence.UNKNOWN, None
         skill = entry_present = receipt_valid = False
         runtime = False
+        layout = CURRENT
         version = None
         status = Status.UNKNOWN
         try:
             presence, client_path = self.discovery.detect(profile)
             check_path(profile.config)
-            check_path(profile.skill_root / SERVER)
-            check_path(self.backend.executable, self.backend.data)
-            skill = (profile.skill_root / SERVER / "SKILL.md").is_file()
             receipt = self.receipt(profile)
+            # A receipt written before 1.9.14 describes the previous product generation's names.
+            layout = layout_of_receipt(receipt) if receipt is not None else CURRENT
+            data_executable = self.backend.data / layout.executable
+            check_path(profile.skill_root / layout.server)
+            check_path(data_executable, self.backend.data)
+            skill = (profile.skill_root / layout.server / "SKILL.md").is_file()
             receipt_valid = receipt is not None
-            runtime = self.backend.executable.is_file()
-            config = Configuration(profile, read_file(profile.config))
+            runtime = data_executable.is_file()
+            config = Configuration(profile, read_file(profile.config), layout)
             entry = config.get()
             entry_present = entry is not None
             if receipt is None:
@@ -248,7 +254,7 @@ class TargetDetector:
                 missing = []
                 altered = []
                 for relative, record in receipt["files"].items():
-                    path = profile.skill_root / SERVER / relative
+                    path = profile.skill_root / layout.server / relative
                     actual = file_hash(path)
                     if actual is None:
                         missing.append(relative)
@@ -260,21 +266,24 @@ class TargetDetector:
                 elif altered:
                     status = Status.BROKEN
                     problems.append("MANAGED_FILE_MODIFIED")
-                elif entry != receipt.get("entry") or entry != mcp_entry(profile, self.backend.executable):
+                # An entry written by the previous generation names the data directory it had then; the migration
+                # removes it, so it is compared with its own receipt only.
+                elif entry != receipt.get("entry") or (
+                        layout == CURRENT and entry != mcp_entry(profile, data_executable, layout)):
                     status = Status.BROKEN
                     problems.append("MCP_ENTRY_MODIFIED")
                 elif not runtime:
                     status = Status.BROKEN
                     problems.append("RUNTIME_MISSING")
-                elif receipt.get("runtime_sha256") and file_hash(self.backend.executable) != receipt["runtime_sha256"]:
+                elif receipt.get("runtime_sha256") and file_hash(data_executable) != receipt["runtime_sha256"]:
                     status = Status.BROKEN
                     problems.append("RUNTIME_HASH_MISMATCH")
                 else:
                     if receipt.get("bundle_sha256"):
-                        from installer.bundle import BUNDLE_FILE, verify
-                        if file_hash(self.backend.data / BUNDLE_FILE) != receipt["bundle_sha256"]:
+                        from installer.bundle import verify
+                        if file_hash(self.backend.data / layout.bundle_file) != receipt["bundle_sha256"]:
                             raise ManagerError("RUNTIME_BUNDLE_MISMATCH", "服务运行目录清单校验不一致")
-                        verify(self.backend.data)
+                        verify(self.backend.data, layout=layout)
                     status = Status.INSTALLED_MANAGED
                     if not version:
                         problems.append("LEGACY_RECEIPT")
@@ -286,7 +295,7 @@ class TargetDetector:
             status, problems = Status.BROKEN, ["CONFIG_OR_RECEIPT_INVALID"]
         except (OSError, KeyError, TypeError):
             status, problems = Status.UNKNOWN, ["SCAN_FAILED"]
-        return TargetState(profile.id, "Codex 桌面端" if profile.id == "codex" else profile.name, presence, client_path, status, skill, entry_present, runtime, receipt_valid, profile.config, profile.skill_root / SERVER, version, tuple(problems))
+        return TargetState(profile.id, "Codex 桌面端" if profile.id == "codex" else profile.name, presence, client_path, status, skill, entry_present, runtime, receipt_valid, profile.config, profile.skill_root / layout.server, version, tuple(problems))
 
     def inspect_all(self) -> dict[str, TargetState]:
         if hasattr(self.discovery, "refresh"):

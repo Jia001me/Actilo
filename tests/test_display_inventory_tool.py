@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from tests.tool_helpers import FakeMCP
-from windows_mcp.tools import display as display_tool_module
-from windows_mcp.uia import DisplayInfo, Rect, core
+from actilo.tools import display as display_tool_module
+from actilo.uia import DisplayInfo, Rect, core
 
 
 class FakeDesktop:

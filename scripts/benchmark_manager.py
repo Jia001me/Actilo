@@ -72,7 +72,7 @@ def measure(executable, home, *, attempts=3, repeated=8):
             cpu = 100 * ((after.user + after.system) - (before.user + before.system)) / (time.monotonic() - idle_start)
             row = {"attempt": index + 1, "first_visible_ms": round(first_visible, 2),
                    "idle_rss_mb": round(gui.memory_info().rss / 1048576, 2), "idle_cpu_one_core_percent": round(cpu, 3)}
-            mark = home / ".windows-mcp/release-notes-shown.json"
+            mark = home / ".actilo/release-notes-shown.json"
             note = mark.read_bytes() if mark.exists() else None
             notes.append(note)
             if index == 0:

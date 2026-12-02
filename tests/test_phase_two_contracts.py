@@ -5,8 +5,8 @@ import json
 import pytest
 from fastmcp import Client, FastMCP
 
-from windows_mcp.engine.contracts import normalize_expected
-from windows_mcp.tools import register_all
+from actilo.engine.contracts import normalize_expected
+from actilo.tools import register_all
 from tests import test_policy_enforcement, test_semantic_engine
 
 secured = test_policy_enforcement.secured
@@ -65,7 +65,7 @@ async def test_invalid_expected_fails_before_scope_resolution_or_approval(secure
 
 async def test_actual_observe_and_verify_keep_top_level_structured_results(observed, monkeypatch, tmp_path):
     desktop, _, runtime, _, _ = observed
-    from windows_mcp.engine import sessions
+    from actilo.engine import sessions
 
     monkeypatch.setattr(sessions, "_runtime", runtime)
     mcp = FastMCP("phase-two-wire-probe")

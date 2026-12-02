@@ -8,7 +8,7 @@ import json
 import pytest
 from fastmcp import Client
 
-from windows_mcp.__main__ import _build_mcp
+from actilo.__main__ import _build_mcp
 
 EXPECTED_TOOLS = {
     "App", "PowerShell", "FileSystem", "Screenshot", "Snapshot", "Find", "Act", "Click", "Type",
@@ -39,7 +39,7 @@ async def test_find_and_act_through_the_mcp_protocol(app, via):
         arguments = {"target": ref, "action": "click", "via": via}
         approval = await client.call_tool("RequestApproval", {"tool": "Act", "arguments": arguments, "description": "Click the owned test fixture button"})
         import json
-        from windows_mcp.engine.sessions import get_runtime
+        from actilo.engine.sessions import get_runtime
 
         get_runtime().policy.approvals.approve(json.loads(_text(approval))["request_id"])
         result = await client.call_tool("Act", arguments, raise_on_error=False)
@@ -61,7 +61,7 @@ async def test_find_and_act_through_the_mcp_protocol(app, via):
 
 async def test_persistent_automatic_clicks_survive_new_mcp_clients_and_revoke(app):
     from tests.desktop.guard import assert_point_owned
-    from windows_mcp.engine.sessions import get_runtime
+    from actilo.engine.sessions import get_runtime
 
     runtime = get_runtime()
     runtime.policy.trust.grant_automatic(operator="isolated-desktop-acceptance")

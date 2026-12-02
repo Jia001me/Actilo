@@ -5,7 +5,7 @@ import json
 
 from fastmcp import Client, Context, FastMCP
 
-from windows_mcp.engine.sessions import EngineRuntime
+from actilo.engine.sessions import EngineRuntime
 
 
 class Endpoint:

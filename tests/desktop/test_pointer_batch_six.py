@@ -4,7 +4,7 @@ import json
 
 import win32gui
 
-from windows_mcp.vision.capture_worker import worker
+from actilo.vision.capture_worker import worker
 
 
 def test_repeated_native_frames_share_one_process(app, call):

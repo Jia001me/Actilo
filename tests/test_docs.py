@@ -15,7 +15,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def registered_tools() -> dict[str, dict]:
-    from windows_mcp.tools import register_all
+    from actilo.tools import register_all
 
     mcp = FakeMCP()
     register_all(mcp, get_desktop=lambda: None, get_analytics=lambda: None)
@@ -48,9 +48,9 @@ def test_tool_counts_in_the_readme_are_true():
 
 def test_every_environment_variable_the_code_reads_is_documented():
     source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py"))
-    used = set(re.findall(r"\b((?:WINDOWS_MCP|POSTHOG)_[A-Z_]+|ANONYMIZED_TELEMETRY)\b", source))
-    used.add("WINDOWS_MCP_DESKTOP_TESTS")  # read by tests/desktop/conftest.py
-    reference = (ROOT / "skills/windows-mcp/references/advanced.md").read_text(encoding="utf-8")
+    used = set(re.findall(r"\b((?:ACTILO|POSTHOG)_[A-Z_]+|ANONYMIZED_TELEMETRY)\b", source))
+    used.add("ACTILO_DESKTOP_TESTS")  # read by tests/desktop/conftest.py
+    reference = (ROOT / "skills/actilo/references/advanced.md").read_text(encoding="utf-8")
     missing = sorted(name for name in used if f"`{name}`" not in reference)
     assert missing == [], f"undocumented environment variables: {missing}"
 
@@ -75,7 +75,7 @@ def test_readme_is_the_only_user_document():
         # Optional developer-local skills and build output are not product docs.
         if not any(part.startswith(".venv") or part in _NON_DOCUMENT_DIRS for part in p.parts)
     )
-    assert markdown == ["CHANGELOG.md", "CLAUDE.md", "LICENSE.md", "README.md", "skills/windows-mcp/SKILL.md", "skills/windows-mcp/references/advanced.md"]
+    assert markdown == ["CHANGELOG.md", "LICENSE.md", "README.md", "skills/actilo/SKILL.md", "skills/actilo/references/advanced.md"]
 
 
 def test_manifest_lists_every_tool_and_matches_the_package_version():

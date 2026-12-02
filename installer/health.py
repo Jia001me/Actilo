@@ -62,13 +62,13 @@ class HealthChecker:
             return result(False, "RUNTIME_MISSING", "MCP 服务程序不存在")
         from fastmcp import Client
         from fastmcp.client.transports import StdioTransport
-        from windows_mcp.infrastructure.catalog import initialize_client_options
+        from actilo.infrastructure.catalog import initialize_client_options
 
         try:
             async with asyncio.timeout(self.timeout):
-                from windows_mcp.infrastructure.process_env import independent_environment
+                from actilo.infrastructure.process_env import independent_environment
 
-                env = independent_environment({"ANONYMIZED_TELEMETRY": "false", "WINDOWS_MCP_WATCHDOG": "off", "WINDOWS_MCP_DISABLE_FLASH": "1"})
+                env = independent_environment({"ANONYMIZED_TELEMETRY": "false", "ACTILO_WATCHDOG": "off", "ACTILO_DISABLE_FLASH": "1"})
                 if self.home:
                     # Acceptance probes isolate core config and audit files as well
                     # as client configs. Normal GUI verification keeps the real home.
@@ -85,7 +85,7 @@ class HealthChecker:
                     static = self.manifest.get("_meta", {}).get("com.microsoft.windows", {}).get("static_responses")
                     if static:
                         from jsonschema import Draft202012Validator
-                        from windows_mcp.infrastructure.catalog import wire_model
+                        from actilo.infrastructure.catalog import wire_model
 
                         if wire_model(client.initialize_result) != static.get("initialize"):
                             return result(False, "INITIALIZE_MISMATCH", "初始化能力或协议响应与发行清单不一致", tool_count=len(tools))

@@ -2,10 +2,10 @@ import asyncio
 from unittest.mock import MagicMock
 
 from tests.tool_helpers import register_tools
-from windows_mcp.desktop.service import Desktop
-from windows_mcp.desktop.views import DesktopState
-from windows_mcp.tree.views import BoundingBox, Center, ScrollElementNode, TreeElementNode, TreeState
-from windows_mcp.tools.multi import register
+from actilo.desktop.service import Desktop
+from actilo.desktop.views import DesktopState
+from actilo.tree.views import BoundingBox, Center, ScrollElementNode, TreeElementNode, TreeState
+from actilo.tools.multi import register
 
 
 def make_desktop_with_tree_state():

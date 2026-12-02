@@ -1,7 +1,7 @@
 import pytest
 
-from windows_mcp.desktop import service
-from windows_mcp.desktop.service import Desktop
+from actilo.desktop import service
+from actilo.desktop.service import Desktop
 
 
 def _desktop() -> Desktop:

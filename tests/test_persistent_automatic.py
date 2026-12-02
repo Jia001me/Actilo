@@ -10,10 +10,10 @@ import pytest
 from click.testing import CliRunner
 
 from tests import test_policy_enforcement
-from windows_mcp.infrastructure.approvals import ApprovalStore
-from windows_mcp.infrastructure.policy import PolicyBlocked, PolicyGate
-from windows_mcp.infrastructure.trust import TrustStore
-from windows_mcp.infrastructure import authorization
+from actilo.infrastructure.approvals import ApprovalStore
+from actilo.infrastructure.policy import PolicyBlocked, PolicyGate
+from actilo.infrastructure.trust import TrustStore
+from actilo.infrastructure import authorization
 
 secured = test_policy_enforcement.secured
 
@@ -22,7 +22,7 @@ def test_automatic_survives_time_restart_reconnect_and_application_switch(tmp_pa
     store = TrustStore(tmp_path / "authority")
     payload = store.grant_automatic(operator="isolated-local-operator")
     assert payload["expires_at"] is None and payload["scope"] == "installation"
-    monkeypatch.setattr("windows_mcp.infrastructure.trust.time.time", lambda: payload["granted_at"] + 10 * 365 * 86400)
+    monkeypatch.setattr("actilo.infrastructure.trust.time.time", lambda: payload["granted_at"] + 10 * 365 * 86400)
     restarted = TrustStore(store.directory)
     for client, app in [("client-A", "notepad.exe"), ("reconnected", "browser.exe"), ("client-B", "native:filesystem")]:
         assert restarted.allows(client, app, "Click", "click")
@@ -35,7 +35,7 @@ def test_automatic_is_loaded_by_a_fresh_server_process_and_observes_revocation(t
     script = """
 import sys
 from pathlib import Path
-from windows_mcp.infrastructure.trust import TrustStore
+from actilo.infrastructure.trust import TrustStore
 store = TrustStore(Path(sys.argv[1]))
 print(store.allows('new-transport', 'new-app.exe', 'Click', 'click'), flush=True)
 input()
@@ -58,7 +58,7 @@ print(store.allows('new-transport', 'new-app.exe', 'Click', 'click'), flush=True
 
 
 def test_automatic_keeps_capability_switch_and_workspace_limits(tmp_path, monkeypatch):
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     gate = PolicyGate(roots=[workspace], approvals=ApprovalStore(tmp_path / "authority"))
@@ -108,8 +108,8 @@ async def test_reconnected_client_uses_actual_gateway_without_opening_approval(s
     runtime.policy.trust.grant_automatic()
     path = workspace / "automatic.txt"
     path.write_text("before")
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.notify_operator", lambda *_: pytest.fail("Automatic mode opened a manual prompt"))
-    monkeypatch.setattr("windows_mcp.vision.native_bridge.capabilities", lambda: {})
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.notify_operator", lambda *_: pytest.fail("Automatic mode opened a manual prompt"))
+    monkeypatch.setattr("actilo.vision.native_bridge.capabilities", lambda: {})
     for owner in ["first-client", "reconnected-client", "another-client"]:
         with runtime.bind(owner):
             # Tools bind the transport-derived owner; change the harness's local
@@ -156,7 +156,7 @@ def test_retired_pending_records_are_pruned(tmp_path, monkeypatch):
     retired = tmp_path / (request["request_id"] + ".automatic")
     assert retired.exists()
     future = retired.stat().st_mtime + store.ttl * 2 + 1
-    monkeypatch.setattr("windows_mcp.infrastructure.approvals.time.time", lambda: future)
+    monkeypatch.setattr("actilo.infrastructure.approvals.time.time", lambda: future)
     store.prune()
     assert not retired.exists()
     assert TrustStore(tmp_path).automatic()
@@ -164,7 +164,7 @@ def test_retired_pending_records_are_pruned(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("mode", ["session", "forever", "automatic"])
 def test_request_cleanup_never_expires_trust_or_network_grants(tmp_path, monkeypatch, mode):
-    from windows_mcp.infrastructure.network import NetworkGrants
+    from actilo.infrastructure.network import NetworkGrants
 
     store = ApprovalStore(tmp_path)
     trust = TrustStore(tmp_path)
@@ -178,7 +178,7 @@ def test_request_cleanup_never_expires_trust_or_network_grants(tmp_path, monkeyp
     authority = (tmp_path / "authority.key").read_bytes()
     stale = store.request("expired", "Click", {"loc": [1, 2]}, 2, "will expire")
     future = record["granted_at"] + 3600
-    monkeypatch.setattr("windows_mcp.infrastructure.approvals.time.time", lambda: future)
+    monkeypatch.setattr("actilo.infrastructure.approvals.time.time", lambda: future)
     # Request creation invokes prune just as a new approval in a running server does.
     store.request("new", "Click", {"loc": [3, 4]}, 2, "new request")
     assert not (tmp_path / (stale["request_id"] + ".json")).exists()
@@ -190,9 +190,9 @@ def test_request_cleanup_never_expires_trust_or_network_grants(tmp_path, monkeyp
 
 
 def test_frozen_notifier_does_not_open_a_redundant_review(tmp_path, monkeypatch):
-    from windows_mcp.infrastructure import operator_ui
+    from actilo.infrastructure import operator_ui
 
-    monkeypatch.setattr("windows_mcp.infrastructure.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("actilo.infrastructure.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     TrustStore(tmp_path / "approvals").grant_automatic()
     monkeypatch.setattr(operator_ui.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("Redundant approval UI was launched"))
@@ -200,8 +200,8 @@ def test_frozen_notifier_does_not_open_a_redundant_review(tmp_path, monkeypatch)
 
 
 def test_operator_cli_can_explicitly_save_and_revoke_automatic(tmp_path, monkeypatch):
-    from windows_mcp import __main__ as cli
-    from windows_mcp.cli import grants
+    from actilo import __main__ as cli
+    from actilo.cli import grants
 
     monkeypatch.setattr(grants, "CONFIG_DIR", tmp_path)
     runner = CliRunner()

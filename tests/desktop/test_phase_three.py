@@ -6,8 +6,8 @@ import pytest
 import win32con
 import win32gui
 
-from windows_mcp.desktop import elements
-from windows_mcp.runtime import call_on_desktop
+from actilo.desktop import elements
+from actilo.runtime import call_on_desktop
 
 
 def test_real_wgc_observes_covered_window_but_click_requires_foreground(make_app, call):
@@ -41,13 +41,13 @@ async def test_real_stdio_health_checks_complete_profile_contract(tmp_path, prof
     from pathlib import Path
 
     from installer.health import HealthChecker
-    from windows_mcp.infrastructure.catalog import export_manifest
+    from actilo.infrastructure.catalog import export_manifest
 
     manifest = await export_manifest({}, profile)
     manifest_path = tmp_path / "static.manifest.json"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     checker = HealthChecker(manifest, 60, home=tmp_path / "isolated-home",
-        arguments=["-m", "windows_mcp", "serve", "--profile", profile, "--static-manifest", str(manifest_path)])
+        arguments=["-m", "actilo", "serve", "--profile", profile, "--static-manifest", str(manifest_path)])
     result = await checker.probe(Path(sys.executable))
     assert result.ok, result.to_dict()
     assert result.tool_count == count and result.session_status == "READY"

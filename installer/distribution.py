@@ -8,13 +8,14 @@ import re
 import zipfile
 from pathlib import Path
 
-from windows_mcp.infrastructure.runtime_paths import PORTABLE_MARKER, PORTABLE_MODE
+from actilo.infrastructure.runtime_paths import LEGACY_PORTABLE_MARKER, PORTABLE_MARKER, PORTABLE_MODE
+from actilo.product import CURRENT, LEGACY
 
 MAX_PAYLOAD = 600 * 1024 * 1024
 
 
 def setup_name(version):
-    from windows_mcp.product import installer_name
+    from actilo.product import installer_name
     return installer_name(version)
 
 
@@ -23,29 +24,33 @@ def portable_name(version):
 
 
 def portable_bundle_name(version):
-    return f"Windows-MCP-PortableBundle-v{version}-x64.zip"
+    return f"Actilo-PortableBundle-v{version}-x64.zip"
 
 
-def portable_root(version):
+def portable_root(version, *, legacy=False):
+    """Top-level folder of a portable ZIP. The bridge ZIP for pre-1.9.14 updaters keeps the old name."""
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)", version):
         raise ValueError("Invalid portable version")
-    return f"Windows-MCP-Portable-v{version}-x64"
+    return f"Windows-MCP-Portable-v{version}-x64" if legacy else f"Actilo-Portable-v{version}-x64"
 
 
-def verify_portable(path: Path, version: str) -> dict:
+def verify_portable(path: Path, version: str, *, legacy=False) -> dict:
+    """Check a portable ZIP. ``legacy`` selects the bridge ZIP that older updaters download."""
     from installer.storage import check_path
     path = check_path(path)
-    root = portable_root(version)
-    required = {f"{root}/{name}" for name in ("Windows-MCP.exe", PORTABLE_MARKER, "README.txt", "LICENSE.txt", "THIRD-PARTY-LICENSES.txt")}
+    layout = LEGACY if legacy else CURRENT
+    marker = LEGACY_PORTABLE_MARKER if legacy else PORTABLE_MARKER
+    root = portable_root(version, legacy=legacy)
+    required = {f"{root}/{name}" for name in (layout.executable, marker, "README.txt", "LICENSE.txt", "THIRD-PARTY-LICENSES.txt")}
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
-        from installer.bundle import BUNDLE_FILE, MAX_UNPACKED, validate
-        manifest_entry = f"{root}/{BUNDLE_FILE}"
+        from installer.bundle import MAX_UNPACKED, validate
+        manifest_entry = f"{root}/{layout.bundle_file}"
         bundle = None
         if manifest_entry in names:
             if archive.getinfo(manifest_entry).file_size > 2 * 1024 * 1024:
                 raise ValueError("Portable bundle manifest exceeds the size limit")
-            bundle = validate(json.loads(archive.read(manifest_entry)))
+            bundle = validate(json.loads(archive.read(manifest_entry)), layout)
             if bundle.get("version") != version:
                 raise ValueError("Portable bundle version disagrees")
             required |= {manifest_entry, *(f"{root}/{name}" for name in bundle["files"])}
@@ -53,15 +58,15 @@ def verify_portable(path: Path, version: str) -> dict:
             raise ValueError("Portable archive contains missing, duplicate or unexpected entries")
         if sum(row.file_size for row in archive.infolist()) > (MAX_UNPACKED if bundle else MAX_PAYLOAD):
             raise ValueError("Portable archive exceeds the size limit")
-        payload_names = {f"{root}/{name}" for name in bundle["files"]} if bundle else {f"{root}/Windows-MCP.exe"}
+        payload_names = {f"{root}/{name}" for name in bundle["files"]} if bundle else {f"{root}/{layout.executable}"}
         for row in archive.infolist():
             if row.filename not in payload_names and row.file_size > 2 * 1024 * 1024:
                 raise ValueError("Portable metadata exceeds the size limit")
         if archive.testzip() is not None:
             raise ValueError("Portable archive CRC failed")
-        if json.loads(archive.read(f"{root}/{PORTABLE_MARKER}")) != PORTABLE_MODE:
+        if json.loads(archive.read(f"{root}/{marker}")) != PORTABLE_MODE:
             raise ValueError("Portable marker is invalid")
-        payload = archive.read(f"{root}/Windows-MCP.exe")
+        payload = archive.read(f"{root}/{layout.executable}")
         if payload[:2] != b"MZ":
             raise ValueError("Portable executable is invalid")
         if bundle:
@@ -73,4 +78,4 @@ def verify_portable(path: Path, version: str) -> dict:
                     actual = hashlib.file_digest(source, "sha256").hexdigest()
                 if actual != expected["sha256"]:
                     raise ValueError("Portable bundle fingerprint mismatch")
-    return {"version": version, "archive": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "payload_entry": f"{root}/Windows-MCP.exe", "payload_sha256": hashlib.sha256(payload).hexdigest(), "entries": len(names), "portable_structure_verified": True, "bundle": bundle}
+    return {"version": version, "archive": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "payload_entry": f"{root}/{layout.executable}", "payload_sha256": hashlib.sha256(payload).hexdigest(), "entries": len(names), "portable_structure_verified": True, "bundle": bundle}

@@ -30,7 +30,7 @@ def run(args, env, *, timeout=300):
 
 
 def previous_release(root, version):
-    api = "https://api.github.com/repos/CyanQX/Windows11-mcp"
+    api = "https://api.github.com/repos/CyanQX/Actilo"
     session = requests.Session()
     if os.environ.get("GITHUB_TOKEN"):
         session.headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
@@ -80,57 +80,96 @@ def previous_release(root, version):
     return path, skill, manifest, expected
 
 
-def check(installer, payload, root, version):
+def staging_with_current_names(old_dir, destination):
+    """Copy the released runtime and give it the current file names.
+
+    The current installer code only understands its own manifest name. The aging step renames
+    everything back, so the bytes stay the released program's while the layout becomes the previous one.
+    """
+    import shutil
+    from actilo.product import CURRENT, LEGACY
+
+    shutil.copytree(old_dir, destination, ignore=shutil.ignore_patterns("unins*", "personal-notes.txt"))
+    (destination / LEGACY.executable).rename(destination / CURRENT.executable)
+    if (destination / LEGACY.bundle_file).is_file():  # Releases before 1.7 are single files
+        manifest = json.loads((destination / LEGACY.bundle_file).read_text(encoding="utf-8"))
+        manifest["files"][CURRENT.executable] = manifest["files"].pop(LEGACY.executable)
+        (destination / CURRENT.bundle_file).write_text(json.dumps(manifest, sort_keys=True, indent=2), encoding="utf-8")
+        (destination / LEGACY.bundle_file).unlink()
+    return destination / CURRENT.executable
+
+
+def check(installer, payload, root, version, *, in_place=False):
     from scripts.smoke_actilo import environment
+    from actilo.product import CURRENT, LEGACY
+    from installer.backend import Configuration
     from installer.settings import SettingsService
     from installer.operations import InstallerService
     from installer.migration import SetupJournal
+    from tests.test_generation_migration import age_to_previous_generation
 
     root.mkdir()
     old_setup, skill, old_manifest, fingerprint = previous_release(root, version)
     home = root / "home"
     home.mkdir()
     env = environment(home)
-    old_dir, new_dir = root / "旧版本 安装", root / "Actilo 新版"
+    old_dir = root / "旧版本 安装"
+    new_dir = old_dir if in_place else root / "Actilo 新版"
     run([old_setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/NOICONS", "/TASKS=", "/WMCPNOLAUNCH=1", "/DIR=" + str(old_dir)], env)
-    old_exe = old_dir / "Windows-MCP.exe"
+    old_exe = old_dir / LEGACY.executable
     assert old_exe.is_file()
     personal = old_dir / "personal-notes.txt"
     personal.write_text("must survive project cleanup", encoding="utf-8")
+    # 1.9.13 kept its data in %LOCALAPPDATA%\WindowsMCP, and an upgrade keeps using that directory.
+    (Path(env["LOCALAPPDATA"]) / LEGACY.data_dirname).mkdir(parents=True, exist_ok=True)
     settings = SettingsService(home, env=env)
-    backend = settings.backend(skill, old_exe)
+    backend = settings.backend(skill, staging_with_current_names(old_dir, root / "released-runtime"))
+    assert backend.data.name == LEGACY.data_dirname
     InstallerService(backend, old_manifest)
-    # Exact schema-2 ownership fixtures, built from the actual released old
-    # executable and Skill, without requiring a broken old server to be healthy.
+    # Ownership fixtures built from the actual released program and Skill, without requiring the old
+    # server to be healthy. The aging step renames them to the names that release wrote.
     for key in ("codex", "claude"):
         backend.install(backend.clients[key])
-    before = {key: backend.clients[key].config.read_bytes() for key in ("codex", "claude")}
-    old_server = subprocess.Popen([str(backend.executable), "--serve"], env=env,
+    age_to_previous_generation(backend, ("codex", "claude"), version)
+    previous_runtime = backend.data / LEGACY.executable
+    assert previous_runtime.is_file()
+    old_server = subprocess.Popen([str(previous_runtime), "--serve"], env=env,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         time.sleep(2)
         old_server_was_running = old_server.poll() is None
-        run([installer, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/NOICONS", "/TASKS=", "/WMCPNOLAUNCH=1", "/ACTILOMANUALMIGRATION=1", "/DIR=" + str(new_dir)], env, timeout=420)
+        # In place, silently and with the switches an installed manager passes, as its own update does.
+        flags = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/NOICONS", "/TASKS=", "/WMCPNOLAUNCH=1"]
+        flags += ["/WMCPUPDATE=1"] if in_place else ["/ACTILOMANUALMIGRATION=1"]
+        run([installer, *flags, "/DIR=" + str(new_dir)], env, timeout=420)
         old_server.wait(timeout=15)
         assert personal.read_text(encoding="utf-8") == "must survive project cleanup"
-        if version < "1.7.0":
-            assert not old_exe.exists(), "Owned legacy manager survived cleanup"
-        assert not (old_dir / "unins000.exe").exists(), "Obsolete uninstaller survived cleanup"
+        assert not old_exe.exists(), "Owned previous-generation program survived cleanup"
+        assert (new_dir / CURRENT.executable).is_file()
+        if not in_place:
+            assert not (old_dir / "unins000.exe").exists(), "Obsolete uninstaller survived cleanup"
         current = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-        fresh = InstallerService(settings.backend(ROOT / "skills/windows-mcp", payload), current)
+        fresh = InstallerService(SettingsService(home, env=env).backend(ROOT / "skills/actilo", payload), current)
         states = {key: fresh.detector.inspect(key) for key in ("codex", "claude")}
         assert all(state.detected_version == current["version"] and state.receipt_valid for state in states.values())
-        plans = list((backend.data / "setup/transactions").glob("*/manifest.json"))
+        plans = list((fresh.backend.data / "setup/transactions").glob("*/manifest.json"))
         committed = [SetupJournal.open(fresh, path).record for path in plans]
         assert any(row["state"] == "committed" and row["phase"] == "verified" for row in committed)
-        assert all(fresh.backend.clients[key].config.read_bytes() == before[key] for key in before)  # Stable MCP command paths.
+        for key in states:
+            profile = fresh.backend.clients[key]
+            content = profile.config.read_bytes()
+            assert Configuration(profile, content, CURRENT).get() is not None, "Current server entry is missing"
+            assert Configuration(profile, content, LEGACY).get() is None, "Previous-generation server entry survived"
+        assert (home / CURRENT.config_dirname).is_dir() and not (home / LEGACY.config_dirname).exists()
+        assert fresh.backend.data == backend.data, "The data directory must stay where it was"
+        assert (fresh.backend.data / CURRENT.executable).is_file() and not previous_runtime.exists()
         run([new_dir / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], env)
         return {"from_version": version, "to_version": current["version"], "actual_legacy_setup_sha256": fingerprint,
-                "actual_legacy_payload": True, "receipt_fixture": "schema 2, actual legacy Skill and executable",
+                "actual_legacy_payload": True, "receipt_fixture": "actual released program and Skill, previous-generation names",
                 "managed_profiles": ["codex", "claude"], "old_server_was_running": old_server_was_running,
-                "stopped_owned_server": old_server_was_running, "owned_backup": True,
+                "stopped_owned_server": old_server_was_running, "owned_backup": True, "in_place": in_place,
                 "user_file_preserved": True, "new_components_consistent": True,
-                "client_configuration_bytes_preserved": True, "uninstall": "PASS"}
+                "client_entries_renamed": True, "state_directory_renamed": True, "data_directory_kept": True, "uninstall": "PASS"}
     finally:
         if old_server.poll() is None:
             old_server.kill()
@@ -149,6 +188,8 @@ def main():
         parser.error("Use only on a disposable GitHub runner; this test writes the real project AppId")
     with tempfile.TemporaryDirectory(prefix="actilo-legacy-matrix-", ignore_cleanup_errors=True) as directory:
         rows = [check(args.installer.resolve(), args.payload.resolve(), Path(directory) / version, version) for version in ("1.5.0", "1.6.0", "1.7.0")]
+        # The release before this one, updated in place and silently exactly as its own manager would.
+        rows.append(check(args.installer.resolve(), args.payload.resolve(), Path(directory) / "1.9.13-in-place", "1.9.13", in_place=True))
     version = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["version"]
     args.output.write_text(json.dumps({"version": version, "actual_legacy_installers": rows}, indent=2), encoding="utf-8")
     print(json.dumps({"actual_legacy_versions": [row["from_version"] for row in rows], "migration": "PASS"}))

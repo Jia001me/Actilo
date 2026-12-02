@@ -4,7 +4,7 @@ from collections.abc import Callable
 import pytest
 
 from tests.tool_helpers import FakeMCP, register_tools
-from windows_mcp.tools.input import register
+from actilo.tools.input import register
 
 
 class FakeDesktop:

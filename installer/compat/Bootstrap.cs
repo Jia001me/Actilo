@@ -41,7 +41,7 @@ internal static partial class Bootstrap {
     static void Extract(string destination) {
         using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
         using (var archive = new ZipArchive(resource, ZipArchiveMode.Read)) {
-            var manifest = archive.GetEntry("WindowsMCP.bundle.json");
+            var manifest = archive.GetEntry("Actilo.bundle.json");
             if (manifest == null || manifest.Length > 2097152) throw new IOException("Missing migration manifest");
             string text;
             using (var stream = manifest.Open()) {
@@ -53,7 +53,7 @@ internal static partial class Bootstrap {
             if (Convert.ToInt32(record["schema"]) != 1 || !Regex.IsMatch(contents, "^_runtime-[a-f0-9]{20}$"))
                 throw new IOException("Invalid migration support directory");
             var files = (Dictionary<string, object>)record["files"];
-            if (files.Count < 2 || files.Count > 6000 || !files.ContainsKey("Windows-MCP.exe"))
+            if (files.Count < 2 || files.Count > 6000 || !files.ContainsKey("Actilo.exe"))
                 throw new IOException("Incomplete migration payload");
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); long total = 0;
             foreach (var entry in archive.Entries) if (!names.Add(entry.FullName)) throw new IOException("Duplicate migration entry");
@@ -62,7 +62,7 @@ internal static partial class Bootstrap {
             foreach (var pair in files) {
                 string name = pair.Key;
                 if (name.Contains("\\") || name.Contains(":") || name.Split('/').Any(p => p == "" || p == "." || p == "..")
-                    || (name != "Windows-MCP.exe" && !name.StartsWith(contents + "/", StringComparison.Ordinal)))
+                    || (name != "Actilo.exe" && !name.StartsWith(contents + "/", StringComparison.Ordinal)))
                     throw new IOException("Invalid migration entry path");
                 Safe(Path.Combine(destination, name), destination);
                 var expected = (Dictionary<string, object>)pair.Value;
@@ -82,7 +82,7 @@ internal static partial class Bootstrap {
                     if (Hash(copied) != Convert.ToString(((Dictionary<string, object>)pair.Value)["sha256"]))
                         throw new IOException("Copied migration entry failed verification");
             }
-            File.WriteAllText(Path.Combine(destination, "WindowsMCP.bundle.json"), text, new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(destination, "Actilo.bundle.json"), text, new UTF8Encoding(false));
         }
     }
     [STAThread]
@@ -95,7 +95,7 @@ internal static partial class Bootstrap {
         try {
             Directory.CreateDirectory(cache);
             Extract(cache);
-            var info = new ProcessStartInfo(Path.Combine(cache, "Windows-MCP.exe")) {
+            var info = new ProcessStartInfo(Path.Combine(cache, "Actilo.exe")) {
                 Arguments = Quote("--migrate-legacy=" + executable) + " " + String.Join(" ", args.Select(Quote)),
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = parent
             };

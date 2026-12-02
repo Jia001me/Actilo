@@ -16,8 +16,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from windows_mcp.desktop import elements
-from windows_mcp.runtime import call_on_desktop
+from actilo.desktop import elements
+from actilo.runtime import call_on_desktop
 
 
 def benchmark(window, *, samples: int, limit: int, max_depth: int) -> dict:

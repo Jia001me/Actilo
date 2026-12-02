@@ -11,9 +11,7 @@ on:
     tags:
       - 'v*'
 
-# PyPI publishing is intentionally omitted: the PyPI package name "windows-mcp" belongs to the
-# upstream project (CursorTouch/Windows-MCP). Publish under a new package name if this fork is
-# ever released to PyPI.
+# The Actilo wheel, source distribution and Windows packages are published on GitHub Releases.
 jobs:
   tests:
     name: Verify Windows release source
@@ -47,7 +45,7 @@ jobs:
       - name: Download verified Windows EXE
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-mcp-setup
+          name: actilo-setup
           path: dist
 
       - name: Verify tag, package metadata and complete runtime source
@@ -104,7 +102,7 @@ jobs:
                   if run["conclusion"] != "success" or run["event"] not in {"push", "workflow_dispatch"} or run["head_repository"]["full_name"] != os.environ["REPOSITORY"]:
                       continue
                   artifacts = read("/actions/runs/" + str(run["id"]) + "/artifacts")["artifacts"]
-                  if any(item["name"] == "windows-mcp-setup" and not item["expired"] for item in artifacts):
+                  if any(item["name"] == "actilo-setup" and not item["expired"] for item in artifacts):
                       with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                           output.write("run_id=" + str(run["id"]) + "\n")
                       print("Using the binaries accepted for commit " + source_sha + ": " + run["html_url"])
@@ -115,12 +113,12 @@ jobs:
       - name: Download the accepted Windows assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-mcp-setup
+          name: actilo-setup
           run-id: ${{ steps.verified.outputs.run_id }}
           github-token: ${{ github.token }}
           path: dist/setup
       - name: Pass the same accepted bytes to release verification
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-mcp-setup
+          name: actilo-setup
           path: dist/setup/*

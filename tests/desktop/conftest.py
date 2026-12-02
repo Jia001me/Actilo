@@ -2,7 +2,7 @@
 
 Opt-in only -- they move the real mouse and type real keys, so they never run by accident:
 
-    set WINDOWS_MCP_DESKTOP_TESTS=1
+    set ACTILO_DESKTOP_TESTS=1
     uv run pytest tests/desktop -v
 
 Safety: the fixture window is topmost and closes itself after two minutes; every raw coordinate
@@ -30,7 +30,7 @@ import pytest
 
 from tests.tool_helpers import FakeMCP
 
-ENABLED = os.getenv("WINDOWS_MCP_DESKTOP_TESTS", "").strip().lower() in {"1", "true", "yes", "on"}
+ENABLED = os.getenv("ACTILO_DESKTOP_TESTS", "").strip().lower() in {"1", "true", "yes", "on"}
 
 if not ENABLED:
     collect_ignore_glob = ["test_*.py"]
@@ -132,11 +132,11 @@ def isolated_desktop_authority(tmp_path_factory):
     if not ENABLED:
         yield
         return
-    from windows_mcp.engine import sessions
-    from windows_mcp.infrastructure.policy import PolicyGate
-    from windows_mcp.infrastructure.approvals import ApprovalStore
-    from windows_mcp.infrastructure.audit import AuditLog
-    from windows_mcp import server
+    from actilo.engine import sessions
+    from actilo.infrastructure.policy import PolicyGate
+    from actilo.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.audit import AuditLog
+    from actilo import server
 
     directory = tmp_path_factory.mktemp("desktop-authority")
     workspace = directory / "workspace"
@@ -154,16 +154,16 @@ def isolated_desktop_authority(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def desktop():
-    from windows_mcp.desktop.service import Desktop
-    from windows_mcp.runtime import call_on_desktop
+    from actilo.desktop.service import Desktop
+    from actilo.runtime import call_on_desktop
 
-    os.environ.setdefault("WINDOWS_MCP_DISABLE_FLASH", "1")
+    os.environ.setdefault("ACTILO_DISABLE_FLASH", "1")
     return call_on_desktop(Desktop)
 
 
 @pytest.fixture(scope="session")
 def tools(desktop):
-    from windows_mcp.tools import register_all
+    from actilo.tools import register_all
 
     mcp = FakeMCP()
     register_all(mcp, get_desktop=lambda: desktop, get_analytics=lambda: None)
@@ -175,11 +175,11 @@ def call(tools):
     def run(tool_name: str, /, **kwargs):
         # The harness is the local operator and approves each exact fixture action;
         # it does not bypass the server gateway or permit arbitrary R3 commands.
-        from windows_mcp.engine.sessions import get_runtime
+        from actilo.engine.sessions import get_runtime
 
         runtime = get_runtime()
         arguments = runtime.normalize(tool_name, kwargs)
-        from windows_mcp.runtime import call_on_desktop
+        from actilo.runtime import call_on_desktop
 
         with runtime.bind("local") as state:
             scope = call_on_desktop(runtime.scope_resolver, tool_name, arguments, state)

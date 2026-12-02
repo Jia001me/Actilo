@@ -8,10 +8,10 @@ import pytest
 
 from tests import test_policy_enforcement
 from tests.test_wait_for_tool import _state
-from windows_mcp.desktop import elements
-from windows_mcp.engine.pending import ActionInProgress
-from windows_mcp.native_api import filesystem
-from windows_mcp.runtime import run_on_desktop
+from actilo.desktop import elements
+from actilo.engine.pending import ActionInProgress
+from actilo.native_api import filesystem
+from actilo.runtime import run_on_desktop
 
 secured = test_policy_enforcement.secured
 
@@ -54,12 +54,12 @@ async def test_cancel_then_immediate_resume_does_not_revive_an_old_wait(secured)
 
 async def test_wait_for_releases_desktop_between_probes_and_cancels(secured):
     runtime, mcp, _ = secured
-    from windows_mcp.tools.input import register
+    from actilo.tools.input import register
 
     calls = []
     desktop = SimpleNamespace(get_state=lambda **kwargs: calls.append(True) or _state(active_window_name="Loading"))
     from tests.test_policy_enforcement import FakeMCP
-    from windows_mcp.tools.gateway import ToolGateway
+    from actilo.tools.gateway import ToolGateway
 
     isolated = FakeMCP()
     register(ToolGateway(isolated, runtime=runtime), get_desktop=lambda: desktop, get_analytics=lambda: None)
@@ -189,8 +189,8 @@ def test_windows_atomic_overwrite_preserves_explicit_dacl(secured):
 async def test_cancel_resume_does_not_revive_an_already_authorized_queued_action(secured):
     runtime, mcp, _ = secured
     from tests.test_policy_enforcement import FakeMCP
-    from windows_mcp.tools.gateway import ToolGateway
-    from windows_mcp.infrastructure.authorization import check_dispatch
+    from actilo.tools.gateway import ToolGateway
+    from actilo.infrastructure.authorization import check_dispatch
 
     isolated = FakeMCP()
     gateway = ToolGateway(isolated, runtime=runtime)
@@ -222,7 +222,7 @@ async def test_cancel_resume_does_not_revive_an_already_authorized_queued_action
 
 
 async def test_execute_reports_pending_dispatch_without_verification_or_retry(secured, monkeypatch):
-    from windows_mcp.engine import action_router
+    from actilo.engine import action_router
     from tests.test_elements import make
 
     runtime, _, _ = secured

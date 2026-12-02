@@ -11,10 +11,11 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from windows_mcp.infrastructure.local_storage import atomic_write_bytes
+from actilo.infrastructure.local_storage import atomic_write_bytes
+from actilo.product import CURRENT, EXECUTABLE, Layout, layout_of_receipt
 
-SERVER = "windows-mcp"
-ROW = "windows-mcp-setup"
+SERVER = CURRENT.server
+ROW = SERVER + "-setup"
 
 
 @dataclass(frozen=True)
@@ -76,8 +77,10 @@ def read_file(path: Path) -> bytes | None:
 
 
 class Configuration:
-    def __init__(self, profile: Profile, content: bytes | None):
+    def __init__(self, profile: Profile, content: bytes | None, layout: Layout = CURRENT):
         self.profile = profile
+        self.layout = layout
+        self.server = layout.server  # The entry name differs between product generations.
         text = (content or b"").decode("utf-8-sig")
         self.original_text = text
         self.had_bom = bool(content and content.startswith(b"\xef\xbb\xbf"))
@@ -106,8 +109,8 @@ class Configuration:
                     if not isinstance(existing, dict):
                         raise ValueError("MCP section must be an object")
                 self.section = section
-                if SERVER in existing and not isinstance(existing[SERVER], dict):
-                    raise ValueError("Windows-MCP entry must be an object")
+                if self.server in existing and not isinstance(existing[self.server], dict):
+                    raise ValueError("MCP entry must be an object")
         except Exception as exc:
             raise ValueError(f"无法读取 {profile.config.name}，原配置未修改。请先修复配置格式。") from exc
 
@@ -116,10 +119,10 @@ class Configuration:
             section = self.document
             for key in self.section_path:
                 section = section.get(key, {})
-            return section.get(SERVER)
-        matches = [row for patch in self.document if isinstance(patch, dict) for row in patch.get("insert", []) if isinstance(row, dict) and (row.get("id") == ROW or (row.get("name") == "@deepseek-ai/dsh-mcp-client" and row.get("config", {}).get("serverName") == SERVER))]
+            return section.get(self.server)
+        matches = [row for patch in self.document if isinstance(patch, dict) for row in patch.get("insert", []) if isinstance(row, dict) and (row.get("id") == self.server + "-setup" or (row.get("name") == "@deepseek-ai/dsh-mcp-client" and row.get("config", {}).get("serverName") == self.server))]
         if len(matches) > 1:
-            raise ValueError("Harness 中有多个 Windows-MCP 配置，请先合并重复项。")
+            raise ValueError("Harness 中有多个 MCP 配置，请先合并重复项。")
         return matches[0] if matches else None
 
     def set(self, value) -> None:
@@ -132,9 +135,9 @@ class Configuration:
                     section[key] = {}
                 section = section[key]
             if value is None:
-                section.pop(SERVER, None)
+                section.pop(self.server, None)
             else:
-                section[SERVER] = value
+                section[self.server] = value
             return
         old = self.get()
         for patch in self.document:
@@ -162,13 +165,13 @@ class Configuration:
         from installer.jsonpatch import patch_member
         import json5
 
-        text = patch_member(self.original_text, [*self.section_path, SERVER], self.get())
+        text = patch_member(self.original_text, [*self.section_path, self.server], self.get())
         if json5.loads(text, allow_duplicate_keys=False) != self.document:
             raise ValueError("配置保真校验失败，原文件未修改")
         return (("\ufeff" if self.had_bom else "") + text).encode("utf-8")
 
 
-def mcp_entry(profile: Profile, executable: Path) -> dict:
+def mcp_entry(profile: Profile, executable: Path, layout: Layout = CURRENT) -> dict:
     command = str(executable)
     env = {"ANONYMIZED_TELEMETRY": "false"}
     if profile.kind == "toml":
@@ -176,7 +179,7 @@ def mcp_entry(profile: Profile, executable: Path) -> dict:
     if profile.kind == "opencode":
         return {"type": "local", "command": [command, "--serve"], "enabled": True, "timeout": 90000, "environment": env}
     if profile.kind == "yaml":
-        return {"id": ROW, "name": "@deepseek-ai/dsh-mcp-client", "config": {"serverName": SERVER, "transport": "stdio", "command": command, "args": ["--serve"], "env": env, "cwd": str(executable.parent), "toolCallTimeoutMs": 60000, "failOnStartupError": False}}
+        return {"id": layout.server + "-setup", "name": "@deepseek-ai/dsh-mcp-client", "config": {"serverName": layout.server, "transport": "stdio", "command": command, "args": ["--serve"], "env": env, "cwd": str(executable.parent), "toolCallTimeoutMs": 60000, "failOnStartupError": False}}
     entry = {"command": command, "args": ["--serve"], "env": env}
     if profile.id == "zcode":
         entry.update(type="stdio", enable=True)
@@ -193,7 +196,7 @@ class Installer:
         self.data = data.absolute()
         self.skill = skill
         self.source_executable = executable.absolute()
-        self.executable = self.data / "Windows-MCP.exe"
+        self.executable = self.data / EXECUTABLE
         # Existing OpenCode receipts remain maintainable; it is no longer offered
         # as a new installation target.
         self.clients = {profile.id: profile for profile in profiles(self.home, env, include_legacy=True)
@@ -276,6 +279,8 @@ class Installer:
         expected = mcp_entry(profile, self.executable)
         old_receipt = read_file(self.receipt_path(profile))
         previous = json.loads(old_receipt) if old_receipt else None
+        if previous and layout_of_receipt(previous) != CURRENT:
+            raise ValueError("检测到旧版本接入记录，请先完成迁移后再安装。")
         if previous and previous["config_path"] != str(profile.config):
             raise ValueError("安装目录与已有记录不同，请先卸载原目录的接入。")
         if mcp:
@@ -346,6 +351,7 @@ class Installer:
                     receipt["bundle_sha256"] = file_hash(self.data / BUNDLE_FILE)
                 else:
                     receipt.pop("bundle_sha256", None)
+            receipt["layout"] = CURRENT.server  # Lets a later release tell which names this receipt owns.
             self._write(self.receipt_path(profile), json.dumps(receipt, ensure_ascii=False, indent=2).encode("utf-8"))
         except Exception:
             for path, before, after in reversed(applied):
@@ -361,6 +367,8 @@ class Installer:
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
         if receipt["config_path"] != str(profile.config) or receipt["skill_root"] != str(profile.skill_root):
             raise ValueError("目录与安装记录不同，未修改配置。")
+        # A receipt written before 1.9.14 owns the old server name and Skill directory.
+        layout = layout_of_receipt(receipt)
         retained = []
 
         def backup_content(name: str | None):
@@ -372,9 +380,9 @@ class Installer:
 
         if receipt.get("mcp"):
             current_content = read_file(profile.config)
-            config = Configuration(profile, current_content)
+            config = Configuration(profile, current_content, layout)
             if config.get() == receipt["entry"]:
-                original = Configuration(profile, backup_content(receipt["config_backup"]))
+                original = Configuration(profile, backup_content(receipt["config_backup"]), layout)
                 config.set(original.get())
                 if read_file(profile.config) != current_content:
                     raise ValueError("配置被其他程序修改，请重试。")
@@ -383,8 +391,8 @@ class Installer:
             else:
                 retained.append("MCP 配置已被修改，已保留")
         for relative, record in list(receipt["files"].items()):
-            destination = profile.skill_root / SERVER / relative
-            if not destination.resolve().is_relative_to((profile.skill_root / SERVER).resolve()):
+            destination = profile.skill_root / layout.server / relative
+            if not destination.resolve().is_relative_to((profile.skill_root / layout.server).resolve()):
                 raise ValueError("Skill 文件路径超出安装目录。")
             content = read_file(destination)
             if content is None or digest(content) == record["hash"]:

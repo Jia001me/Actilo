@@ -21,7 +21,7 @@ def main():
     parser.add_argument("--require-native-components", action="store_true")
     args = parser.parse_args()
     executable = args.executable.resolve()
-    with tempfile.TemporaryDirectory(prefix="windows-mcp-setup-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="actilo-setup-check-") as temporary:
         test_root = Path(temporary) / "isolated-home"
         subprocess.run([str(executable), "--self-test", str(test_root)], check=True, timeout=360, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
         integration = json.loads((test_root / "result.json").read_text(encoding="utf-8"))

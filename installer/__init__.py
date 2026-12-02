@@ -1,1 +1,1 @@
-"""Windows-MCP desktop setup and client integration."""
+"""Actilo desktop setup and client integration."""

@@ -17,9 +17,9 @@ from packaging.version import Version
 from installer.backend import atomic_write, digest
 from installer.models import ManagerError, IntegrationStatus
 from installer.storage import Journal, check_path, file_hash, private_directory
-from windows_mcp.infrastructure.approvals import sign_record, read_signed_record
-from windows_mcp.infrastructure.runtime_paths import CONFIG_DIRNAME
-from windows_mcp.product import APP_ID, EXECUTABLE
+from actilo.infrastructure.approvals import sign_record, read_signed_record
+from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME, relocate_directory
+from actilo.product import APP_ID, CURRENT, EXECUTABLE, LEGACY, layout_of_receipt
 
 UNINSTALL_KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{{{APP_ID}}}_is1"
 
@@ -60,6 +60,60 @@ def assert_available(service):
                        "安装事务尚未结束，请完成或重新运行 Actilo 安装器恢复；备份：" + row["plan"])
 
 
+def directory_layout(directory):
+    """The product generation that wrote *directory* (the current names win when both exist)."""
+    if (directory / CURRENT.bundle_file).is_file() or (directory / CURRENT.executable).is_file():
+        return CURRENT
+    return LEGACY
+
+
+def undo_relocation(moved):
+    """Rename relocated state directories back; a directory that is no longer there is left alone."""
+    for row in reversed(moved):
+        old, new = Path(row["from"]), Path(row["to"])
+        if new.is_dir() and not old.exists():
+            try:
+                os.rename(new, old)
+            except OSError:
+                pass  # The data stays intact under its new name; the journal still records the move.
+
+
+def relocate_legacy_state(service, registered, stop):
+    """Give the pre-1.9.14 state directory its current name before anything reads it.
+
+    Only renames: nothing is copied, merged or deleted. The previous generation's programs are
+    stopped first because an open file blocks a directory rename. Returns the moves performed so
+    the transaction can undo them. The data directory is never renamed: it may be the install
+    directory, or a location the operator chose, and receipts name their layout themselves.
+    """
+    home, data = service.backend.home, service.backend.data
+    pairs = [(home / LEGACY.config_dirname, home / CONFIG_DIRNAME)]
+    pairs = [(old, new) for old, new in pairs if old.exists() or old.is_symlink()]
+    if not pairs:
+        return []
+    if (home / LEGACY.config_dirname / "setup-active.json").exists():
+        raise ManagerError("SETUP_RECOVERY_REQUIRED", "旧版安装事务尚未结束，请先用旧版安装器完成或恢复，未移动任何数据")
+    running = [data / LEGACY.executable]
+    if registered:
+        running.append(Path(registered["root"]) / LEGACY.executable)
+    stop(running)
+    moved = []
+    try:
+        for old, new in pairs:
+            status = relocate_directory(old, new)
+            if status == "conflict":
+                raise ManagerError("STATE_RELOCATION_CONFLICT", f"新旧数据目录同时存在内容，未移动任何文件：{old} 与 {new}")
+            if status == "moved":
+                moved.append({"from": str(old), "to": str(new)})
+    except ManagerError:
+        undo_relocation(moved)
+        raise
+    except OSError as exc:
+        undo_relocation(moved)
+        raise ManagerError("STATE_RELOCATION_FAILED", "旧数据目录被占用或无权限，未做任何改动；请关闭相关程序后重试") from exc
+    return moved
+
+
 def registered_install(*, allow_missing=False):
     import winreg
     try:
@@ -92,16 +146,18 @@ def legacy_artifacts(service, registered, target):
     import re
     import winreg
     old = check_path(Path(registered["root"]))
-    owned = {str(old / EXECUTABLE).casefold(), str(service.backend.executable).casefold()}
+    layout = directory_layout(old)
+    owned = {str(old / layout.executable).casefold(), str(service.backend.executable).casefold(),
+             str(service.backend.data / LEGACY.executable).casefold()}
     files, values = [], []
-    from installer.bundle import BUNDLE_FILE, load, verify
-    record = load(old)
+    from installer.bundle import load, verify
+    record = load(old, layout)
     if record:
-        verify(old, executable=False)
-        files.extend(old / name for name in record["files"] if name != EXECUTABLE)
-        files.append(old / BUNDLE_FILE)
+        verify(old, executable=False, layout=layout)
+        files.extend(old / name for name in record["files"] if name != layout.executable)
+        files.append(old / layout.bundle_file)
     if old != target:
-        files.append(old / EXECUTABLE)
+        files.append(old / layout.executable)
         command = registered.get("registry", {}).get("UninstallString", {}).get("value", "")
         match = re.fullmatch(r'"([^"\r\n]+)"', command)
         if match:
@@ -220,7 +276,7 @@ class SetupJournal(Journal):
 
 def stop_owned(executables):
     import psutil
-    from windows_mcp.infrastructure.execution_security import token_status
+    from actilo.infrastructure.execution_security import token_status
     current = token_status()["user_sid"]
     known = {str(check_path(path)).casefold() for path in executables}
     stopped = []
@@ -245,13 +301,22 @@ def stop_owned(executables):
 
 
 def prepare(service, target, payload, *, registered=None, stop=stop_owned):
-    from installer.bundle import BUNDLE_FILE, load, verify
     target = check_path(target)
     if target == Path(target.anchor):
         raise ManagerError("INVALID_DIRECTORY", "不能安装到磁盘根目录")
     # An interrupted uninstall can leave our valid AppId with no program folder.
     # Keep the ownership metadata for backup/repair; do not make reinstall impossible.
     registered = registered_install(allow_missing=True) if registered is None else registered
+    relocated = relocate_legacy_state(service, registered, stop)
+    try:
+        return _prepare(service, target, payload, registered, stop, relocated)
+    except BaseException:
+        undo_relocation(relocated)
+        raise
+
+
+def _prepare(service, target, payload, registered, stop, relocated):
+    from installer.bundle import BUNDLE_FILE, load, verify
     bundle = verify(payload.parent)
     files = {target / name: row["sha256"] for name, row in bundle["files"].items()}
     files[target / BUNDLE_FILE] = file_hash(payload.parent / BUNDLE_FILE)
@@ -275,39 +340,47 @@ def prepare(service, target, payload, *, registered=None, stop=stop_owned):
         paths = {path for key in managed for path in service.paths(key)} | set(files)
         old_files, old_values = legacy_artifacts(service, registered, target)
         runtime_roots = set()
-        data_bundle = load(service.backend.data) if managed else None
+        data_layout = directory_layout(service.backend.data)
+        data_bundle = load(service.backend.data, data_layout) if managed else None
         if data_bundle:
-            verify(service.backend.data)
+            verify(service.backend.data, layout=data_layout)
             runtime_roots.add(service.backend.data / data_bundle["contents"])
-            old_files.extend(service.backend.data / name for name in data_bundle["files"] if name != EXECUTABLE)
-            old_files.append(service.backend.data / BUNDLE_FILE)
+            old_files.extend(service.backend.data / name for name in data_bundle["files"] if name != data_layout.executable)
+            old_files.append(service.backend.data / data_layout.bundle_file)
         old_files = list(dict.fromkeys(old_files))
         paths.update(old_files)
         old = Path(registered["root"]) if registered else None
+        old_layout = directory_layout(old) if old else CURRENT
         if old:
-            paths.add(check_path(old / EXECUTABLE))
-            old_bundle = load(old)
+            paths.add(check_path(old / old_layout.executable))
+            old_bundle = load(old, old_layout)
             if old_bundle:
-                verify(old, executable=False)  # A registered broken core may be repaired.
+                verify(old, executable=False, layout=old_layout)  # A registered broken core may be repaired.
                 runtime_roots.add(old / old_bundle["contents"])
-                paths.add(old / BUNDLE_FILE)
+                paths.add(old / old_layout.bundle_file)
         empty_directories = {directory for path in old_files for directory in path.parents
                              if any(directory == root or directory.is_relative_to(root) for root in runtime_roots)}
         for path in files:
             if path.exists() and (old != target and path != service.backend.executable):
                 raise ManagerError("UNOWNED_DESTINATION_FILE", "目标文件已存在且无本项目安装归属，未覆盖：" + path.name)
         journal = SetupJournal(service, sorted(paths))
-        legacy = [key for key in managed if Version(service.detector.inspect(key).detected_version or "0") < Version("1.7.0")]
+        # Receipts of the previous product generation (no layout field) and of pre-1.7 installs are migrated,
+        # never upgraded in place: their entries use other names than the ones installed from now on.
+        legacy = [key for key in managed
+                  if layout_of_receipt(service.detector.receipt(service.backend.clients[key])) != CURRENT
+                  or Version(service.detector.inspect(key).detected_version or "0") < Version("1.7.0")]
         journal.record.update(target=str(target), managed=managed, legacy=legacy, previous_install=registered,
                               obsolete_files=[str(path) for path in old_files], obsolete_registry=old_values,
-                              version=service.manifest["version"], phase="backed_up", payload_sha256=file_hash(payload))
+                              version=service.manifest["version"], phase="backed_up", payload_sha256=file_hash(payload),
+                              relocated=relocated)
         journal.save()
         import psutil
         parent = psutil.Process().parent()
         marker = {"pid": parent.pid, "created": parent.create_time(), "executable": parent.exe(), "plan": str(journal.root / "manifest.json")}
         atomic_write(active_path(service), json.dumps(sign_record(journal.authority, marker)).encode())
         try:
-            journal.record["stopped"] = stop([service.backend.executable, *([old / EXECUTABLE] if old else [])])
+            journal.record["stopped"] = stop([service.backend.executable, service.backend.data / LEGACY.executable,
+                                              *([old / old_layout.executable] if old else [])])
             service.backend.on_write = journal.wrote
             for key in legacy:
                 result = service.backend.uninstall(service.backend.clients[key])
@@ -315,7 +388,10 @@ def prepare(service, target, payload, *, registered=None, stop=stop_owned):
                     raise ManagerError("MIGRATION_CONFLICT", "旧组件清理存在冲突，已回滚")
             remove_registry(old_values)
             rows = {item["path"]: item for item in journal.record["files"]}
-            binaries = set(([service.backend.executable] if managed else []) + ([old / EXECUTABLE] if old else []))
+            candidates = ([service.backend.executable, service.backend.data / LEGACY.executable] if managed else [])
+            candidates += [old / old_layout.executable] if old else []
+            # Only programs whose before-image the journal holds may be retired.
+            binaries = {path for path in candidates if str(path.absolute()) in rows}
             for path in binaries:
                 rows[str(path.absolute())]["after"] = None
             journal.save()
@@ -449,6 +525,10 @@ def rollback(service, path):
         conflicts = journal.rollback()
         conflicts.extend(restore_registry(journal.record.get("obsolete_registry", [])))
         conflicts.extend(restore_registration(journal.record))
+        relocated = []
         if not conflicts:
             active_path(service).unlink(missing_ok=True)
-        return conflicts
+            relocated = journal.record.get("relocated", [])
+    # The maintenance locks live inside the directories being renamed back; an open file blocks that.
+    undo_relocation(relocated)
+    return conflicts

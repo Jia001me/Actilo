@@ -4,8 +4,8 @@ import pytest
 
 from tests.test_elements import make
 from tests import test_semantic_engine
-from windows_mcp.desktop import elements
-from windows_mcp.engine.observe_router import observe_desktop
+from actilo.desktop import elements
+from actilo.engine.observe_router import observe_desktop
 
 observed = test_semantic_engine.observed
 
@@ -47,7 +47,7 @@ def test_subtree_passes_real_root_and_keeps_scope_distinct(observed, monkeypatch
 
 def test_disabled_control_can_be_observed_and_verified(observed):
     desktop, session, runtime, element, first = observed
-    from windows_mcp.engine.verifier import verify
+    from actilo.engine.verifier import verify
     element.enabled = False
     target = first["elements"][0]["element_id"]
     assert observe_desktop(desktop, session, target=target, mode="refresh")["elements"][0]["enabled"] is False
@@ -72,7 +72,7 @@ def test_text_capability_probe_is_lazy_and_enables_only_confirmed_actions(observ
 
 def test_range_postcondition_survives_json_tuple_conversion(observed):
     desktop, session, runtime, element, first = observed
-    from windows_mcp.engine.verifier import verify
+    from actilo.engine.verifier import verify
 
     element.state["range"] = (5.0, 0.0, 10.0)
     expected = {"kind": "element_state", "target": first["elements"][0]["element_id"], "state": {"range": [5, 0, 10]}}

@@ -42,7 +42,7 @@ def test_missing_integration_parts_never_become_plain_installable(tmp_path, miss
     service.install_targets(["codex"])
     profile = service.backend.clients["codex"]
     if missing == "skill":
-        (profile.skill_root / "windows-mcp" / "SKILL.md").unlink()
+        (profile.skill_root / "actilo" / "SKILL.md").unlink()
     elif missing == "mcp":
         profile.config.write_text("# preserved\n[mcp_servers.other]\ncommand='keep'\n", encoding="utf-8")
     else:
@@ -58,7 +58,7 @@ def test_external_and_invalid_configuration_are_preserved(tmp_path):
     service = make_service(tmp_path)
     profile = service.backend.clients["codex"]
     profile.config.parent.mkdir(parents=True)
-    external = "[mcp_servers.windows-mcp]\ncommand='external'\n"
+    external = "[mcp_servers.actilo]\ncommand='external'\n"
     profile.config.write_text(external, encoding="utf-8")
     assert service.detector.inspect("codex").status == Status.EXTERNAL
     with pytest.raises(ManagerError):

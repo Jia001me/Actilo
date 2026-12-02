@@ -39,7 +39,7 @@ def verify(executable: Path):
     reader = CArchiveReader(str(executable))
     pyz = reader.open_embedded_archive("PYZ.pyz")
     checked, mismatch = [], []
-    for directory, prefix in ((ROOT / "installer", "installer"), (ROOT / "src" / "windows_mcp", "windows_mcp")):
+    for directory, prefix in ((ROOT / "installer", "installer"), (ROOT / "src" / "actilo", "actilo")):
         for path in directory.rglob("*.py"):
             relative = path.relative_to(directory).with_suffix("")
             parts = list(relative.parts)

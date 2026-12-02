@@ -14,7 +14,7 @@ import win32con
 import win32gui
 
 from tests.desktop.guard import assert_point_owned
-from windows_mcp.desktop import native_input
+from actilo.desktop import native_input
 
 
 def _find_ref(output: str, label_fragment: str) -> str:

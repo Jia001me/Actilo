@@ -82,7 +82,7 @@ def verify_demo(demo, target, temporary):
 
     # Use Qt's actual file chooser, in an isolated temporary directory. No network.
     payload = temporary / "glass-preview-example.txt"
-    data = b"Windows MCP tactile glass: local file selection\n" * 100
+    data = b"Actilo tactile glass: local file selection\n" * 100
     payload.write_bytes(data)
     picker_seen = []
     def select():

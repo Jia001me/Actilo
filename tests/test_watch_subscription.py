@@ -2,7 +2,7 @@
 
 import pytest
 
-from windows_mcp.watchdog.subscription import SubscriptionHub
+from actilo.watchdog.subscription import SubscriptionHub
 
 
 def test_two_subscriptions_are_independent_and_window_scoped():
@@ -32,7 +32,7 @@ def test_events_are_coalesced_and_queues_report_overflow():
 
 
 def test_expiry_releases_subscription_without_new_event(monkeypatch):
-    import windows_mcp.watchdog.subscription as module
+    import actilo.watchdog.subscription as module
 
     hub = SubscriptionHub()
     subscription = hub.subscribe("client", ttl=1)

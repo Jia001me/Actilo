@@ -19,8 +19,8 @@ def main():
     args = parser.parse_args()
     from installer.storage import check_path
     executable = check_path(args.executable)
-    if executable.name != "Windows-MCP.exe" or not executable.is_file():
-        parser.error("Native acceptance requires the built Windows-MCP.exe")
+    if executable.name != "Actilo.exe" or not executable.is_file():
+        parser.error("Native acceptance requires the built Actilo.exe")
     args.out = check_path(args.out)
     args.out.mkdir(parents=True, exist_ok=True)
     for requested in args.cases:

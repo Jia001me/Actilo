@@ -18,16 +18,21 @@ import uuid
 import struct
 import zlib
 
-MANIFEST = "WindowsMCP.bundle.json"
+# The runtime embedded in this bridge is built with the current names ...
+MANIFEST = "Actilo.bundle.json"
+EXECUTABLE = "Actilo.exe"
+# ... while the installation being replaced carries the names of the product generation before 1.9.14.
+INSTALLED_MANIFEST = "WindowsMCP.bundle.json"
+INSTALLED_EXECUTABLE = "Windows-MCP.exe"
 
 
 def installed_version(executable):
     """Read bounded metadata, never execute the old image to learn its version."""
     executable = safe(executable)
-    bundle = executable.parent / MANIFEST
+    bundle = executable.parent / INSTALLED_MANIFEST
     if bundle.is_file() and bundle.stat().st_size <= 2 * 1048576:
         record = json.loads(bundle.read_text(encoding="utf-8"))
-        if record.get("schema") == 1 and record.get("files", {}).get("Windows-MCP.exe", {}).get("sha256") == digest(executable):
+        if record.get("schema") == 1 and record.get("files", {}).get(INSTALLED_EXECUTABLE, {}).get("sha256") == digest(executable):
             return record.get("version")
         return None
     # Standard PyInstaller CArchive layout; inspect only the JSON resource.
@@ -72,14 +77,14 @@ def installed_version(executable):
 
 def manual_upgrade_guide():
     import ctypes
-    from windows_mcp.product import release_version, installer_name
+    from actilo.product import release_version, installer_name
     version = release_version()
     text = (f"发现重大版本更新：Actilo v{version}\n当前版本低于 v1.7.0 或无法可靠识别。"
             f"为确保迁移稳定，不执行静默原地更新。请前往 GitHub 下载 {installer_name(version)} 并手动安装。"
             "\n选择“是”前往 GitHub 下载；选择“否”稍后再说。")
     if ctypes.windll.user32.MessageBoxW(None, text, "Actilo · 重大版本更新", 0x24) == 6:
         import webbrowser
-        webbrowser.open("https://github.com/CyanQX/Windows11-mcp/releases/latest")
+        webbrowser.open("https://github.com/CyanQX/Actilo/releases/latest")
 
 
 def safe(path, root=None):
@@ -119,14 +124,14 @@ def materialize(source, target):
     if record.get("schema") != 1 or not re.fullmatch(r"_runtime-[a-f0-9]{20}", contents):
         raise ValueError("Invalid embedded migration payload")
     files = record["files"]
-    if not 2 <= len(files) <= 6000 or "Windows-MCP.exe" not in files:
+    if not 2 <= len(files) <= 6000 or EXECUTABLE not in files:
         raise ValueError("Incomplete migration payload")
     seen = set()
-    for name in sorted(files, key=lambda name: name == "Windows-MCP.exe"):
+    for name in sorted(files, key=lambda name: name == EXECUTABLE):
         expected = files[name]
         parts = PurePosixPath(name).parts
-        if (not parts or parts[0] not in {contents, "Windows-MCP.exe"}
-                or (parts[0] == "Windows-MCP.exe" and len(parts) != 1)
+        if (not parts or parts[0] not in {contents, EXECUTABLE}
+                or (parts[0] == EXECUTABLE and len(parts) != 1)
                 or any(part in {".", ".."} for part in parts)
                 or "\\" in name or ":" in name or PurePosixPath(name).as_posix() != name
                 or name.casefold() in seen):
@@ -140,7 +145,7 @@ def materialize(source, target):
         if destination.exists():
             if digest(destination) == expected["sha256"]:
                 continue
-            if name != "Windows-MCP.exe":
+            if name != EXECUTABLE:
                 raise ValueError("Existing immutable runtime differs")
         temporary = destination.with_name(destination.name + "." + uuid.uuid4().hex + ".tmp")
         try:
@@ -179,7 +184,7 @@ def migrate(executable, source, arguments, launch=subprocess.Popen):
             parts = ()
         if not parts or parts < (1, 7, 0):
             write_json(plan.parent / "result.json", {"ok": False, "manual_upgrade_required": True,
-                "error": "MANUAL_UPGRADE_REQUIRED", "url": "https://github.com/CyanQX/Windows11-mcp/releases/latest"})
+                "error": "MANUAL_UPGRADE_REQUIRED", "url": "https://github.com/CyanQX/Actilo/releases/latest"})
             manual_upgrade_guide()
             return 1
     else:
@@ -191,10 +196,10 @@ def migrate(executable, source, arguments, launch=subprocess.Popen):
     os.rename(executable, retired)
     try:
         record = materialize(source, executable.parent)
-        core = executable.parent / "Windows-MCP.exe"
+        core = executable.parent / EXECUTABLE
         if plan:
             shutil.copyfile(core, executable)
-            row.update(sha256=record["files"]["Windows-MCP.exe"]["sha256"], bundle_sha256=digest(executable.parent / MANIFEST))
+            row.update(sha256=record["files"][EXECUTABLE]["sha256"], bundle_sha256=digest(executable.parent / MANIFEST))
             write_json(plan, row)
             core = executable
     except Exception:

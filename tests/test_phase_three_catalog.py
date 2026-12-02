@@ -7,14 +7,14 @@ import json
 import pytest
 from click.testing import CliRunner
 
-from windows_mcp.infrastructure.catalog import export_manifest, snapshot, validate_snapshot
-from windows_mcp.infrastructure.config import WindowsMCPConfig, load_config, write_config
-from windows_mcp.infrastructure.profiles import PROFILES, select_tools
+from actilo.infrastructure.catalog import export_manifest, snapshot, validate_snapshot
+from actilo.infrastructure.config import ActiloConfig, load_config, write_config
+from actilo.infrastructure.profiles import PROFILES, select_tools
 
 
 def test_manifest_content_cannot_choose_the_output_path(tmp_path, monkeypatch):
-    from windows_mcp import __main__ as cli
-    from windows_mcp.infrastructure import catalog
+    from actilo import __main__ as cli
+    from actilo.infrastructure import catalog
 
     payload = {"path": "../must-not-be-written.json", "nested": {"output": str(tmp_path.parent / "escaped.json")}}
 
@@ -46,8 +46,8 @@ async def test_catalog_contains_complete_schema_and_matches_its_profile(profile)
 
 
 async def test_catalog_generation_preserves_live_dispatch_state():
-    from windows_mcp.engine.sessions import get_runtime
-    from windows_mcp.tools import snapshot as tools_snapshot
+    from actilo.engine.sessions import get_runtime
+    from actilo.tools import snapshot as tools_snapshot
 
     runtime = get_runtime()
     normalizers, resolver = dict(runtime.normalizers), runtime.scope_resolver
@@ -66,7 +66,7 @@ def test_filters_cannot_expand_profile_or_silently_select_nothing():
 
 def test_profile_config_roundtrip_and_invalid_value(tmp_path):
     path = tmp_path / "config.toml"
-    cfg = WindowsMCPConfig()
+    cfg = ActiloConfig()
     cfg.tools.profile, cfg.tools.exclude = "ui-core", ["App"]
     write_config(cfg, path)
     loaded = load_config(path)
@@ -77,12 +77,12 @@ def test_profile_config_roundtrip_and_invalid_value(tmp_path):
 
 
 def test_cli_profile_and_static_guard_validate_before_server_start(tmp_path, monkeypatch):
-    from windows_mcp import __main__ as cli
+    from actilo import __main__ as cli
 
     manifest = asyncio.run(export_manifest({}, "browser"))
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
-    monkeypatch.setattr(cli, "load_config", lambda p: WindowsMCPConfig())
+    monkeypatch.setattr(cli, "load_config", lambda p: ActiloConfig())
     starts = []
     monkeypatch.setattr(cli, "_run_server", lambda **kwargs: starts.append(kwargs))
     result = CliRunner().invoke(cli.main, ["serve", "--profile", "browser", "--static-manifest", str(path)])
@@ -94,8 +94,8 @@ def test_cli_profile_and_static_guard_validate_before_server_start(tmp_path, mon
 
 
 def test_connector_config_does_not_invent_odr_ids_or_change_host_settings(tmp_path, monkeypatch):
-    from windows_mcp.infrastructure import diagnostics
-    from windows_mcp import __main__ as cli
+    from actilo.infrastructure import diagnostics
+    from actilo import __main__ as cli
 
     monkeypatch.setattr(diagnostics.shutil, "which", lambda name: None)
     monkeypatch.setattr(diagnostics, "connectors", lambda: {"file_explorer": {"available": None, "odr_installed": False}})
@@ -108,7 +108,7 @@ def test_connector_config_does_not_invent_odr_ids_or_change_host_settings(tmp_pa
 
 def test_manifest_command_keeps_the_repository_manifest_metadata(tmp_path):
     from pathlib import Path
-    from windows_mcp import __main__ as cli
+    from actilo import __main__ as cli
 
     output = tmp_path / "generated.json"
     result = CliRunner().invoke(cli.main, ["manifest", "--profile", "browser", "--output", str(output)])

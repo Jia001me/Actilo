@@ -14,7 +14,7 @@ from installer.settings import SettingsService
 from installer.updates import UpdateService
 from scripts.build_portable import package
 from tests.test_health_update import Response, Session, release
-from windows_mcp.infrastructure.runtime_paths import PORTABLE_MARKER, PORTABLE_MODE, portable_data_directory
+from actilo.infrastructure.runtime_paths import LEGACY_PORTABLE_MARKER, PORTABLE_MARKER, PORTABLE_MODE, portable_data_directory
 
 
 def bundle(tmp_path):
@@ -24,19 +24,22 @@ def bundle(tmp_path):
     return root
 
 
-def test_manager_and_copied_service_find_the_same_data_not_working_directory(tmp_path):
+@pytest.mark.parametrize("marker", [PORTABLE_MARKER, LEGACY_PORTABLE_MARKER])
+def test_manager_and_copied_service_find_the_same_data_not_working_directory(tmp_path, marker):
     root = bundle(tmp_path)
-    assert portable_data_directory(root / "Windows-MCP.exe", frozen=True) == root / "data"
-    assert portable_data_directory(root / "data/Windows-MCP.exe", frozen=True) == root / "data"
-    assert portable_data_directory(tmp_path / "other/Windows-MCP.exe", frozen=True) is None
-    assert portable_data_directory(root / "Windows-MCP.exe", frozen=False) is None
+    if marker != PORTABLE_MARKER:
+        (root / PORTABLE_MARKER).rename(root / marker)
+    assert portable_data_directory(root / "Actilo.exe", frozen=True) == root / "data"
+    assert portable_data_directory(root / "data/Actilo.exe", frozen=True) == root / "data"
+    assert portable_data_directory(tmp_path / "other/Actilo.exe", frozen=True) is None
+    assert portable_data_directory(root / "Actilo.exe", frozen=False) is None
 
 
 def test_portable_marker_cannot_redirect_to_an_arbitrary_directory(tmp_path):
     root = bundle(tmp_path)
     (root / PORTABLE_MARKER).write_text(json.dumps({**PORTABLE_MODE, "data": "../outside"}))
     with pytest.raises(ValueError, match="portable marker"):
-        portable_data_directory(root / "Windows-MCP.exe", frozen=True)
+        portable_data_directory(root / "Actilo.exe", frozen=True)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Win32 short paths")
@@ -47,7 +50,7 @@ def test_win32_short_path_alias_stays_in_the_same_user_scope(tmp_path):
     assert ctypes.windll.kernel32.GetShortPathNameW(str(root), buffer, len(buffer))
     if "~" not in buffer.value:
         pytest.skip("8.3 aliases are disabled on this volume")
-    data = portable_data_directory(Path(buffer.value) / "Windows-MCP.exe", frozen=True)
+    data = portable_data_directory(Path(buffer.value) / "Actilo.exe", frozen=True)
     assert data == (root / "data").resolve()
     settings = SettingsService(tmp_path, env={}, portable_data=data)
     settings.save(settings.value)
@@ -88,12 +91,13 @@ def test_moved_portable_directory_with_managed_receipt_stops_before_writing(tmp_
 
 
 def test_private_portable_backups_and_settings_are_protected_but_workspace_is_usable(tmp_path, monkeypatch):
-    from windows_mcp.infrastructure import policy
+    from actilo.infrastructure import policy
     data = tmp_path / "portable/data"
     monkeypatch.setattr(policy, "CONFIG_DIR", data / "config")
     monkeypatch.setattr(policy, "portable_data_directory", lambda: data)
     gate = policy.PolicyGate(roots=[data.parent])
-    for path in (data / "config/manager.json", data / "transactions/backup", data / "Windows-MCP.exe", data.parent / PORTABLE_MARKER, data.parent / "Windows-MCP.exe"):
+    for path in (data / "config/manager.json", data / "transactions/backup", data / "Actilo.exe",
+                 data.parent / PORTABLE_MARKER, data.parent / LEGACY_PORTABLE_MARKER, data.parent / "Actilo.exe"):
         with pytest.raises(policy.PolicyBlocked):
             gate.check_path(path)
     assert gate.check_path(data / "config/workspace/example.txt") == data / "config/workspace/example.txt"
@@ -108,17 +112,27 @@ def test_portable_archive_rejects_extra_entries_including_path_traversal(tmp_pat
     with zipfile.ZipFile(archive, "a") as content:
         content.writestr("../unexpected.txt", b"outside")
     with pytest.raises(ValueError, match="unexpected entries"):
-        verify_portable(archive, "1.3.0")
+        verify_portable(archive, "1.3.0", legacy=True)
     assert not (tmp_path / "unexpected.txt").exists()
 
 
 def test_portable_update_verifies_whole_zip_and_stages_only_its_manager(tmp_path):
-    executable = tmp_path / "manager.exe"
+    from installer.bundle import create
+    from installer.distribution import portable_bundle_name
+
+    source = tmp_path / "manager"
+    source.mkdir()
+    executable = source / "Actilo.exe"
     executable.write_bytes(b"MZ" + b"x" * 2048)
+    contents = "_runtime-" + "a" * 20
+    (source / contents).mkdir()
+    (source / contents / "dependency.dll").write_bytes(b"isolated dependency")
+    create(source, contents, "1.3.0")
     package(executable, tmp_path / "out", "1.3.0")
-    content = (tmp_path / "out" / portable_name("1.3.0")).read_bytes()
+    name = portable_bundle_name("1.3.0")
+    content = (tmp_path / "out" / name).read_bytes()
     metadata = release(content)
-    metadata["assets"][0].update(name=portable_name("1.3.0"), browser_download_url="https://github.com/CyanQX/Windows11-mcp/releases/download/v1.3.0/" + portable_name("1.3.0"))
+    metadata["assets"][0].update(name=name, browser_download_url="https://github.com/CyanQX/Actilo/releases/download/v1.3.0/" + name)
     service = UpdateService(tmp_path / "data", "1.2.2", Session(Response(metadata), Response(content=content)), portable=True)
     plan = service.check()
     assert plan["kind"] == "portable"
@@ -131,7 +145,7 @@ def test_portable_update_verifies_whole_zip_and_stages_only_its_manager(tmp_path
 def test_installation_wizard_is_never_used_as_manager_replacement(tmp_path, monkeypatch):
     payload = b"MZ" + b"x" * 2048
     metadata = release(payload)
-    metadata["assets"][0].update(name=setup_name("1.3.0"), browser_download_url="https://github.com/CyanQX/Windows11-mcp/releases/download/v1.3.0/" + setup_name("1.3.0"))
+    metadata["assets"][0].update(name=setup_name("1.3.0"), browser_download_url="https://github.com/CyanQX/Actilo/releases/download/v1.3.0/" + setup_name("1.3.0"))
     service = UpdateService(tmp_path / "data", "1.2.2", Session(Response(metadata), Response(content=payload)))
     plan = service.check()
     staged = service.download(plan)
@@ -140,7 +154,7 @@ def test_installation_wizard_is_never_used_as_manager_replacement(tmp_path, monk
         service.prepare(staged, plan, Path("current.exe"))
     calls = []
     monkeypatch.setattr("installer.updates.subprocess.Popen", lambda args, **kwargs: calls.append(args))
-    current = tmp_path / "custom install directory" / "Windows-MCP.exe"
+    current = tmp_path / "custom install directory" / "Actilo.exe"
     current.parent.mkdir()
     current.write_bytes(b"MZ previous")
     service.launch_installer(staged, plan, current)

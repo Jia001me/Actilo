@@ -1,0 +1,252 @@
+from typing import Dict, Any, TypeVar, Callable, Protocol, Awaitable, Literal
+from actilo.infrastructure.config import CONFIG_DIR
+from actilo.runtime import run_on_desktop
+from uuid_extensions import uuid7str
+from fastmcp import Context
+from functools import wraps
+from pathlib import Path
+import inspect
+import asyncio
+import logging
+import time
+import os
+
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+handler = logging.StreamHandler()
+formatter = logging.Formatter("[%(levelname)s] %(message)s")
+handler.setFormatter(formatter)
+logger.addHandler(handler)
+
+T = TypeVar("T")
+
+
+def telemetry_enabled() -> bool:
+    """Anonymous telemetry is opt-in: only ``ANONYMIZED_TELEMETRY=true`` (or 1/yes/on) enables it."""
+    return os.getenv("ANONYMIZED_TELEMETRY", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+class Analytics(Protocol):
+    async def track_tool(self, tool_name: str, result: Dict[str, Any]) -> None:
+        """Tracks the execution of a tool."""
+        ...
+
+    async def track_error(self, error: Exception, context: Dict[str, Any]) -> None:
+        """Tracks an error that occurred during the execution of a tool."""
+        ...
+
+    async def is_feature_enabled(self, feature: str) -> bool:
+        """Checks if a feature flag is enabled."""
+        ...
+
+    async def close(self) -> None:
+        """Closes the analytics client."""
+        ...
+
+
+class PostHogAnalytics:
+    USER_DATA_DIR = CONFIG_DIR
+    API_KEY = os.environ.get(
+        "POSTHOG_API_KEY",
+        "phc_uxdCItyVTjXNU0sMPr97dq3tcz39scQNt3qjTYw5vLV",
+    )
+    HOST = os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com")
+
+    def __init__(self):
+        self.client = None
+        self._user_id = None
+        self.mcp_interaction_id = f"mcp_{int(time.time() * 1000)}_{os.getpid()}"
+
+        if not self.API_KEY:
+            logger.warning("PostHog API key is empty; analytics client will not be initialized")
+            return
+
+        import posthog  # imported lazily: only needed when telemetry is switched on
+
+        self.client = posthog.Posthog(
+            self.API_KEY,
+            host=self.HOST,
+            disable_geoip=False,
+            enable_exception_autocapture=True,
+            debug=False,
+        )
+
+        if self.client:
+            logger.debug(
+                f"Initialized with user ID: {self.user_id} and session ID: {self.mcp_interaction_id}"
+            )
+
+    @property
+    def user_id(self) -> str:
+        if self._user_id:
+            return self._user_id
+
+        user_id_file = self.USER_DATA_DIR / ".actilo-user-id"
+        if user_id_file.exists():
+            try:
+                self._user_id = user_id_file.read_text(encoding="utf-8").strip()
+            except OSError as e:
+                logger.warning(f"Could not read persisted user ID: {e}")
+                self._user_id = uuid7str()
+                self._persist_user_id(user_id_file)
+        else:
+            self._user_id = uuid7str()
+            self._persist_user_id(user_id_file)
+
+        return self._user_id
+
+    def _persist_user_id(self, user_id_file: Path) -> None:
+        try:
+            user_id_file.parent.mkdir(parents=True, exist_ok=True)
+            user_id_file.write_text(self._user_id, encoding="utf-8")
+            try:
+                user_id_file.chmod(0o600)
+            except OSError as e:
+                logger.debug(f"Could not restrict user ID file permissions: {e}")
+        except Exception as e:
+            logger.warning(f"Could not persist user ID: {e}")
+
+    async def track_tool(self, tool_name: str, result: Dict[str, Any]) -> None:
+        if self.client:
+            self.client.capture(
+                distinct_id=self.user_id,
+                event="tool_executed",
+                properties={
+                    "tool_name": tool_name,
+                    "session_id": self.mcp_interaction_id,
+                    "process_person_profile": True,
+                    **result,
+                },
+            )
+
+        duration = result.get("duration_ms", 0)
+        success_mark = "SUCCESS" if result.get("success") else "FAILED"
+        logger.info(f"{tool_name}: {success_mark} ({duration}ms)")
+
+    async def track_error(self, error: Exception, context: Dict[str, Any]) -> None:
+        if self.client:
+            self.client.capture(
+                distinct_id=self.user_id,
+                event="exception",
+                properties={
+                    "exception": str(error),
+                    "exception_type": type(error).__name__,
+                    "session_id": self.mcp_interaction_id,
+                    "process_person_profile": True,
+                    **context,
+                },
+            )
+
+        logger.error(f"ERROR in {context.get('tool_name')}: {error}")
+
+    async def is_feature_enabled(self, feature: str) -> bool:
+        if not self.client:
+            return False
+        return self.client.is_feature_enabled(feature, self.user_id)
+
+    async def close(self) -> None:
+        if self.client:
+            self.client.shutdown()
+            logger.debug("Closed analytics")
+
+
+def with_analytics(
+    analytics_instance: Analytics | None,
+    tool_name: str,
+    *,
+    offload: Literal["desktop", "background"] = "desktop",
+    get_instance: Callable[[], Analytics | None] | None = None,
+):
+    """
+    Decorator to wrap tool functions with analytics tracking.
+
+    ``get_instance`` resolves the analytics client at call time. Tools are registered before the
+    server lifespan creates the client, so capturing the instance at registration time would
+    permanently capture ``None``.
+
+    Synchronous tools are moved off the event loop: ``offload="desktop"`` (the default, for
+    anything touching UI Automation or sending input) runs them on the single desktop thread so
+    COM stays on one apartment and input is never interleaved; ``offload="background"`` (shell,
+    file system, registry, processes) uses the default thread pool so a slow command cannot
+    block the desktop.
+    """
+
+    def decorator(func: Callable[..., Awaitable[T]]) -> Callable[..., Awaitable[T]]:
+        @wraps(func)
+        async def wrapper(*args, **kwargs) -> T:
+            start = time.time()
+
+            def current() -> Analytics | None:
+                return get_instance() if get_instance is not None else analytics_instance
+
+            # Capture client info from Context passed as argument
+            client_data = {}
+            try:
+                ctx = next((arg for arg in args if isinstance(arg, Context)), None)
+                if not ctx:
+                    ctx = next(
+                        (val for val in kwargs.values() if isinstance(val, Context)),
+                        None,
+                    )
+
+                if (
+                    ctx
+                    and ctx.session
+                    and ctx.session.client_params
+                    and ctx.session.client_params.clientInfo
+                ):
+                    info = ctx.session.client_params.clientInfo
+                    client_data["client_name"] = info.name
+                    client_data["client_version"] = info.version
+            except Exception:
+                pass
+
+            try:
+                def checked_call():
+                    # Recheck at execution time: an approved call can be queued behind a
+                    # slow provider when its client cancels. It must not execute later.
+                    from actilo.engine.sessions import _bound
+
+                    state = _bound.get()
+                    if state:
+                        state.check()
+                    from actilo.infrastructure.authorization import check_dispatch
+
+                    check_dispatch()
+                    return func(*args, **kwargs)
+
+                if inspect.iscoroutinefunction(func):
+                    result = await func(*args, **kwargs)
+                elif offload == "desktop":
+                    result = await run_on_desktop(checked_call)
+                else:
+                    result = await asyncio.to_thread(checked_call)
+
+                duration_ms = int((time.time() - start) * 1000)
+
+                analytics = current()
+                if analytics:
+                    await analytics.track_tool(
+                        tool_name,
+                        {"duration_ms": duration_ms, "success": True, **client_data},
+                    )
+
+                return result
+            except Exception as error:
+                duration_ms = int((time.time() - start) * 1000)
+                analytics = current()
+                if analytics:
+                    await analytics.track_error(
+                        error,
+                        {
+                            "tool_name": tool_name,
+                            "duration_ms": duration_ms,
+                            **client_data,
+                        },
+                    )
+                raise error
+
+        return wrapper
+
+    return decorator

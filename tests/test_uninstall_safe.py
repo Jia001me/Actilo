@@ -38,7 +38,7 @@ def test_unknown_reference_retains_runtime_and_user_changes_are_partial_uninstal
     service = make_service(tmp_path)
     service.install_targets(["codex"])
     profile = service.backend.clients["codex"]
-    skill = profile.skill_root / "windows-mcp" / "SKILL.md"
+    skill = profile.skill_root / "actilo" / "SKILL.md"
     skill.write_text("user changes", encoding="utf-8")
     other = service.backend.clients["gemini"].config
     other.parent.mkdir(parents=True)
@@ -53,10 +53,10 @@ def test_external_adoption_requires_unchanged_confirmed_preview_and_restores_ori
     service = make_service(tmp_path)
     profile = service.backend.clients["claude"]
     profile.config.parent.mkdir(parents=True)
-    profile.config.write_text(json.dumps({"mcpServers": {"other": {"command": "keep"}, "windows-mcp": {"command": "external"}}}), encoding="utf-8")
+    profile.config.write_text(json.dumps({"mcpServers": {"other": {"command": "keep"}, "actilo": {"command": "external"}}}), encoding="utf-8")
     plan = service.preview("adopt", ["claude"])
     assert service.apply_plan("adopt", ["claude"], plan["digest"])[0]["ok"]
     assert uninstall(service, ["claude"])[0]["ok"]
     actual = json.loads(profile.config.read_text())
-    assert actual["mcpServers"]["windows-mcp"]["command"] == "external"
+    assert actual["mcpServers"]["actilo"]["command"] == "external"
     assert actual["mcpServers"]["other"]["command"] == "keep"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from windows_mcp.desktop import elements as el
+from actilo.desktop import elements as el
 
 
 def make(name="Save", control_type="Button", rect=(10, 10, 110, 40), runtime_id=(1, 2, 3), **extra) -> el.Element:

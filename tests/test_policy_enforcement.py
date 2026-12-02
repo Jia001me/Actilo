@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from windows_mcp.engine import sessions
-from windows_mcp.infrastructure.approvals import ApprovalStore
-from windows_mcp.infrastructure.audit import AuditLog
-from windows_mcp.infrastructure.policy import PolicyBlocked, PolicyGate
-from windows_mcp.tools.gateway import ToolGateway
+from actilo.engine import sessions
+from actilo.infrastructure.approvals import ApprovalStore
+from actilo.infrastructure.audit import AuditLog
+from actilo.infrastructure.policy import PolicyBlocked, PolicyGate
+from actilo.tools.gateway import ToolGateway
 from tests.tool_helpers import FakeMCP
 
 
@@ -22,7 +22,7 @@ def secured(tmp_path, monkeypatch):
     runtime.audit = AuditLog(tmp_path / "audit.jsonl")
     monkeypatch.setattr(sessions, "_runtime", runtime)
     mcp = FakeMCP()
-    from windows_mcp.tools import register_all
+    from actilo.tools import register_all
 
     register_all(mcp, get_desktop=lambda: None, get_analytics=lambda: None)
     return runtime, mcp, workspace
@@ -87,7 +87,7 @@ async def test_trusted_tools_run_repeatedly_without_requesting_human_approval(se
     def unexpected_review(*args):
         pytest.fail("Active automatic authorization must not open human review")
 
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.notify_operator", unexpected_review)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.notify_operator", unexpected_review)
     runtime.policy.trust.grant("forever", operator="approval-ui", session_id=runtime.session("local").session_id,
                                applications=["native:filesystem"])
     assert (await mcp.tools["Session"]())["trust_mode"] == "forever"
@@ -121,7 +121,7 @@ def test_approval_is_bound_to_session_and_expires(tmp_path, monkeypatch):
     request = store.request("client-A", "Act", arguments, 2, "Click owned button")
     store.approve(request["request_id"])
     assert not store.consume("client-B", "Act", arguments)
-    import windows_mcp.infrastructure.approvals as module
+    import actilo.infrastructure.approvals as module
 
     monkeypatch.setattr(module.time, "time", lambda: request["expires_at"] + 1)
     assert not store.consume("client-A", "Act", arguments)

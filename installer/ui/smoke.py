@@ -19,7 +19,7 @@ from installer.ui.dialogs import Diagnostics, StatusDialog, Targets, Preview, Re
 from installer.ui.main_window import MainWindow
 from installer.ui.settings_dialog import Appearance, SettingsHub, Preferences, Backups
 from installer.ui.theme import application
-from windows_mcp.infrastructure.approvals import ApprovalStore
+from actilo.infrastructure.approvals import ApprovalStore
 
 
 class IsolatedDiscovery:
@@ -45,7 +45,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
         os.environ["QT_SCALE_FACTOR"] = str(scale)
     app = application()
     manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="windows-mcp-ui-acceptance-") as directory:
+    with tempfile.TemporaryDirectory(prefix="actilo-ui-acceptance-") as directory:
         root = Path(directory)
         settings = SettingsService(root / "home", env={"LOCALAPPDATA": str(root / "home/AppData/Local")})
         example = root / "example-program" / "claude.exe"
@@ -57,7 +57,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
         if case in {"dark", "warm"}:
             settings.value["theme"] = case
             settings.value["appearance"]["log_background"] = case
-        backend = Installer(settings.home, root / "data", base / "skills/windows-mcp", Path(sys.executable), {})
+        backend = Installer(settings.home, root / "data", base / "skills/actilo", Path(sys.executable), {})
         checker = HealthChecker(manifest, timeout=90, home=root / "server-home")
 
         class Probe:
@@ -106,7 +106,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
         def complete(_=None):
             if case == "selection-clear":
                 profile = backend.clients["codex"]
-                paths = [profile.config, profile.skill_root / "windows-mcp/SKILL.md", backend.receipt_path(profile)]
+                paths = [profile.config, profile.skill_root / "actilo/SKILL.md", backend.receipt_path(profile)]
                 before = {path: path.read_bytes() for path in paths}
                 window.selector.toggle()
                 window.selector.select_all()
@@ -137,7 +137,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                     profile = backend.clients["codex"]
                     require(all(row["ok"] for row in results), 'Native UI acceptance failed: all(row["ok"] for row in results)')
                     require(not profile.config.exists() and not backend.receipt_path(profile).exists(), 'Native UI acceptance failed: not profile.config.exists() and not backend.receipt_path(profile).exists()')
-                    require(not (profile.skill_root / "windows-mcp/SKILL.md").exists() and not backend.executable.exists(), 'Native UI acceptance failed: not (profile.skill_root / "windows-mcp/SKILL.md").exists() and not backend.executable.exists()')
+                    require(not (profile.skill_root / "actilo/SKILL.md").exists() and not backend.executable.exists(), 'Native UI acceptance failed: not (profile.skill_root / "actilo/SKILL.md").exists() and not backend.executable.exists()')
                     dialog = Results(window, "撤销安装结果", results)
                     QTimer.singleShot(350, lambda: take(dialog))
                 window.run(lambda: service.undo_install(transaction, plan["digest"]), undone)
@@ -196,7 +196,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                         if requested and not window.busy:
                             profile = backend.clients["codex"]
                             require(not profile.config.exists() and not backend.receipt_path(profile).exists(), 'Native UI acceptance failed: not profile.config.exists() and not backend.receipt_path(profile).exists()')
-                            require(not (profile.skill_root / "windows-mcp/SKILL.md").exists() and not backend.executable.exists(), 'Native UI acceptance failed: not (profile.skill_root / "windows-mcp/SKILL.md").exists() and not backend.executable.exists()')
+                            require(not (profile.skill_root / "actilo/SKILL.md").exists() and not backend.executable.exists(), 'Native UI acceptance failed: not (profile.skill_root / "actilo/SKILL.md").exists() and not backend.executable.exists()')
                             require(any(event["phase"] == "undo" and event["level"] == "SUCCESS" for event in service.log.events), 'Native UI acceptance failed: any(event["phase"] == "undo" and event["level"] == "SUCCESS" for event in service.log.events)')
                             take(next((dialog for dialog in window.dialogs if isinstance(dialog, Results)), window))
                         else:
@@ -273,7 +273,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 QTimer.singleShot(200, lambda: take(dialog))
             elif case == "approval-locked":
                 from PySide6.QtTest import QTest
-                from windows_mcp.infrastructure.trust import TrustStore
+                from actilo.infrastructure.trust import TrustStore
                 TrustStore(store.directory).grant_automatic(operator="isolated-ui-acceptance", full_access=True)
                 window.open_operator()
                 dialog = window.operator_window
@@ -305,7 +305,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 QTimer.singleShot(350, lambda: take(dialog))
             elif case in {"approval", "approval-default", "approval-default-automatic"}:
                 if case == "approval":
-                    request = store.request("isolated-acceptance-session", "NativeAPI", {"operation": "write", "path": "C:\\WindowsMCP-Example\\example.txt", "content": "isolated example"}, 2, "隔离界面验收示例；不会执行或批准操作", authorization_scope={"application": "native:filesystem"})
+                    request = store.request("isolated-acceptance-session", "NativeAPI", {"operation": "write", "path": "C:\\Actilo-Example\\example.txt", "content": "isolated example"}, 2, "隔离界面验收示例；不会执行或批准操作", authorization_scope={"application": "native:filesystem"})
                     window.open_operator(request["request_id"])
                 else:
                     window.open_operator()

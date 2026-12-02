@@ -3,7 +3,7 @@ import asyncio
 import gc
 from types import SimpleNamespace
 
-from windows_mcp.browser.playwright_backend import PlaywrightBackend
+from actilo.browser.playwright_backend import PlaywrightBackend
 
 
 async def test_page_limit_keeps_close_task_alive_until_shutdown():

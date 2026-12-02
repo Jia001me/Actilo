@@ -6,7 +6,7 @@ import time
 
 from installer.backend import atomic_write
 from installer.storage import ProcessLock, private_directory
-from windows_mcp.infrastructure.runtime_paths import CONFIG_DIRNAME
+from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME
 
 TITLE = "本次更新"
 CONTENT = """Actilo v1.9.14｜修复配置写入、焦点校验与授权细节。
@@ -73,7 +73,7 @@ def show_release_notes(owner, *, automatic=False):
     from installer.ui.dialogs import Detail
     from installer.ui.theme import button, row
     import webbrowser
-    from windows_mcp.product import REPOSITORY
+    from actilo.product import REPOSITORY
 
     state = ReleaseNotesState(owner.settings.home, owner.version)
     display_lock = None

@@ -18,7 +18,7 @@ from installer.backend import Configuration, Installer, mcp_entry, profiles
 def backend(tmp_path):
     skill = tmp_path / "payload"
     skill.mkdir()
-    (skill / "SKILL.md").write_text("---\nname: windows-mcp\ndescription: Windows automation\n---\nUse the MCP service.\n", encoding="utf-8")
+    (skill / "SKILL.md").write_text("---\nname: actilo\ndescription: Windows automation\n---\nUse the MCP service.\n", encoding="utf-8")
     executable = tmp_path / "setup.exe"
     executable.write_bytes(b"isolated test executable")
     return Installer(tmp_path / "home", tmp_path / "app", skill, executable, {})
@@ -28,23 +28,23 @@ def backend(tmp_path):
 def test_installs_real_skill_and_correct_client_entry_then_uninstalls(backend, client):
     profile = backend.clients[client]
     backend.install(profile)
-    assert (profile.skill_root / "windows-mcp" / "SKILL.md").read_bytes() == (backend.skill / "SKILL.md").read_bytes()
+    assert (profile.skill_root / "actilo" / "SKILL.md").read_bytes() == (backend.skill / "SKILL.md").read_bytes()
     assert Configuration(profile, profile.config.read_bytes()).get() == mcp_entry(profile, backend.executable)
     assert backend.executable.read_bytes() == backend.source_executable.read_bytes()
     assert backend.uninstall(profile)["retained"] == []
     assert Configuration(profile, profile.config.read_bytes()).get() is None
-    assert not (profile.skill_root / "windows-mcp" / "SKILL.md").exists()
+    assert not (profile.skill_root / "actilo" / "SKILL.md").exists()
 
 
 @pytest.mark.parametrize("client,initial", [
-    ("claude", '{"apiKeyHelper":"keep-command", "mcpServers":{"other":{"command":"keep"},"windows-mcp":{"command":"old"}}}'),
-    ("codex", '# preserve comment\nmodel = "keep-model"\n[mcp_servers.other]\ncommand = "keep"\n[mcp_servers.windows-mcp]\ncommand = "old"\n'),
+    ("claude", '{"apiKeyHelper":"keep-command", "mcpServers":{"other":{"command":"keep"},"actilo":{"command":"old"}}}'),
+    ("codex", '# preserve comment\nmodel = "keep-model"\n[mcp_servers.other]\ncommand = "keep"\n[mcp_servers.actilo]\ncommand = "old"\n'),
     ("deepseek", '- insert:\n    - id: other\n      name: other-plugin\n      config:\n        cwd: !!js process.cwd()\n'),
     ("opencode", '{// a JSONC comment\n"model":"keep-model", "mcp":{"other":{"type":"local","command":["keep"]}}}'),
     ("zcode", '{// keep comment\n"model":"keep-model", "mcp":{"servers":{"other":{"command":"keep"}},"personal":true}}'),
     ("trae", '{"model":"keep-model","mcpServers":{"other":{"command":"keep"}}}'),
 ])
-def test_preserves_existing_settings_and_restores_previous_windows_mcp_entry(backend, client, initial):
+def test_preserves_existing_settings_and_restores_previous_actilo_entry(backend, client, initial):
     profile = next(profile for profile in profiles(backend.home, {}, include_legacy=True) if profile.id == client)
     profile.config.parent.mkdir(parents=True)
     profile.config.write_text(initial, encoding="utf-8")
@@ -80,15 +80,15 @@ def test_preserves_existing_settings_and_restores_previous_windows_mcp_entry(bac
 def test_uninstall_preserves_later_user_changes_to_managed_content(backend):
     profile = backend.clients["claude"]
     backend.install(profile)
-    skill = profile.skill_root / "windows-mcp" / "SKILL.md"
+    skill = profile.skill_root / "actilo" / "SKILL.md"
     skill.write_text("user-edited skill", encoding="utf-8")
     config = json.loads(profile.config.read_text())
-    config["mcpServers"]["windows-mcp"]["args"] = ["--serve", "--debug"]
+    config["mcpServers"]["actilo"]["args"] = ["--serve", "--debug"]
     profile.config.write_text(json.dumps(config), encoding="utf-8")
     result = backend.uninstall(profile)
     assert len(result["retained"]) == 2
     assert skill.read_text() == "user-edited skill"
-    assert json.loads(profile.config.read_text())["mcpServers"]["windows-mcp"]["args"][-1] == "--debug"
+    assert json.loads(profile.config.read_text())["mcpServers"]["actilo"]["args"][-1] == "--debug"
 
 
 def test_invalid_config_is_not_overwritten_and_no_skill_is_installed(backend):
@@ -98,7 +98,7 @@ def test_invalid_config_is_not_overwritten_and_no_skill_is_installed(backend):
     with pytest.raises(ValueError):
         backend.install(profile)
     assert profile.config.read_text() == "[broken"
-    assert not (profile.skill_root / "windows-mcp").exists()
+    assert not (profile.skill_root / "actilo").exists()
     assert not backend.executable.exists()
 
 
@@ -140,5 +140,5 @@ def test_skill_only_does_not_touch_or_validate_unrelated_mcp_settings(backend):
     profile.config.write_text("[broken", encoding="utf-8")
     backend.install(profile, skill=True, mcp=False)
     assert profile.config.read_text() == "[broken"
-    assert (profile.skill_root / "windows-mcp" / "SKILL.md").is_file()
+    assert (profile.skill_root / "actilo" / "SKILL.md").is_file()
     assert not backend.executable.exists()

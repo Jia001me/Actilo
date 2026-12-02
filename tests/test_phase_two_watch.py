@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from tests import test_semantic_engine
-from windows_mcp.desktop import elements
-from windows_mcp.engine.watch import watch
-from windows_mcp.watchdog.subscription import SubscriptionHub
+from actilo.desktop import elements
+from actilo.engine.watch import watch
+from actilo.watchdog.subscription import SubscriptionHub
 
 observed = test_semantic_engine.observed
 
@@ -23,8 +23,8 @@ def setup_watch(observed):
 
 async def test_idle_short_watch_scans_once_and_frees_worker(setup_watch, monkeypatch):
     desktop, session, runtime, _, _, hub = setup_watch
-    from windows_mcp.engine import watch as module
-    from windows_mcp.runtime import run_on_desktop
+    from actilo.engine import watch as module
+    from actilo.runtime import run_on_desktop
 
     original, calls = module.observe_desktop, []
     def scan(*a, **kw):
@@ -40,7 +40,7 @@ async def test_idle_short_watch_scans_once_and_frees_worker(setup_watch, monkeyp
 
 async def test_control_watch_uses_only_pinned_read_and_recovers_lost_events(setup_watch, monkeypatch):
     desktop, session, runtime, element, first, hub = setup_watch
-    from windows_mcp.engine import watch as module
+    from actilo.engine import watch as module
 
     monkeypatch.setattr(module, "FALLBACK_SECONDS", .08)
     monkeypatch.setattr(module, "observe_desktop", lambda *a, **k: pytest.fail("control watch must not scan"))
@@ -100,7 +100,7 @@ async def test_cancellation_epoch_does_not_revive_watch(setup_watch):
 
 async def test_event_burst_cannot_starve_fallback_scan(setup_watch, monkeypatch):
     desktop, session, runtime, element, _, hub = setup_watch
-    from windows_mcp.engine import watch as module
+    from actilo.engine import watch as module
 
     monkeypatch.setattr(module, "FALLBACK_SECONDS", .08)
     original, full_scans = elements.walk_bounded, []

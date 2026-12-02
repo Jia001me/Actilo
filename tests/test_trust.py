@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from windows_mcp.infrastructure.approvals import ApprovalStore
-from windows_mcp.infrastructure.policy import PolicyBlocked, PolicyGate
-from windows_mcp.infrastructure.trust import TrustStore
+from actilo.infrastructure.approvals import ApprovalStore
+from actilo.infrastructure.policy import PolicyBlocked, PolicyGate
+from actilo.infrastructure.trust import TrustStore
 
 
 def test_session_grant_allows_and_expires(tmp_path, monkeypatch):
@@ -15,7 +15,7 @@ def test_session_grant_allows_and_expires(tmp_path, monkeypatch):
     payload = store.grant("session", session_id="owner", applications=["notepad.exe"])
     assert store.allows()
     assert payload["expires_at"] is not None
-    import windows_mcp.infrastructure.trust as module
+    import actilo.infrastructure.trust as module
 
     monkeypatch.setattr(module.time, "time", lambda: payload["expires_at"] + 1)
     assert not store.allows()
@@ -40,7 +40,7 @@ def test_tampered_trust_record_is_ignored(tmp_path):
 
 
 def test_policy_gate_skips_r2_approval_only_while_trusted(tmp_path, monkeypatch):
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     gate = PolicyGate(roots=[workspace], approvals=ApprovalStore(tmp_path / "authority"))
@@ -68,7 +68,7 @@ def test_trust_file_cannot_be_written_through_the_tool_workspace(tmp_path):
 
 
 def test_full_access_opens_files_network_and_r3_until_revoked(tmp_path, monkeypatch):
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     gate = PolicyGate(roots=[tmp_path / "workspace"], approvals=ApprovalStore(tmp_path / "authority"))
     outside = tmp_path / "outside/report.txt"
     with pytest.raises(PolicyBlocked):
@@ -101,7 +101,7 @@ def test_legacy_automatic_does_not_silently_expand_or_accept_tampered_full_acces
 
 
 def test_disabled_r3_can_be_approved_exactly_once_without_enabling_it_globally(tmp_path, monkeypatch):
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     gate = PolicyGate(approvals=ApprovalStore(tmp_path / "authority"))
     arguments = {"command": "Get-Process"}
     request = gate.approvals.request("session", "PowerShell", arguments, 3, "exact local decision")

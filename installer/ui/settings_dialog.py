@@ -23,6 +23,7 @@ from installer.ui.controls import StepValue
 from installer.ui.dialogs import CLIENT_NAMES, Detail, Diagnostics, Preview, Targets
 from installer.ui.theme import GlassFrame, button, column, label, row
 from installer.updates import UpdateService, start_update
+from actilo.product import REPOSITORY
 
 
 class SettingsHub(QDialog):
@@ -446,7 +447,7 @@ class Updates(Detail):
         if not self.release or not self.release.get("available") or self.owner.busy:
             return
         if self.release.get("kind") == "manual":
-            from windows_mcp.product import RELEASES
+            from actilo.product import RELEASES
             webbrowser.open(RELEASES)
             return
         self.pending_release = copy.deepcopy(self.release)
@@ -500,7 +501,7 @@ class About(Detail):
             box.anchorClicked.connect(self.open_reference)
             self.documents[title] = box
             self.tabs.addTab(box, title)
-        self.body.addWidget(row(button("项目主页", lambda: webbrowser.open("https://github.com/CyanQX/Windows11-mcp")), None, button("关闭", self.close)))
+        self.body.addWidget(row(button("项目主页", lambda: webbrowser.open(REPOSITORY)), None, button("关闭", self.close)))
 
     def open_reference(self, url):
         notices = {

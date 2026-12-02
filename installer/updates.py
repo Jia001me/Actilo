@@ -21,17 +21,17 @@ from packaging.version import Version
 
 from installer.backend import atomic_write
 from installer.models import ManagerError
-from installer.distribution import portable_name, portable_bundle_name, setup_name, verify_portable
+from installer.distribution import portable_bundle_name, setup_name, verify_portable
 from installer.bundle import BUNDLE_FILE, load as load_bundle, verify as verify_bundle, stage_support
 from installer.storage import ProcessLock, check_path, file_hash, private_directory
+from actilo.product import REPOSITORY_SLUG
 
-REPOSITORY = "CyanQX/Windows11-mcp"
 MAX_SIZE = 600 * 1024 * 1024
 
 
 def official_url(url):
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.netloc.casefold() != "github.com" or not parsed.path.startswith(f"/{REPOSITORY}/releases/download/") or parsed.query or parsed.fragment:
+    if parsed.scheme != "https" or parsed.netloc.casefold() != "github.com" or not parsed.path.startswith(f"/{REPOSITORY_SLUG}/releases/download/") or parsed.query or parsed.fragment:
         raise ManagerError("UPDATE_SOURCE_INVALID", "更新资产必须来自本项目的官方 GitHub Release")
     return url
 
@@ -44,7 +44,7 @@ class UpdateService:
 
     def check(self, progress=None):
         try:
-            response = self.session.get(f"https://api.github.com/repos/{REPOSITORY}/releases/latest", timeout=(10, 30), headers={"Accept": "application/vnd.github+json", "User-Agent": "Windows-MCP-Manager/" + self.version})
+            response = self.session.get(f"https://api.github.com/repos/{REPOSITORY_SLUG}/releases/latest", timeout=(10, 30), headers={"Accept": "application/vnd.github+json", "User-Agent": "Actilo-Manager/" + self.version})
             response.raise_for_status()
             if progress:
                 progress(0.35, "官方版本响应已收到")
@@ -59,15 +59,12 @@ class UpdateService:
             if Version(version) <= Version(self.version):
                 return {"available": False, "current": self.version, "latest": version}
             if Version(self.version) < Version("1.7.0") and Version(version) >= Version("1.9.10"):
-                from windows_mcp.product import RELEASES, installer_name
+                from actilo.product import RELEASES, installer_name
                 return {"available": True, "current": self.version, "latest": version, "kind": "manual",
                         "url": RELEASES, "name": installer_name(version),
                         "notes": f"发现重大版本更新：Actilo v{version}\n当前版本低于 v1.7.0，可能存在启动缓慢、重复打开、更新异常及组件残留问题。请前往 GitHub 下载 {installer_name(version)} 并手动安装。新版安装器会备份并迁移可确认归属的本项目组件。"}
             name = portable_bundle_name(version) if self.portable else setup_name(version)
             asset = next((a for a in row["assets"] if a["name"] == name), None)
-            if not asset and self.portable:
-                name = portable_name(version)
-                asset = next((a for a in row["assets"] if a["name"] == name), None)
             kind = "portable" if self.portable else "installer"
             if not asset:
                 # Earlier releases published the manager itself as this EXE.
@@ -143,7 +140,7 @@ class UpdateService:
                         shutil.copyfileobj(source, destination)
                     bundle = verified.get("bundle")
                     if bundle:
-                        prefix = verified["payload_entry"].removesuffix("Windows-MCP.exe")
+                        prefix = verified["payload_entry"].removesuffix("Actilo.exe")
                         for name in [BUNDLE_FILE, *bundle["files"]]:
                             destination = check_path(root / name, root)
                             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -190,7 +187,7 @@ class UpdateService:
         if release.get("kind") != "installer" or file_hash(staged) != release["sha256"]:
             raise ManagerError("UPDATE_VERIFY_FAILED", "安装包校验失败，未启动")
         target = check_path(target)
-        if not target.is_file() or target.name.casefold() != "windows-mcp.exe":
+        if not target.is_file() or target.name.casefold() != "actilo.exe":
             raise ManagerError("UPDATE_TARGET_INVALID", "当前管理器位置无效，未启动更新")
         return subprocess.Popen([str(staged), "/SILENT", "/SUPPRESSMSGBOXES", "/SP-", "/NORESTART", "/WMCPUPDATE=1", f"/DIR={target.parent}", f"/LOG={staged.parent / 'installer.log'}"], **background_args())
 
@@ -218,7 +215,7 @@ def load_plan(path: Path, nonce: str):
 
 
 def background_args():
-    from windows_mcp.infrastructure.process_env import independent_environment
+    from actilo.infrastructure.process_env import independent_environment
 
     return {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0), "env": independent_environment()}
 

@@ -1,9 +1,12 @@
 from unittest.mock import MagicMock
+import os
+from uuid import uuid4
 
 from click.testing import CliRunner
 
-import windows_mcp.__main__ as cli
-from windows_mcp.__main__ import main
+import actilo.__main__ as cli
+from actilo.__main__ import main
+from actilo.desktop import coordination
 
 
 def _prepare_serve(monkeypatch):
@@ -13,6 +16,37 @@ def _prepare_serve(monkeypatch):
     monkeypatch.setattr(cli.asyncio, "set_event_loop_policy", lambda _policy: None)
     monkeypatch.setattr(cli, "discover_config_path", lambda _path: None)
     monkeypatch.setattr(cli, "_run_server", lambda **_kwargs: None)
+
+
+def test_single_instance_rejects_another_http_listener(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    _prepare_serve(monkeypatch)
+    monkeypatch.setattr(coordination, "SHARED_SERVER_MUTEX", rf"Local\Actilo.Test.{os.getpid()}.{uuid4()}")
+    run_server = MagicMock()
+    monkeypatch.setattr(cli, "_run_server", run_server)
+    args = ["serve", "--transport", "streamable-http", "--single-instance"]
+    runner = CliRunner()
+
+    with coordination.shared_server_slot() as acquired, ThreadPoolExecutor(max_workers=1) as worker:
+        assert acquired
+        result = worker.submit(runner.invoke, main, args).result(timeout=10)
+        assert result.exit_code == 0
+        assert "already running" in result.output
+        run_server.assert_not_called()
+
+    assert runner.invoke(main, args).exit_code == 0
+    run_server.assert_called_once()
+
+
+def test_desktop_busy_during_startup_reports_a_clean_cli_error(monkeypatch):
+    _prepare_serve(monkeypatch)
+    monkeypatch.setattr(cli, "_run_server", MagicMock(side_effect=coordination.DesktopBusyError("DESKTOP_BUSY")))
+
+    result = CliRunner().invoke(main, ["serve"])
+
+    assert result.exit_code == 1
+    assert result.output == "Error: DESKTOP_BUSY\n"
 
 
 def test_ssl_certfile_without_keyfile_errors(monkeypatch, tmp_path):

@@ -14,27 +14,27 @@ sys.path.insert(0, str(ROOT))
 
 
 def environment(home):
-    from windows_mcp.infrastructure.process_env import independent_environment
+    from actilo.infrastructure.process_env import independent_environment
     env = independent_environment()
     for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "DSH_HOME", "XDG_CONFIG_HOME", "OPENCODE_CONFIG"):
         env.pop(name, None)
     env.update(USERPROFILE=str(home), HOMEDRIVE=home.drive, HOMEPATH=str(home)[len(home.drive):],
                LOCALAPPDATA=str(home / "AppData/Local"), APPDATA=str(home / "AppData/Roaming"),
-               ANONYMIZED_TELEMETRY="false", WINDOWS_MCP_WATCHDOG="off", WINDOWS_MCP_DISABLE_FLASH="1")
+               ANONYMIZED_TELEMETRY="false", ACTILO_WATCHDOG="off", ACTILO_DISABLE_FLASH="1")
     return env
 
 
 async def check(executable, root):
     from fastmcp import Client
     from fastmcp.client.transports import StdioTransport
-    from windows_mcp.infrastructure.execution_security import require_standard, token_status, ExecutionDenied
-    from windows_mcp.infrastructure.trust import TrustStore
-    from windows_mcp.infrastructure.local_storage import private_directory
-    from windows_mcp.product import release_version
+    from actilo.infrastructure.execution_security import require_standard, token_status, ExecutionDenied
+    from actilo.infrastructure.trust import TrustStore
+    from actilo.infrastructure.local_storage import private_directory
+    from actilo.product import release_version
 
     home = root / "terminal-home"
     home.mkdir()
-    authority = home / ".windows-mcp/approvals"
+    authority = home / ".actilo/approvals"
     private_directory(authority)
     TrustStore(authority).grant_automatic(operator="isolated-native-acceptance", full_access=True)
     state = token_status()

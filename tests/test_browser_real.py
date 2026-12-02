@@ -14,7 +14,7 @@ import pytest_asyncio
 
 pytest.importorskip("playwright.async_api")
 
-from windows_mcp.browser.playwright_backend import PlaywrightBackend
+from actilo.browser.playwright_backend import PlaywrightBackend
 
 _HTML = """<!doctype html><html><head><title>Windows MCP isolated test</title></head><body>
 <h1>Semantic test</h1><label>Name <input data-testid="name" id="name"></label>
@@ -70,8 +70,8 @@ def test_site():
 
 @pytest_asyncio.fixture
 async def browser(tmp_path, test_site):
-    from windows_mcp.infrastructure.policy import PolicyGate
-    from windows_mcp.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.policy import PolicyGate
+    from actilo.infrastructure.approvals import ApprovalStore
 
     policy = PolicyGate(approvals=ApprovalStore(tmp_path / "authority"), allowed_network_origins=[test_site[0]])
     backend = PlaywrightBackend(allow_private=True, profile_root=tmp_path / "profiles", network_policy=policy)
@@ -96,7 +96,7 @@ def _target(observation, name):
 
 
 async def test_one_use_network_approval_only_lasts_for_exact_call_and_page(browser, test_site):
-    from windows_mcp.infrastructure.policy import PolicyBlocked
+    from actilo.infrastructure.policy import PolicyBlocked
 
     policy = browser.network_policy
     policy.allowed_network_origins.clear()
@@ -183,8 +183,8 @@ async def test_user_profiles_are_isolated_and_removed(browser):
 
 
 async def test_private_urls_are_blocked_without_explicit_operator_setting(tmp_path, test_site):
-    from windows_mcp.infrastructure.policy import PolicyGate
-    from windows_mcp.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.policy import PolicyGate
+    from actilo.infrastructure.approvals import ApprovalStore
 
     backend = PlaywrightBackend(profile_root=tmp_path, network_policy=PolicyGate(
         approvals=ApprovalStore(tmp_path / "authority"), allowed_network_origins=[test_site[0]]))
@@ -193,7 +193,7 @@ async def test_private_urls_are_blocked_without_explicit_operator_setting(tmp_pa
 
 
 async def test_real_subrequests_require_origin_grant_and_recheck_revocation(browser, test_site):
-    from windows_mcp.infrastructure.network import origin
+    from actilo.infrastructure.network import origin
 
     page = next(iter(browser._sessions["test-owner"].pages.values()))
     foreign = test_site[0].replace("127.0.0.1", "localhost")

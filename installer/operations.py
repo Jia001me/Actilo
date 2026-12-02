@@ -9,13 +9,14 @@ import shutil
 from contextlib import contextmanager
 from pathlib import Path
 
-from installer.backend import Configuration, Installer, SERVER, atomic_write, digest as content_digest, read_file
+from installer.backend import Configuration, Installer, atomic_write, digest as content_digest, read_file
+from actilo.product import CURRENT, layout_of_receipt
 from installer.detection import TargetDetector
 from installer.diagnostics import EventLog
 from installer.health import HealthChecker
 from installer.models import IntegrationStatus as Status, ManagerError
 from installer.storage import Journal, ProcessLock, check_path, file_hash, private_directory, hash_snapshot
-from windows_mcp.infrastructure.runtime_paths import CONFIG_DIRNAME
+from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME
 
 
 def plan_hash(plan: dict) -> str:
@@ -74,9 +75,15 @@ class InstallerService:
         paths = [profile.config, self.backend.receipt_path(profile), self.backend.executable, self.backend.data / BUNDLE_FILE]
         relative = {path.relative_to(self.backend.skill).as_posix() for path in self.backend.skill.rglob("*") if path.is_file()}
         receipt = self.detector.receipt(profile)
-        if receipt:
-            relative.update(receipt["files"])
-        paths.extend(check_path(profile.skill_root / SERVER / name, profile.skill_root / SERVER) for name in relative)
+        # A receipt from before 1.9.14 owns files under the previous server name and runtime names.
+        layout = layout_of_receipt(receipt) if receipt else CURRENT
+        owned = set(receipt["files"]) if receipt else set()
+        if layout != CURRENT:
+            paths.extend([self.backend.data / layout.executable, self.backend.data / layout.bundle_file])
+            paths.extend(check_path(profile.skill_root / layout.server / name, profile.skill_root / layout.server) for name in owned)
+        else:
+            relative |= owned
+        paths.extend(check_path(profile.skill_root / CURRENT.server / name, profile.skill_root / CURRENT.server) for name in relative)
         return paths
 
     def inspect_all(self):
@@ -199,7 +206,14 @@ class InstallerService:
         try:
             self.report(0.15, "升级快照已创建")
             for index, key in enumerate(ids):
-                self.backend.install(self.backend.clients[key])
+                profile = self.backend.clients[key]
+                receipt = self.detector.receipt(profile)
+                if receipt and layout_of_receipt(receipt) != CURRENT:
+                    # Entries of the previous product generation (before 1.9.14) are removed by their own
+                    # names first; installing over them would leave a duplicate server entry behind.
+                    if self.backend.uninstall(profile)["retained"]:
+                        raise ManagerError("MIGRATION_CONFLICT", "旧组件清理存在冲突，已回滚")
+                self.backend.install(profile)
                 self.report(0.15 + 0.55 * (index + 1) / len(ids), "受管文件已更新，等待真实连接核验")
             checked = self._probe(lambda fraction, message: self.report(0.7 + 0.2 * fraction, message))
             if not checked.ok:
@@ -464,7 +478,7 @@ class InstallerService:
             raise ManagerError("BACKUP_CORRUPT", "备份散列不一致，不能恢复")
         before = Configuration(profile, original).get()
         current = Configuration(profile, read_file(profile.config)).get()
-        plan = {"operation": "restore_config", "id": transaction_id, "target": key, "path": str(profile.config), "current_hash": file_hash(profile.config), "current_entry": self.log.redactor.clean(current), "restore_entry": self.log.redactor.clean(before), "scope": "仅恢复 Windows-MCP 配置项，保留其他配置和当前 Skill"}
+        plan = {"operation": "restore_config", "id": transaction_id, "target": key, "path": str(profile.config), "current_hash": file_hash(profile.config), "current_entry": self.log.redactor.clean(current), "restore_entry": self.log.redactor.clean(before), "scope": "仅恢复此接入的 MCP 配置项，保留其他配置和当前 Skill"}
         plan["digest"] = plan_hash(plan)
         return plan
 
@@ -493,7 +507,7 @@ class InstallerService:
             atomic_write(profile.config, encoded)
             journal.commit()
             self.health_results.clear()
-            self.log.emit("restore", "Windows-MCP 配置项已恢复；请重新检测状态", level="SUCCESS", target_id=key, transaction_id=journal.id)
+            self.log.emit("restore", "Actilo 配置项已恢复；请重新检测状态", level="SUCCESS", target_id=key, transaction_id=journal.id)
 
     def recover(self, transaction_id: str):
         raw = next((row for row in self.backups() if row["id"] == transaction_id), None)
@@ -507,7 +521,7 @@ class InstallerService:
                 except (ManagerError, ValueError, OSError, TypeError):
                     profile = self.backend.clients[key]
                     allowed.update([profile.config, self.backend.receipt_path(profile), self.backend.executable])
-                    allowed.update(profile.skill_root / SERVER / p.relative_to(self.backend.skill) for p in self.backend.skill.rglob("*") if p.is_file())
+                    allowed.update(profile.skill_root / CURRENT.server / p.relative_to(self.backend.skill) for p in self.backend.skill.rglob("*") if p.is_file())
             journal = Journal.load(self.backend.data, transaction_id, allowed)
             conflicts = self._rollback_install(journal) if journal.record["operation"] == "install_batch" else journal.rollback()
             self.log.emit("recovery", "交易已恢复" if not conflicts else "仍有用户修改或占用，需查看恢复详情", level="WARNING" if conflicts else "SUCCESS", transaction_id=transaction_id)

@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from windows_mcp.engine.sessions import SessionState
-from windows_mcp.vision import adapter, native_bridge, native_worker
+from actilo.engine.sessions import SessionState
+from actilo.vision import adapter, native_bridge, native_worker
 
 
 @pytest.fixture

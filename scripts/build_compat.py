@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build(source: Path, output: Path, work: Path):
     from installer.bundle import BUNDLE_FILE, verify
-    from windows_mcp.product import NAME, release_version
+    from actilo.product import NAME, release_version
     record = verify(source)
     version = release_version()
     if record.get("version") != version:

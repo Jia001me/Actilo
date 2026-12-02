@@ -16,7 +16,7 @@ from tests.installer_helpers import make_service
 
 def payload(root, value=b"MZ new executable", contents="_runtime-" + "a" * 20):
     root.mkdir(parents=True, exist_ok=True)
-    (root / "Windows-MCP.exe").write_bytes(value)
+    (root / "Actilo.exe").write_bytes(value)
     support = root / contents
     support.mkdir(exist_ok=True)
     (support / "python312.dll").write_bytes(b"isolated runtime")
@@ -35,7 +35,7 @@ def test_bundle_is_fully_verified_and_copy_conflicts_do_not_overwrite(tmp_path):
     assert dll.read_bytes() == b"user change"
 
 
-@pytest.mark.parametrize("name", ["../escape", "/absolute", "Windows-MCP.exe/child", "_runtime-" + "a" * 20 + "/../evil", "C:/evil", "_runtime-" + "a" * 20 + "\\evil"])
+@pytest.mark.parametrize("name", ["../escape", "/absolute", "Actilo.exe/child", "_runtime-" + "a" * 20 + "/../evil", "C:/evil", "_runtime-" + "a" * 20 + "\\evil"])
 def test_bundle_rejects_ambiguous_paths(tmp_path, name):
     record = payload(tmp_path)
     record["files"][name] = next(iter(record["files"].values()))
@@ -62,7 +62,7 @@ def test_automatic_sync_preserves_modified_skill_and_other_clients(tmp_path):
     service = make_service(tmp_path)
     service.install_targets(["codex", "claude"])
     service.backend.source_executable.write_bytes(b"MZ next release")
-    changed = service.backend.clients["codex"].skill_root / "windows-mcp/SKILL.md"
+    changed = service.backend.clients["codex"].skill_root / "actilo/SKILL.md"
     changed.write_text("personal content")
     before = service.backend.executable.read_bytes()
     with pytest.raises(ManagerError, match="AUTO_SYNC_CONFLICT"):
@@ -73,7 +73,7 @@ def test_automatic_sync_preserves_modified_skill_and_other_clients(tmp_path):
 def test_upgrade_removes_only_obsolete_owned_files_and_preserves_personal_files(tmp_path):
     service = make_service(tmp_path)
     service.install_targets(["codex"])
-    folder = service.backend.clients["codex"].skill_root / "windows-mcp"
+    folder = service.backend.clients["codex"].skill_root / "actilo"
     (folder / "personal.txt").write_text("personal")
     (service.backend.skill / "reference.md").unlink()
     service.backend.source_executable.write_bytes(b"MZ changed core")
@@ -84,7 +84,7 @@ def test_upgrade_removes_only_obsolete_owned_files_and_preserves_personal_files(
 def test_upgrade_new_filename_collision_never_overwrites_unmanaged_personal_content(tmp_path):
     service = make_service(tmp_path)
     service.install_targets(["codex"])
-    folder = service.backend.clients["codex"].skill_root / "windows-mcp"
+    folder = service.backend.clients["codex"].skill_root / "actilo"
     (folder / "new-guide.md").write_text("user guide")
     (service.backend.skill / "new-guide.md").write_text("product guide")
     before = service.backend.executable.read_bytes()
@@ -97,7 +97,7 @@ def test_upgrade_new_filename_collision_never_overwrites_unmanaged_personal_cont
 def test_bundle_manifest_is_journaled_and_runtime_tampering_blocks_probe(tmp_path):
     service = make_service(tmp_path)
     record = payload(tmp_path)
-    service.backend.source_executable = tmp_path / "Windows-MCP.exe"
+    service.backend.source_executable = tmp_path / "Actilo.exe"
     assert service.install_targets(["codex"])[0]["ok"]
     receipt = json.loads(service.backend.receipt_path(service.backend.clients["codex"]).read_text())
     assert receipt["bundle_sha256"] == file_hash(service.backend.data / BUNDLE_FILE)
@@ -114,7 +114,7 @@ def test_small_installer_import_does_not_import_server_or_format_libraries():
 
 
 def test_independent_children_reset_pyinstaller_environment(monkeypatch):
-    from windows_mcp.infrastructure.process_env import independent_environment
+    from actilo.infrastructure.process_env import independent_environment
     monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", "deleted/_MEI")
     monkeypatch.setenv("_PYI_PARENT_PROCESS_LEVEL", "1")
     env = independent_environment({"EXAMPLE": "kept"})
@@ -133,7 +133,7 @@ def test_legacy_update_bridge_preserves_plan_and_resets_child_environment(tmp_pa
     stage.mkdir(parents=True)
     executable = stage / "next.exe"
     executable.write_bytes(b"MZ legacy bridge")
-    target = tmp_path / "installed/Windows-MCP.exe"
+    target = tmp_path / "installed/Actilo.exe"
     target.parent.mkdir()
     target.write_bytes(b"MZ old")
     nonce = "b" * 32
@@ -146,7 +146,7 @@ def test_legacy_update_bridge_preserves_plan_and_resets_child_environment(tmp_pa
     assert migrate(executable, source, [f"--apply-update={plan}", f"--update-nonce={nonce}"], lambda *args, **kw: calls.append((args, kw))) == 0
     updated = json.loads(plan.read_text())
     assert updated["parents"] == original["parents"] and updated["old_sha256"] == original["old_sha256"]
-    assert updated["sha256"] == file_hash(executable) == record["files"]["Windows-MCP.exe"]["sha256"]
+    assert updated["sha256"] == file_hash(executable) == record["files"]["Actilo.exe"]["sha256"]
     assert updated["bundle_sha256"] == file_hash(stage / BUNDLE_FILE)
     assert calls[0][1]["env"]["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
     assert "_PYI_APPLICATION_HOME_DIR" not in calls[0][1]["env"]
@@ -177,7 +177,7 @@ def test_pre_17_or_unknown_bridge_stops_before_replacement(tmp_path, monkeypatch
     payload(source)
     stage = tmp_path / "data/updates" / ("a" * 32)
     stage.mkdir(parents=True)
-    executable, target = stage / "next.exe", tmp_path / "installed/Windows-MCP.exe"
+    executable, target = stage / "next.exe", tmp_path / "installed/Actilo.exe"
     target.parent.mkdir()
     executable.write_bytes(b"MZ bridge")
     target.write_bytes(b"MZ previous")
@@ -205,7 +205,7 @@ def test_legacy_first_launch_materializes_once_and_preserves_adjacent_data(tmp_p
     payload(source)
     target = tmp_path / "portable"
     target.mkdir()
-    executable = target / "Windows-MCP.exe"
+    executable = target / "Windows-MCP.exe"  # The bridge ZIP keeps the legacy launcher name.
     executable.write_bytes(b"MZ bridge")
     (target / "WindowsMCP.portable.json").write_text('{"schema":1,"mode":"portable"}')
     data = target / "data"
@@ -215,7 +215,7 @@ def test_legacy_first_launch_materializes_once_and_preserves_adjacent_data(tmp_p
     migrate(executable, source, ["--portable-check=isolated.json"], lambda *args, **kw: (calls.append(args), SimpleNamespace(wait=lambda: 0))[1])
     verify(target)
     assert (data / "keep.txt").read_text() == "keep"
-    assert len(calls) == 1 and executable.read_bytes() == b"MZ new executable"
+    assert len(calls) == 1 and (target / "Actilo.exe").read_bytes() == b"MZ new executable"
 
 
 def test_automatic_sync_rolls_back_every_client_after_failed_connection(tmp_path):

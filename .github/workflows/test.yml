@@ -46,7 +46,7 @@ jobs:
         run: uv run --frozen --extra dev --extra installer ruff check src tests scripts installer
 
       # tests/desktop (real mouse/keyboard input) is skipped here: it needs an interactive
-      # desktop and runs only with WINDOWS_MCP_DESKTOP_TESTS=1.
+      # desktop and runs only with ACTILO_DESKTOP_TESTS=1.
       - name: Run unit tests
         run: uv run --frozen --extra dev --extra installer pytest
 
@@ -72,5 +72,5 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           .venv-compat/Scripts/ruff.exe check src tests scripts installer
-          .venv-compat/Scripts/python.exe -m compileall -q src/windows_mcp
+          .venv-compat/Scripts/python.exe -m compileall -q src/actilo
           .venv-compat/Scripts/python.exe -m pytest

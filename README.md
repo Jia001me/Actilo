@@ -3,18 +3,18 @@
   <p>让已连接的 AI 观察、操作并核对真实 Windows 应用</p>
 </div>
 
-[![Tests](https://github.com/CyanQX/Windows11-mcp/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/CyanQX/Windows11-mcp/actions/workflows/test.yml)
-[![Windows EXE setup](https://github.com/CyanQX/Windows11-mcp/actions/workflows/setup.yml/badge.svg?branch=main)](https://github.com/CyanQX/Windows11-mcp/actions/workflows/setup.yml)
-[![Release](https://img.shields.io/github/v/release/CyanQX/Windows11-mcp)](https://github.com/CyanQX/Windows11-mcp/releases/latest)
+[![Tests](https://github.com/CyanQX/Actilo/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/CyanQX/Actilo/actions/workflows/test.yml)
+[![Windows EXE setup](https://github.com/CyanQX/Actilo/actions/workflows/setup.yml/badge.svg?branch=main)](https://github.com/CyanQX/Actilo/actions/workflows/setup.yml)
+[![Release](https://img.shields.io/github/v/release/CyanQX/Actilo)](https://github.com/CyanQX/Actilo/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 
-[用途](#工具用途) · [功能与边界](#功能简介) · [下载安装](#安装指南) · [工具清单](#工具一览) · [更新记录](CHANGELOG.md) · [参数参考](skills/windows-mcp/references/advanced.md)
+[用途](#工具用途) · [功能与边界](#功能简介) · [下载安装](#安装指南) · [工具清单](#工具一览) · [更新记录](CHANGELOG.md) · [参数参考](skills/actilo/references/advanced.md)
 
 ## 工具用途
 
 Actilo 是运行在本机的 Windows 自动化 MCP 服务。连接 Claude Code、Codex 桌面端、DeepSeek Harness、Gemini CLI、Zcode 或 Trae 后，AI 可以读取真实窗口和控件、操作应用和网页，并通过状态或文件结果核对任务。模型与 AI 客户端由你选择，本项目不提供模型账号或云端算力。
 
-**本次发布目标：v1.9.14，文档更新于 2026-11-22。** 本版为修复与加固版本：修正配置文件写入、遥测客户端获取、输入聚焦校验、窗口树重试与非 ASCII 帮助文本，补强左右修饰键快捷键策略与注册表通配符防护，并加固终端会话清理、安装器跨盘迁移与更新校验。保留现有 32 个工具、命令与协议兼容，延续安装验证成功后启动管理器、Skill/MCP 随程序自动同步，以及持续全自动和普通用户权限上限。正式安装包、验证记录与校验值以 [GitHub Releases](https://github.com/CyanQX/Windows11-mcp/releases/latest) 为准。完整变化见 [CHANGELOG](CHANGELOG.md)。
+**Actilo v1.9.14** 统一了 GitHub 仓库、安装程序、Python 包、命令、MCP、Skill 和环境变量的命名。新版安装器会迁移已有的受管接入。本版也修复了配置保存、窗口焦点校验和窗口树重试，并改进了终端清理及安装更新检查。[下载与校验](https://github.com/CyanQX/Actilo/releases/latest) · [完整更新日志](CHANGELOG.md)
 
 | 组成 | 负责什么 |
 |---|---|
@@ -28,7 +28,7 @@ Actilo 是运行在本机的 Windows 自动化 MCP 服务。连接 Claude Code�
 
 以上为 Actilo 1.9.10 的真实 Qt 界面验收截图；客户端检测状态来自隔离测试夹具，展示不代表你的本机安装状态。窄窗口采用上下布局和固定底部操作区，短屏内容可滚动。
 
-本项目基于 [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) 二次开发，遵循 [MIT 许可证](LICENSE.md)，保留上游及第三方组件的许可声明。
+遵循 [MIT 许可证](LICENSE.md)，保留上游及第三方组件的许可声明。
 
 ## 功能简介
 
@@ -51,7 +51,7 @@ Actilo 是运行在本机的 Windows 自动化 MCP 服务。连接 Claude Code�
 mode = "pointer"
 ```
 
-也可用控制台参数启动：`windows-mcp serve --interaction-mode pointer`，或设置环境变量 `WINDOWS_MCP_INTERACTION_MODE=pointer`。优先级为命令行 > 环境变量 > 配置文件；未设置时仍为 `semantic`，保持既有自动路由。保存配置后重启 MCP 服务并重连客户端，用 `Session(operation="status").interaction_mode` 核对实际模式。模式只选择执行方式，沿用现有操作授权。
+也可用控制台参数启动：`actilo serve --interaction-mode pointer`，或设置环境变量 `ACTILO_INTERACTION_MODE=pointer`。优先级为命令行 > 环境变量 > 配置文件；未设置时仍为 `semantic`，保持既有自动路由。保存配置后重启 MCP 服务并重连客户端，用 `Session(operation="status").interaction_mode` 核对实际模式。模式只选择执行方式，沿用现有操作授权。
 
 已有接口也支持单次指定真实鼠标：`Observe(window="目标窗口")` → `Execute(target="返回的目标 ID", action="click", mode="physical")`。按下前检查与输入发送之间仍可能发生界面变化，失败或未验证时应先重新观察结果；取消无法撤销已送到应用的操作。
 
@@ -74,7 +74,7 @@ hover_ms = 400
 human_takeover = true
 ```
 
-控制台可用 `windows-mcp serve --interaction-mode pointer --pointer-motion natural`；`WINDOWS_MCP_POINTER_MOTION` 对应移动策略。`pointer_motion="legacy"` 保留第四批固定时序，不启用新的悬停停留和接管监测；`hover_ms` 为 0–2000 的整数。`human_takeover=false` 关闭自然手势期间的外部输入监测，协作取消仍保留；Session.human_takeover 显示实际是否启用。两种移动策略均沿用相同授权边界；Win32 原生下拉列表必须通过 GetComboBoxInfo 证明归属，不能只凭进程或窗口类名放行。
+控制台可用 `actilo serve --interaction-mode pointer --pointer-motion natural`；`ACTILO_POINTER_MOTION` 对应移动策略。`pointer_motion="legacy"` 保留第四批固定时序，不启用新的悬停停留和接管监测；`hover_ms` 为 0–2000 的整数。`human_takeover=false` 关闭自然手势期间的外部输入监测，协作取消仍保留；Session.human_takeover 显示实际是否启用。两种移动策略均沿用相同授权边界；Win32 原生下拉列表必须通过 GetComboBoxInfo 证明归属，不能只凭进程或窗口类名放行。
 
 控件身份跟踪不适用于裸坐标、视觉图内坐标或旧批量坐标路径。接管只暂停当前会话的鼠标手势；跨进程桌面工作互斥见第六批。UIA provider 读取如果阻塞，Python 无法强制中断，停止和释放可能延迟；这些机制不提供硬实时或操作系统沙箱保证。
 
@@ -153,7 +153,7 @@ profile 只决定公布哪些工具，不授予额外权限。精简 profile 的
 
 浏览器导航、重定向和子资源均检查网络策略；关闭完全访问时默认拦截内网地址，开启后允许访问本机及内网 HTTP(S) 服务，关闭后立即恢复地址检查；带账号密码的 URL 仍会拒绝。顶层 GET 可逐跳检查后继续，表单和子资源的 HTTP 重定向当前会被阻止。真正有待决定的人工审批才暂停 MCP 桌面输入，空页面或已被持续全自动覆盖的旧请求不会暂停；审批设置本身及所属弹窗始终禁止 MCP 操作。已进入 UIA provider 的动作无法由 Python 强制取消；`ACTION_IN_PROGRESS` 后用 Session 查询完成，独立核对后再 acknowledge，cancel/resume 不隐式清除未决动作。
 
-这些措施降低本机自动化风险，不构成操作系统沙箱；普通权限无法绕过 UAC、安全桌面、锁屏或管理员窗口边界。默认关闭 PostHog 遥测。完整处理规则与离线政策见管理器“关于”和 [按需参考](skills/windows-mcp/references/advanced.md)。
+这些措施降低本机自动化风险，不构成操作系统沙箱；普通权限无法绕过 UAC、安全桌面、锁屏或管理员窗口边界。默认关闭 PostHog 遥测。完整处理规则与离线政策见管理器“关于”和 [按需参考](skills/actilo/references/advanced.md)。
 
 ### 微软组件与可选条件
 
@@ -170,32 +170,32 @@ OCR 实际识别尚未在当前验收机通过：该机无包标识、无 Tesser
 
 ## 安装指南
 
-**旧版重大升级**：当前版本低于 **1.7.0** 的用户，请从 [GitHub Releases](https://github.com/CyanQX/Windows11-mcp/releases/latest) 手动下载 `Actilo_1.9.14_setup.exe`。已分发的旧二进制不会因仓库更新而自动获得新弹窗；旧更新器不支持消息或跳转时，以这里及 Release 公告为准。1.7.0 及以上使用统一校验、备份、安装、组件同步与验证链路。
+**从 1.9.13 或更早版本升级**。仓库改名后，请到新发行页手动下载并运行一次 `Actilo_1.9.14_setup.exe`。安装器会识别已有安装，迁移受管接入和设置。此后的版本会通过新的仓库地址检查更新。[GitHub Releases](https://github.com/CyanQX/Actilo/releases/latest)
 
 安装器只处理同一项目 AppId、有效收据及确定目标的旧快捷方式和启动项，逐文件备份并校验；未知或已被个人修改的接入会中止迁移。MCP、Skill 和启动器随新版统一同步，失败不标记成功。恢复资料保存在管理器数据目录 `setup/transactions`，与原有配置/接入事务备份分开保留。
 
 安装完成默认勾选“安装完成后启动 Actilo”和“创建桌面快捷方式”。首次成功显示管理面板后自动打开“本次重大更新”；按 Windows 用户和版本记录可见结果，之后不会再自动出现，“关于”仍可手动查看。
 
-显示品牌和快捷方式统一为 **Actilo**。为兼容既有客户端命令、收据和便携更新协议，暂保留内部 `windows-mcp` MCP 名称／Skill 目录、`Windows-MCP.exe`、`WindowsMCP.bundle.json`、`.windows-mcp` 与旧 AppId；这些是兼容标识，不能据此把其他同名安装视为可删除对象。新增 `actilo` 控制台入口，原 `windows-mcp` 命令保留。仓库 Release 另提供与正式安装包字节完全一致的旧文件名别名，供已分发的 1.7 客户端识别；正式下载仍选择 `Actilo_1.9.14_setup.exe`。兼容便携桥读取旧包内版本，低于 1.7.0 或版本不明时只给出手动安装引导，不替换原程序。
+程序名为 `Actilo.exe`，MCP 名称、Skill 目录和命令为 `actilo`，环境变量使用 `ACTILO_` 前缀。手动维护的脚本和客户端配置请使用这些名称。安装器会将以往受管的 MCP、Skill 和状态迁移到 `~/.actilo` 对应的新版接入。升级使用已配置的数据目录，新安装默认使用 `%LOCALAPPDATA%\Actilo`。
 
 
 ### Windows x64 安装版与便携版
 
-从 [最新正式 Release](https://github.com/CyanQX/Windows11-mcp/releases/latest) 下载对应版本，核对 [SHA256SUMS.txt](https://github.com/CyanQX/Windows11-mcp/releases/download/v1.9.14/SHA256SUMS.txt)。两种格式均包含管理器、Skill、MCP 服务、Python 运行时及依赖，不必另装 Python。当前页面功能对应 v1.9.14；请在发布页核对所下载资产的版本。
+从 [最新正式 Release](https://github.com/CyanQX/Actilo/releases/latest) 下载对应版本，核对 [SHA256SUMS.txt](https://github.com/CyanQX/Actilo/releases/download/v1.9.14/SHA256SUMS.txt)。两种格式均包含管理器、Skill、MCP 服务、Python 运行时及依赖，不必另装 Python。当前页面功能对应 v1.9.14；请在发布页核对所下载资产的版本。
 
 | 格式 | 文件与使用方法 | 数据位置 |
 |---|---|---|
-| [安装版下载](https://github.com/CyanQX/Windows11-mcp/releases/download/v1.9.14/Actilo_1.9.14_setup.exe) | `Actilo_1.9.14_setup.exe`；首次安装向导选择位置，后续更新显示进度页 | 服务数据在 `%LOCALAPPDATA%\WindowsMCP`；管理器设置在 `~/.windows-mcp` |
-| [便携版下载](https://github.com/CyanQX/Windows11-mcp/releases/download/v1.9.14/Windows-MCP-PortableBundle-v1.9.14-x64.zip) | `Windows-MCP-PortableBundle-v1.9.14-x64.zip`；完整解压后运行 Windows-MCP.exe | 程序旁 data，保存配置、日志、备份、收据、运行时与审批数据 |
+| [安装版下载](https://github.com/CyanQX/Actilo/releases/download/v1.9.14/Actilo_1.9.14_setup.exe) | `Actilo_1.9.14_setup.exe`；首次安装向导选择位置，后续更新显示进度页 | 新安装的服务数据在 `%LOCALAPPDATA%\Actilo`，已有安装沿用原数据目录；管理器设置在 `~/.actilo` |
+| [便携版下载](https://github.com/CyanQX/Actilo/releases/download/v1.9.14/Actilo-PortableBundle-v1.9.14-x64.zip) | `Actilo-PortableBundle-v1.9.14-x64.zip`；完整解压后运行 Actilo.exe | 程序旁 data，保存配置、日志、备份、收据、运行时与审批数据 |
 
 **安装与接入同步：** 安装新版时会自动同步此实例已经管理的 Skill、MCP 配置与共享服务，并验证真实 stdio 连接；直接打开新版管理器也会检查并补齐版本同步。首次接入新的编程端仍在主界面选择安装。自行修改过的 Skill、外部 MCP 条目或无法确认的引用会保留，并提示使用“智能修复”核对；失败的接入更新按事务快照回滚。正在运行的旧 MCP 连接请重启对应客户端以加载新版。
 
-**运行文件：** 请保留程序旁的 `WindowsMCP.bundle.json` 和 `_runtime-…` 目录，不要只复制小 EXE。安装版由安装包部署完整运行目录；正常启动无需重复解压。`PortableBundle` 是推荐便携包；旧名称 `Portable` 仅供旧版更新器兼容迁移，使用 Windows .NET Framework 的透明启动器，首次运行离线展开并核验完整目录，以后直接启动；兼容包不使用 Python 单文件自解压壳。新安装器在写入新版前停止可确认归属的旧进程，备份并删除清单内旧程序与运行依赖；恢复副本保存在事务备份中。便携包自行展开时保留其旧目录，未知或已修改文件不按名称猜测删除。
+**运行文件**。请完整保留 `Actilo.exe`、`Actilo.bundle.json` 和 `_runtime-…` 目录。安装器会部署配套运行文件。使用便携版时，请先完整解压，再运行程序。
 
 
 安装版优先使用可写且空间充足的 `D:\Actilo`，否则回退至 `%LOCALAPPDATA%\Programs\Actilo`；已有受支持安装优先沿用原路径，始终可自定义合法中文、空格及 Unicode 路径，按用户安装，无需管理员权限；系统卸载入口位于 Windows“设置 → 应用”。**卸载管理器会保留已接入的 Skill/MCP 和个人数据，对应接入须在管理器中单独卸载。**
 
-便携版请保留 WindowsMCP.portable.json 和整个目录，不在 ZIP 内运行。接入后保持目录位置，移动或删除前先卸载接入；加密审批数据仅供原 Windows 用户使用。
+便携版使用 `Actilo.portable.json` 识别程序旁的 `data` 目录。接入后请保持目录位置，移动或删除前先卸载接入。加密审批数据由原 Windows 用户读取。
 
 ### 首次接入
 
@@ -209,14 +209,14 @@ Codex 的目标是 **Codex 桌面端**，管理器不安装或调用 Codex CLI�
 
 | 客户端 | 默认 Skill 目录 | MCP 配置 |
 |---|---|---|
-| Claude Code | `~/.claude/skills/windows-mcp` | `~/.claude.json` |
-| Codex 桌面端 | `~/.agents/skills/windows-mcp` | `~/.codex/config.toml` |
-| DeepSeek Harness | `~/.dsh/skills/windows-mcp` | `~/.dsh/cordis.patch.yml` |
-| Gemini CLI | `~/.gemini/skills/windows-mcp` | `~/.gemini/settings.json` |
-| Zcode | `~/.zcode/skills/windows-mcp` | `~/.zcode/cli/config.json` 的 mcp.servers |
-| Trae | `~/.trae-cn/skills/windows-mcp`，国际版为 `.trae/skills/windows-mcp` | 默认 `%APPDATA%\Trae CN\User\mcp.json`，优先沿用现有国内/国际/SOLO 配置 |
+| Claude Code | `~/.claude/skills/actilo` | `~/.claude.json` |
+| Codex 桌面端 | `~/.agents/skills/actilo` | `~/.codex/config.toml` |
+| DeepSeek Harness | `~/.dsh/skills/actilo` | `~/.dsh/cordis.patch.yml` |
+| Gemini CLI | `~/.gemini/skills/actilo` | `~/.gemini/settings.json` |
+| Zcode | `~/.zcode/skills/actilo` | `~/.zcode/cli/config.json` 的 mcp.servers |
+| Trae | `~/.trae-cn/skills/actilo`，国际版为 `.trae/skills/actilo` | 默认 `%APPDATA%\Trae CN\User\mcp.json`，优先沿用现有国内/国际/SOLO 配置 |
 
-`~` 表示当前用户主目录。支持 CODEX_HOME、DSH_HOME 等实际目录设置；DeepSeek 桌面版和 CLI 共用 Harness Home。OpenCode 保留旧接入的维护与卸载，不提供新安装入口。配置格式与参数细节见 [按需参考](skills/windows-mcp/references/advanced.md)。
+`~` 表示当前用户主目录。支持 CODEX_HOME、DSH_HOME 等实际目录设置；DeepSeek 桌面版和 CLI 共用 Harness Home。OpenCode 保留旧接入的维护与卸载，不提供新安装入口。配置格式与参数细节见 [按需参考](skills/actilo/references/advanced.md)。
 
 ### 更新、修复、备份和卸载
 
@@ -228,33 +228,50 @@ Codex 的目标是 **Codex 桌面端**，管理器不安装或调用 Codex CLI�
 
 管理器保留固定三面板布局、浅白/暖色护眼/深色/跟随系统主题、独立日志背景、常规/玻璃拟态视觉强度、真实任务进度及六个离线“关于”页面。界面图是实拍，版本与接入是否更新以程序内真实验证结果为准。
 
-### 源码安装与开发
+### 源码运行
 
 需要 Windows、Python 3.12+、Git 和 [uv](https://docs.astral.sh/uv/)。在项目目录执行：
 
 ```powershell
-git clone https://github.com/CyanQX/Windows11-mcp.git
-cd Windows11-mcp
+git clone https://github.com/CyanQX/Actilo.git
+cd Actilo
 uv sync --frozen --extra browser --extra capture --extra ocr
-uv run --frozen --extra browser --extra capture --extra ocr windows-mcp doctor
-uv run --frozen --extra browser --extra capture --extra ocr windows-mcp serve
+uv run --frozen --extra browser --extra capture --extra ocr actilo doctor
+uv run --frozen --extra browser --extra capture --extra ocr actilo serve
 ```
 
-`serve` 默认使用 stdio，终端等待客户端连接属于正常行为。开发管理器再添加 `--extra installer`，运行测试再添加 `--extra dev`；构建另需 `--group build`。为保持环境稳定，同一环境后续 `uv run` 使用相同 extras。WGC 可选依赖当前限 Windows x64，OCR 不会自动安装外部引擎和语言。
+`serve` 默认使用 stdio，终端等待客户端连接属于正常行为。WGC 可选依赖当前限 Windows x64，OCR 不会自动安装外部引擎和语言。
 
-将上面同步完成的项目 `.venv\Scripts\windows-mcp.exe` 作为自定义客户端的 command，参数为 `["serve"]`；精简接入改为 `["serve","--profile","ui-core"]`。Skill 可从仓库 skills/windows-mcp 复制到客户端 Skill 目录。通过管理器安装的用户无需自行编辑配置。
+将上面同步完成的项目 `.venv\Scripts\actilo.exe` 作为自定义客户端的 command，参数为 `["serve"]`；精简接入改为 `["serve","--profile","ui-core"]`。Skill 可从仓库 skills/actilo 复制到客户端 Skill 目录。通过管理器安装的用户无需自行编辑配置。
 
-测试使用 `uv run --frozen --extra dev --extra installer --extra browser --extra capture --extra ocr pytest`；默认不发送真实桌面输入。只有显式启用 `WINDOWS_MCP_DESKTOP_TESTS=1` 才执行专用夹具中的真实输入，具体安全边界见 [开发说明](CLAUDE.md)。CI 检查 Python 3.12/3.13 与两代 FastMCP/MCP；本地前三批在 Python 3.14.7 验证，不能据此承诺所有系统/应用组合。
+### 多个 Codex 会话共用后台服务
+
+如果希望每次登录只启动一个 Actilo 服务，在私有目录保存服务配置，把占位值换成随机生成的密钥。
+
+```toml
+[server]
+auth_key = "REPLACE_WITH_A_RANDOM_SECRET"
+```
+
+运行 `actilo install --port 18765 --config <服务配置的绝对路径>`。计划任务会在当前 Windows 用户登录后启动服务，重复触发会复用现有任务。已注册过任务时，可用 `--force` 更新启动配置。控制台和打包版的 `install`、`uninstall` 子命令均可管理此任务。
+
+在 Codex 设置中将原 Actilo MCP 条目改成如下配置，并填入同一密钥。将现有条目的 `command`、`args` 和 `env` 替换为 HTTP 配置，保留原来的 MCP 名称及工具选项。重新启动 Codex 后，各会话连接同一个本机服务。
+
+```toml
+[mcp_servers.actilo]
+url = "http://localhost:18765/mcp"
+http_headers = { Authorization = "Bearer REPLACE_WITH_A_RANDOM_SECRET" }
+```
 
 ### 诊断、微软配套和固定清单
 
-以下命令用于已安装的控制台服务；打包版也可用 Windows-MCP.exe 对应子命令，并用 `--output` 写出诊断文件。
+以下命令用于已安装的控制台服务；打包版也可用 Actilo.exe 对应子命令，并用 `--output` 写出诊断文件。
 
 ```powershell
-windows-mcp doctor --output doctor.json
-windows-mcp connectors --probe --output connectors.json
-windows-mcp manifest --profile ui-core --output ui-core.manifest.json
-windows-mcp serve --profile ui-core --static-manifest ui-core.manifest.json
+actilo doctor --output doctor.json
+actilo connectors --probe --output connectors.json
+actilo manifest --profile ui-core --output ui-core.manifest.json
+actilo serve --profile ui-core --static-manifest ui-core.manifest.json
 ```
 
 `connectors --probe` 只核对 WinGet 初始化和 tools/list，不搜索或安装软件、不改客户端配置。各微软 server 的权限独立。静态清单须使用实际 SDK/profile 重新生成；启动检查不接受动态过滤，生成清单也不替代 ODR 注册。
@@ -272,7 +289,7 @@ allow_r3 = false
 allowed_network_origins = ['https://github.com']
 ```
 
-默认文件范围为 `~/.windows-mcp/workspace`；便携模式为 data/config/workspace。远程 HTTP 传输需要鉴权、TLS 和 IP 白名单等条件，配置路径及完整环境变量见 [按需参考](skills/windows-mcp/references/advanced.md)。
+默认文件范围为 `~/.actilo/workspace`；便携模式为 data/config/workspace。远程 HTTP 传输需要鉴权、TLS 和 IP 白名单等条件，配置路径及完整环境变量见 [按需参考](skills/actilo/references/advanced.md)。
 
 ### 常见问题与验证范围
 

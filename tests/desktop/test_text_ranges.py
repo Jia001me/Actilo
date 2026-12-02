@@ -65,6 +65,6 @@ def test_real_watch_reads_control_without_full_observation(text_app, call):
     target = _field(call, text_app)
     result = call("Watch", expected={"kind": "element_state", "target": target, "state": {"value": "one two one"}}, timeout_ms=1000)
     assert result["status"] == "VERIFIED"
-    from windows_mcp.engine.sessions import get_runtime
+    from actilo.engine.sessions import get_runtime
 
     assert get_runtime().current().targets[target]

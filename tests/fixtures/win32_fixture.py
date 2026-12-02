@@ -134,9 +134,9 @@ def main_proc(hwnd, msg, wparam, lparam):
         return 0
     if msg == win32con.WM_APP + 32:
         # Warm imports before the timed gesture; the intervention itself must be prompt.
-        from windows_mcp.desktop import native_input, pointer_motion
-        from windows_mcp.engine import sessions, dispatch
-        from windows_mcp.infrastructure import authorization
+        from actilo.desktop import native_input, pointer_motion
+        from actilo.engine import sessions, dispatch
+        from actilo.infrastructure import authorization
 
         _state["external_input"] = (native_input, pointer_motion, sessions, dispatch, authorization)
         _state["interrupt_on_down"] = True
@@ -151,7 +151,7 @@ def main_proc(hwnd, msg, wparam, lparam):
         if win32gui.GetForegroundWindow() != hwnd:
             log(ev="intervention_skipped", reason="fixture_not_foreground")
             return 0
-        from windows_mcp.desktop import native_input
+        from actilo.desktop import native_input
 
         events = [native_input._key_event(0x1B), native_input._key_event(0x1B, up=True)]
         for event in events:

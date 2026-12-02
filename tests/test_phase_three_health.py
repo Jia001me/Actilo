@@ -7,7 +7,7 @@ import pytest
 from mcp.types import Tool
 
 from installer.health import HealthChecker
-from windows_mcp.infrastructure.catalog import wire_model
+from actilo.infrastructure.catalog import wire_model
 
 
 @pytest.mark.parametrize("case,code", [("success", "VERIFIED"), ("schema", "TOOL_SCHEMA_MISMATCH"),
@@ -21,8 +21,8 @@ async def test_health_checks_full_contract_before_reporting_ready(tmp_path, monk
     tool = Tool.model_validate({"name": "Session", "inputSchema": {"type": "object"},
                                "outputSchema": {"type": "object", "properties": {"status": {"type": "string"}}}})
     from importlib.metadata import version
-    current = version("windows-mcp")
-    initialized = {"serverInfo": {"name": "windows-mcp", "version": current}}
+    current = version("actilo")
+    initialized = {"serverInfo": {"name": "actilo", "version": current}}
     expected = {"initialize": initialized, "tools/list": {"tools": [wire_model(tool)]}}
     manifest = {"version": current, "tools": [{"name": "Session"}],
                 "_meta": {"com.microsoft.windows": {"static_responses": copy.deepcopy(expected)}}}

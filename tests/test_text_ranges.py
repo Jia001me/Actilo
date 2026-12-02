@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_elements import make
-from windows_mcp.desktop import elements as el, text_ranges as tr
-from windows_mcp.engine.contracts import TextRangeSpec
+from actilo.desktop import elements as el, text_ranges as tr
+from actilo.engine.contracts import TextRangeSpec
 
 
 class Range:

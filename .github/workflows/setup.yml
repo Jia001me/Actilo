@@ -10,7 +10,6 @@ on:
       - 'installer/**'
       - 'skills/**'
       - 'scripts/build_setup.py'
-      - 'scripts/build_compat.py'
       - 'scripts/build_portable.py'
       - 'scripts/build_windows_installer.py'
       - 'scripts/smoke_setup.py'
@@ -21,6 +20,8 @@ on:
       - 'scripts/smoke_legacy_installer.py'
       - 'scripts/benchmark_manager.py'
       - 'scripts/verify_setup_source.py'
+      - 'manifest.json'
+      - 'tests/test_generation_migration.py'
       - 'pyproject.toml'
       - 'uv.lock'
       - '.github/workflows/setup.yml'
@@ -42,63 +43,57 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build ruff check src tests scripts installer
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build pytest tests/test_installer.py tests/test_docs.py tests/test_install_state.py tests/test_uninstall_safe.py tests/test_recovery.py tests/test_health_update.py tests/test_manager_settings.py tests/test_installer_ui.py tests/test_portable.py tests/test_runtime_bundle.py tests/test_trust.py tests/test_actilo_startup.py tests/test_actilo_migration.py tests/test_execution_security.py
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build pytest tests/test_installer.py tests/test_docs.py tests/test_install_state.py tests/test_uninstall_safe.py tests/test_recovery.py tests/test_health_update.py tests/test_manager_settings.py tests/test_installer_ui.py tests/test_portable.py tests/test_runtime_bundle.py tests/test_trust.py tests/test_actilo_startup.py tests/test_actilo_migration.py tests/test_generation_migration.py tests/test_execution_security.py
       - name: Build standalone GUI and MCP service
-        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_setup.py --with-capture --with-ocr --compat-out build/compat
+        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_setup.py --with-capture --with-ocr
       - name: Verify actual EXE installation and stdio connection
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Path dist/setup -Force | Out-Null
           Copy-Item -LiteralPath build/payload/setup-source-verification.json -Destination dist/setup/setup-source-verification.json
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_setup.py build/payload/Windows-MCP/Windows-MCP.exe --require-native-components --output dist/setup/setup-validation.json
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_actilo.py build/payload/Windows-MCP/Windows-MCP.exe --output dist/setup/runtime-validation.json
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_setup.py build/payload/Actilo/Actilo.exe --require-native-components --output dist/setup/setup-validation.json
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_actilo.py build/payload/Actilo/Actilo.exe --output dist/setup/runtime-validation.json
       - name: Build installation wizard and portable ZIP
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_windows_installer.py build/payload/Windows-MCP/Windows-MCP.exe --out dist/setup
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_windows_installer.py build/payload/Actilo/Actilo.exe --out dist/setup
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_portable.py build/payload/Windows-MCP/Windows-MCP.exe --out dist/setup
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_portable.py build/compat/Windows-MCP.exe --out dist/setup
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_portable.py build/payload/Actilo/Actilo.exe --out dist/setup
       - name: Verify chosen installation directory, system uninstall and extracted portable EXE
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $wizardPackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Actilo_*_setup.exe' | Select-Object -First 1
-          $portablePackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Windows-MCP-PortableBundle-v*-x64.zip' | Select-Object -First 1
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_windows_installer.py $wizardPackage.FullName --payload build/payload/Windows-MCP/Windows-MCP.exe --output dist/setup/installer-validation.json
+          $portablePackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Actilo-PortableBundle-v*-x64.zip' | Select-Object -First 1
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_windows_installer.py $wizardPackage.FullName --payload build/payload/Actilo/Actilo.exe --output dist/setup/installer-validation.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_portable.py $portablePackage.FullName --output dist/setup/portable-validation.json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $legacyPackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Windows-MCP-Portable-v*-x64.zip' | Select-Object -First 1
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_portable.py $legacyPackage.FullName --output dist/setup/legacy-portable-validation.json
-          Copy-Item -LiteralPath build/compat/legacy-migration-build.json -Destination dist/setup/legacy-migration-build.json
-      - name: Verify actual released 1.5, 1.6 and 1.7 installers migrate safely
+      - name: Verify actual released 1.5, 1.6, 1.7 and 1.9.13 installers migrate safely
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           $wizardPackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Actilo_*_setup.exe' | Select-Object -First 1
-          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_legacy_installer.py $wizardPackage.FullName --payload build/payload/Windows-MCP/Windows-MCP.exe --output dist/setup/legacy-installer-validation.json
+          uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_legacy_installer.py $wizardPackage.FullName --payload build/payload/Actilo/Actilo.exe --output dist/setup/legacy-installer-validation.json
       - name: Verify real Qt pages in isolated temporary homes
-        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_gui.py build/payload/Windows-MCP/Windows-MCP.exe --out build/visual
+        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_gui.py build/payload/Actilo/Actilo.exe --out build/visual
       - name: Measure visible startup and rapid-click single-instance behavior
-        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/benchmark_manager.py build/payload/Windows-MCP/Windows-MCP.exe --output dist/setup/startup-validation.json
+        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/benchmark_manager.py build/payload/Actilo/Actilo.exe --output dist/setup/startup-validation.json
       - name: Save native visual acceptance
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-mcp-ui
+          name: actilo-ui
           path: build/visual/*
       - name: Save executable and validation record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-mcp-setup
+          name: actilo-setup
           path: dist/setup/*
       - name: Preserve failed build diagnostics without marking them accepted
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-mcp-failed-build-diagnostics
+          name: actilo-failed-build-diagnostics
           path: dist/setup/*

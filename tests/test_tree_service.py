@@ -1,10 +1,10 @@
 from unittest.mock import MagicMock
 import pytest
-from windows_mcp.desktop.views import Size
-from windows_mcp.tree.budget import TreeElementBudget
-from windows_mcp.tree.service import Tree, _is_comtypes_variant_ord_typeerror
-from windows_mcp.tree.views import BoundingBox, SemanticNode
-from windows_mcp.uia import Rect
+from actilo.desktop.views import Size
+from actilo.tree.budget import TreeElementBudget
+from actilo.tree.service import Tree, _is_comtypes_variant_ord_typeerror
+from actilo.tree.views import BoundingBox, SemanticNode
+from actilo.uia import Rect
 
 
 @pytest.fixture
@@ -157,14 +157,14 @@ class TestTreeTraversal:
         )
 
         monkeypatch.setattr(
-            "windows_mcp.tree.service.CachedControlHelper.get_cached_children",
+            "actilo.tree.service.CachedControlHelper.get_cached_children",
             lambda node, cache_request: [],
         )
         monkeypatch.setattr(
-            "windows_mcp.tree.service.random_point_within_bounding_box",
+            "actilo.tree.service.random_point_within_bounding_box",
             lambda node, scale_factor: (60, 35),
         )
-        monkeypatch.setattr("windows_mcp.tree.service.AccessibleRoleNames", {43: "PushButton"})
+        monkeypatch.setattr("actilo.tree.service.AccessibleRoleNames", {43: "PushButton"})
 
         interactive_nodes = []
         tree_instance.tree_traversal(
@@ -241,10 +241,10 @@ class TestElementBudgetStopsTraversal:
             return children if node is parent else []
 
         monkeypatch.setattr(
-            "windows_mcp.tree.service.CachedControlHelper.get_cached_children",
+            "actilo.tree.service.CachedControlHelper.get_cached_children",
             fake_get_children,
         )
-        monkeypatch.setattr("windows_mcp.tree.service.AccessibleRoleNames", {43: "PushButton"})
+        monkeypatch.setattr("actilo.tree.service.AccessibleRoleNames", {43: "PushButton"})
 
         tree_instance.element_budget = TreeElementBudget(limit=3)
 
@@ -272,10 +272,10 @@ class TestElementBudgetStopsTraversal:
             return children if node is parent else []
 
         monkeypatch.setattr(
-            "windows_mcp.tree.service.CachedControlHelper.get_cached_children",
+            "actilo.tree.service.CachedControlHelper.get_cached_children",
             fake_get_children,
         )
-        monkeypatch.setattr("windows_mcp.tree.service.AccessibleRoleNames", {43: "PushButton"})
+        monkeypatch.setattr("actilo.tree.service.AccessibleRoleNames", {43: "PushButton"})
 
         tree_instance.element_budget = TreeElementBudget(limit=10)
 
@@ -305,7 +305,7 @@ class TestElementBudgetStopsTraversal:
             return children if node is parent else []
 
         monkeypatch.setattr(
-            "windows_mcp.tree.service.CachedControlHelper.get_cached_children",
+            "actilo.tree.service.CachedControlHelper.get_cached_children",
             fake_get_children,
         )
 
@@ -343,7 +343,7 @@ class TestElementBudgetStopsTraversal:
 
         calls = []
         monkeypatch.setattr(
-            "windows_mcp.tree.service.ControlFromHandle",
+            "actilo.tree.service.ControlFromHandle",
             lambda handle: MagicMock(ClassName="SomeWindow", Name="Some Window"),
         )
 

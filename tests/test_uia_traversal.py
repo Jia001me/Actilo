@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_elements import make
-from windows_mcp.desktop import elements as el
+from actilo.desktop import elements as el
 
 
 class Array:

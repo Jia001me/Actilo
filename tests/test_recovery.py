@@ -32,7 +32,7 @@ def test_real_subprocess_cannot_mutate_while_manager_holds_lock(tmp_path):
     import subprocess
     import sys
     service = make_service(tmp_path)
-    lockfile = service.backend.home / ".windows-mcp" / "maintenance.lock"
+    lockfile = service.backend.home / ".actilo" / "maintenance.lock"
     script = "from pathlib import Path; from installer.storage import ProcessLock; import sys; lock=ProcessLock(Path(sys.argv[1])); lock.__enter__()"
     with service.lock():
         result = subprocess.run([sys.executable, "-c", script, str(lockfile)], capture_output=True, timeout=20)
@@ -71,26 +71,26 @@ def test_cross_process_lock_blocks_another_writer(tmp_path):
                 pytest.fail("second writer acquired lock")
 
 
-def test_restore_changes_only_windows_mcp_and_preserves_later_other_settings(tmp_path):
+def test_restore_changes_only_actilo_and_preserves_later_other_settings(tmp_path):
     service = make_service(tmp_path)
     service.install_targets(["claude"])
     snapshot = service.backup(["claude"])[0]
     profile = service.backend.clients["claude"]
     value = json.loads(profile.config.read_text())
     value["newPersonalSetting"] = "keep"
-    value["mcpServers"]["windows-mcp"]["args"] = ["--changed"]
+    value["mcpServers"]["actilo"]["args"] = ["--changed"]
     profile.config.write_text(json.dumps(value), encoding="utf-8")
     plan = service.preview_restore(snapshot)
     service.restore(snapshot, plan["digest"])
     actual = json.loads(profile.config.read_text())
     assert actual["newPersonalSetting"] == "keep"
-    assert actual["mcpServers"]["windows-mcp"]["args"] == ["--serve"]
+    assert actual["mcpServers"]["actilo"]["args"] == ["--serve"]
 
 
 @pytest.mark.parametrize("text", [
     '{\n// leading comment\n"model": "keep", "mcp": {"other": {"command": ["keep"]}}\n}',
     "{/* top */ mcp: {other: {command: ['keep']},}, editor: 'keep',}",
-    '{"mcp":{"other":{"command":["keep"]},"windows-mcp":{"command":["old"]}}}',
+    '{"mcp":{"other":{"command":["keep"]},"actilo":{"command":["old"]}}}',
 ])
 def test_jsonc_patch_preserves_unrelated_comments_and_values_through_install_uninstall(tmp_path, text):
     service = make_service(tmp_path)

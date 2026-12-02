@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from windows_mcp.infrastructure.config import (
+from actilo.infrastructure.config import (
     ServerConfig,
-    WindowsMCPConfig,
+    ActiloConfig,
     load_config,
     write_config,
 )
@@ -62,7 +62,7 @@ def test_load_stateless_http_rejects_non_bool(tmp_path: Path):
 
 
 def test_write_config_emits_stateless_http_when_set(tmp_path: Path):
-    cfg = WindowsMCPConfig()
+    cfg = ActiloConfig()
     cfg.server.stateless_http = True
     out = tmp_path / "out.toml"
     write_config(cfg, out)
@@ -71,7 +71,7 @@ def test_write_config_emits_stateless_http_when_set(tmp_path: Path):
 
 
 def test_write_config_omits_stateless_http_when_default(tmp_path: Path):
-    cfg = WindowsMCPConfig()
+    cfg = ActiloConfig()
     # Tweak a non-default value so [server] section is emitted at all,
     # then verify stateless_http stays absent.
     cfg.server.transport = "streamable-http"
@@ -91,7 +91,7 @@ def test_load_stateless_http_default_when_absent(tmp_path: Path):
 def test_run_server_passes_stateless_http_kwarg(monkeypatch):
     """When _run_server is called for streamable-http it must forward
     stateless_http through to FastMCP's mcp.run()."""
-    from windows_mcp import __main__ as wm
+    from actilo import __main__ as wm
 
     captured: dict = {}
 
@@ -113,7 +113,7 @@ def test_run_server_passes_stateless_http_kwarg(monkeypatch):
 
 
 def test_run_server_stateless_default_false(monkeypatch):
-    from windows_mcp import __main__ as wm
+    from actilo import __main__ as wm
 
     captured: dict = {}
 

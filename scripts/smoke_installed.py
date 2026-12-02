@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 async def check(command: str) -> dict:
     transport = StdioTransport(command=command, args=["serve", "--transport", "stdio"],
-        env={"ANONYMIZED_TELEMETRY": "false", "WINDOWS_MCP_WATCHDOG": "off", "WINDOWS_MCP_DISABLE_FLASH": "1"})
+        env={"ANONYMIZED_TELEMETRY": "false", "ACTILO_WATCHDOG": "off", "ACTILO_DISABLE_FLASH": "1"})
     async with Client(transport) as client:
         tools = await client.list_tools()
         expected = {tool["name"] for tool in json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["tools"]}

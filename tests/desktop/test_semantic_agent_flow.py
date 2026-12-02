@@ -6,7 +6,7 @@ import json
 import pytest
 import win32gui
 
-from windows_mcp.engine.sessions import get_runtime
+from actilo.engine.sessions import get_runtime
 
 
 def _node(observation, name, role=None):
@@ -41,7 +41,7 @@ def test_native_file_is_verified_and_scope_is_enforced(tmp_path, call):
 def test_two_watches_recover_without_events_and_release_subscriptions(make_app, tools):
     a, b = make_app(), make_app()
     runtime = get_runtime()
-    from windows_mcp.watchdog.subscription import SubscriptionHub
+    from actilo.watchdog.subscription import SubscriptionHub
 
     hub = SubscriptionHub()
     previous = runtime.watchdog
@@ -101,7 +101,7 @@ def test_visual_coordinates_are_bound_to_unchanged_owned_window(app, call):
 
 def test_actual_mta_events_are_delivered_to_independent_subscribers(app, call):
     import time
-    from windows_mcp.watchdog.service import WatchDog
+    from actilo.watchdog.service import WatchDog
 
     dog = WatchDog()
     first = dog.subscriptions.subscribe("owner", app.hwnd, ["focus"], ttl=5)

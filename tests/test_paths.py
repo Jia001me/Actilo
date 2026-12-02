@@ -1,8 +1,8 @@
-"""Tests for windows_mcp.paths — Claude Desktop data directory resolution."""
+"""Tests for actilo.paths — Claude Desktop data directory resolution."""
 
 from unittest.mock import patch
 
-from windows_mcp.paths import (
+from actilo.paths import (
     get_claude_config_path,
     get_claude_data_dir,
     is_msix_install,

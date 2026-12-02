@@ -21,7 +21,7 @@ from installer.ui.multiselect import MultiSelect
 from installer.ui.theme import Theme, button, column, label, row, backdrop
 from installer.ui.workspace import Workspace
 from installer.ui.task_strip import TaskStrip
-from windows_mcp.product import NAME
+from actilo.product import NAME
 
 
 class MainWindow(QMainWindow):
@@ -50,7 +50,7 @@ class MainWindow(QMainWindow):
         self.release_checking = False
         self.task_progress = TaskProgress()
         self.reload_service(initial=True)
-        mode = "本地预览 · 3D 触感玻璃" if executable.name.lower() == "windows-mcp-preview.exe" else "便携版" if settings.portable_data else ""
+        mode = "本地预览 · 3D 触感玻璃" if executable.name.lower() == "actilo-preview.exe" else "便携版" if settings.portable_data else ""
         self.setWindowTitle(f"{NAME}  v{self.version}" + (" · " + mode if mode else ""))
         self.setWindowIcon(QIcon(str(base / "installer/resources/actilo.ico")))
         available = self.screen().availableGeometry()
@@ -67,7 +67,7 @@ class MainWindow(QMainWindow):
         self.top_bar = row(label(NAME, size=24, bold=True), label(f"v{self.version}", role="secondary"), None, self.settings_button, self.about_button)
         self.top_bar.layout().setContentsMargins(24, 14, 18, 12)
         layout.addWidget(self.top_bar)
-        from windows_mcp.infrastructure.execution_security import require_standard, ExecutionDenied
+        from actilo.infrastructure.execution_security import require_standard, ExecutionDenied
         try:
             require_standard()
         except ExecutionDenied:
@@ -149,7 +149,7 @@ class MainWindow(QMainWindow):
         if initial and self.service:
             self.service.log.callback = lambda event: self.events.put(("log", event))
             return
-        backend = self.settings.backend(self.base / "skills/windows-mcp", self.source_executable)
+        backend = self.settings.backend(self.base / "skills/actilo", self.source_executable)
         value = self.settings.value
         log = EventLog(backend.data, self.settings.home, self.version, emit=lambda event: self.events.put(("log", event)), retention_days=value["log_retention_days"], max_bytes=value["log_max_mb"] * 1048576)
         self.service = InstallerService(backend, self.manifest, discovery=self.settings.discovery(), log=log, health=HealthChecker(self.manifest, value["health_timeout"]))
@@ -410,7 +410,7 @@ class MainWindow(QMainWindow):
         if not self.approval_store:
             return
         if request_id:
-            from windows_mcp.infrastructure.trust import TrustStore
+            from actilo.infrastructure.trust import TrustStore
 
             if TrustStore(self.approval_store.directory).automatic():
                 self.approval_store.dismiss_automatic()

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.tool_helpers import FakeMCP
-from windows_mcp.tools import app
+from actilo.tools import app
 
 
 class FakeDesktop:

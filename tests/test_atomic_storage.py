@@ -3,7 +3,7 @@ import secrets
 
 import pytest
 
-from windows_mcp.infrastructure import local_storage
+from actilo.infrastructure import local_storage
 
 
 def test_atomic_write_preserves_existing_temporary_files(tmp_path, monkeypatch):

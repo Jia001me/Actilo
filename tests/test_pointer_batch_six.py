@@ -10,12 +10,12 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from windows_mcp.desktop.coordination import DesktopBusyError, desktop_lease, status
-from windows_mcp.engine.sessions import SessionState
-from windows_mcp.runtime import call_on_desktop
-from windows_mcp.vision import adapter
-from windows_mcp.vision.capture_worker import CaptureWorker
-from windows_mcp.vision.grounding import ScreenshotSpace
+from actilo.desktop.coordination import DesktopBusyError, desktop_lease, status
+from actilo.engine.sessions import SessionState
+from actilo.runtime import call_on_desktop
+from actilo.vision import adapter
+from actilo.vision.capture_worker import CaptureWorker
+from actilo.vision.grounding import ScreenshotSpace
 
 
 @pytest.fixture
@@ -78,10 +78,10 @@ def test_capture_response_is_bounded(data):
 
 @pytest.fixture
 def foreign_lease():
-    from windows_mcp.desktop import coordination
+    from actilo.desktop import coordination
 
-    code = ("import sys; import windows_mcp.desktop.coordination as c; c.NAME=sys.argv[1]; "
-            "from windows_mcp.desktop.coordination import desktop_lease; "
+    code = ("import sys; import actilo.desktop.coordination as c; c.NAME=sys.argv[1]; "
+            "from actilo.desktop.coordination import desktop_lease; "
             "lease=desktop_lease(); lease.__enter__(); print('ready',flush=True); sys.stdin.read(1)")
     process = subprocess.Popen([sys.executable, "-c", code, coordination.NAME], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:

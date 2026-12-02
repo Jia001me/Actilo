@@ -12,7 +12,8 @@ from installer.backend import Installer, atomic_write, profiles
 from installer.detection import ClientDiscovery
 from installer.models import ManagerError
 from installer.storage import check_path, private_directory
-from windows_mcp.infrastructure.runtime_paths import CONFIG_DIRNAME, portable_data_directory
+from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME, portable_data_directory
+from actilo.product import CURRENT, LEGACY
 
 ENV_KEYS = {"CODEX_HOME", "CLAUDE_CONFIG_DIR", "DSH_HOME", "XDG_CONFIG_HOME", "OPENCODE_CONFIG"}
 
@@ -25,18 +26,40 @@ class SettingsService:
         if self.portable_data is not None:
             self.portable_data = check_path(self.portable_data).resolve()
         self.path = (self.portable_data / "config" if self.portable_data is not None else self.home / CONFIG_DIRNAME) / "manager.json"
-        self.defaults = {"schema": 1, "theme": "light", "data_dir": str(Path(self.env.get("LOCALAPPDATA", str(home / "AppData" / "Local"))) / "WindowsMCP"), "environment_overrides": {}, "client_executables": {}, "health_timeout": 60, "log_retention_days": 30, "log_max_mb": 50}
+        self.defaults = {"schema": 1, "theme": "light", "data_dir": str(self._default_data_dir(home)), "environment_overrides": {}, "client_executables": {}, "health_timeout": 60, "log_retention_days": 30, "log_max_mb": 50}
         self.defaults.update(appearance={"log_background": "blue", "log_custom_color": "#E8F3FF", "glass_strength": 65, "reduce_motion": False}, layout={})
         if self.portable_data is not None:
             self.defaults["data_dir"] = str(self.portable_data)
         self.value = self.load()
 
+    def _local_appdata(self, home) -> Path:
+        return Path(self.env.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
+
+    def _default_data_dir(self, home) -> Path:
+        """New installs use the current name. An existing previous-generation directory keeps its data in place:
+        it may also be the install directory, and renaming it would orphan the installed program."""
+        local = self._local_appdata(home)
+        previous = local / LEGACY.data_dirname
+        return previous if previous.is_dir() and not (local / CURRENT.data_dirname).exists() else local / CURRENT.data_dirname
+
+    def _stored_path(self) -> Path:
+        """Where saved settings are read from.
+
+        Settings saved before 1.9.14 sit in the previous state directory until the installer renames
+        it. They are only ever read from there, so the installer already sees a custom data directory.
+        """
+        if self.path.exists() or self.portable_data is not None:
+            return self.path
+        previous = self.home / LEGACY.config_dirname / "manager.json"
+        return previous if previous.is_file() else self.path
+
     def load(self):
-        if not self.path.exists():
+        path = self._stored_path()
+        if not path.exists():
             return copy.deepcopy(self.defaults)
-        check_path(self.path, self.portable_data or self.home)
+        check_path(path, self.portable_data or self.home)
         try:
-            value = {**self.defaults, **json.loads(self.path.read_text(encoding="utf-8"))}
+            value = {**self.defaults, **json.loads(path.read_text(encoding="utf-8"))}
             if self.portable_data is not None and value["data_dir"] != str(self.portable_data):
                 if any((self.portable_data / "receipts").glob("*.json")):
                     raise ManagerError("PORTABLE_DIRECTORY_MOVED", "便携目录已移动且仍有受管接入；请移回原目录卸载后再移动")
@@ -137,4 +160,4 @@ class SettingsService:
         return ClientDiscovery(self.home, self.value["client_executables"])
 
     def path_details(self):
-        return {p.id: {"skill": str(p.skill_root / "windows-mcp"), "mcp": str(p.config), "custom": bool(self.value["environment_overrides"])} for p in profiles(self.home, self.effective_env())}
+        return {p.id: {"skill": str(p.skill_root / "actilo"), "mcp": str(p.config), "custom": bool(self.value["environment_overrides"])} for p in profiles(self.home, self.effective_env())}

@@ -4,7 +4,7 @@ from importlib.metadata import distribution
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MARKER = "\n\n=== Windows-MCP optional capture and OCR components ===\n"
+MARKER = "\n\n=== Actilo optional capture and OCR components ===\n"
 PACKAGES = ("windows-capture", "opencv-python", "pytesseract", "winrt-runtime",
     "winrt-Windows.Foundation", "winrt-Windows.Foundation.Collections",
     "winrt-Windows.Globalization", "winrt-Windows.Graphics.Imaging",

@@ -7,7 +7,7 @@ import pytest
 
 from installer.bundle import create
 from scripts.build_compat import build
-from windows_mcp.product import release_version
+from actilo.product import release_version
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows .NET Framework and PE resources")
@@ -18,7 +18,7 @@ def test_actual_compatibility_launcher_has_product_version_icon_and_user_token_m
     source, output, work = (tmp_path / name for name in ("payload", "output", "work"))
     source.mkdir()
     version = release_version()
-    (source / "Windows-MCP.exe").write_bytes(b"MZ invalid acceptance fixture, never a real program")
+    (source / "Actilo.exe").write_bytes(b"MZ invalid acceptance fixture, never a real program")
     contents = "_runtime-" + "a" * 20
     (source / contents).mkdir()
     (source / contents / "fixture.txt").write_text("only this project fixture")
@@ -50,7 +50,7 @@ def test_actual_compatibility_launcher_has_product_version_icon_and_user_token_m
 def test_compatibility_build_rejects_a_different_payload_version(tmp_path):
     source = tmp_path / "payload"
     source.mkdir()
-    (source / "Windows-MCP.exe").write_bytes(b"MZ fixture")
+    (source / "Actilo.exe").write_bytes(b"MZ fixture")
     contents = "_runtime-" + "a" * 20
     (source / contents).mkdir()
     (source / contents / "fixture.txt").write_text("fixture")

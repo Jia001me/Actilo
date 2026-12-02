@@ -23,11 +23,11 @@ def main():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     result = verify_portable(args.archive, version)
     result.pop("bundle", None)
-    with tempfile.TemporaryDirectory(prefix="windows-mcp-portable-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="actilo-portable-check-") as temporary:
         with zipfile.ZipFile(args.archive) as archive:
             archive.extractall(temporary)  # Exact fixed entries already checked above.
         bundle = Path(temporary) / portable_root(version)
-        executable = bundle / "Windows-MCP.exe"
+        executable = bundle / "Actilo.exe"
         assert hashlib.sha256(executable.read_bytes()).hexdigest() == result["payload_sha256"]
         import win32api
         language, codepage = win32api.GetFileVersionInfo(str(executable), r"\VarFileInfo\Translation")[0]

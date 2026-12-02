@@ -9,7 +9,7 @@ from installer.ui.controls import ChoiceBox as QComboBox
 from installer.ui.controls import GlassCheckBox as QCheckBox
 from installer.ui.dialogs import Detail, text_box
 from installer.ui.theme import GlassFrame, button, label, row, column
-from windows_mcp.infrastructure.trust import TrustStore
+from actilo.infrastructure.trust import TrustStore
 
 
 class OperatorCenter(Detail):
@@ -58,7 +58,7 @@ class OperatorCenter(Detail):
         self.auto_approve.clicked.connect(self.save_defaults)
         self.selector.currentIndexChanged.connect(self.select)
         self.refresh()
-        from windows_mcp.infrastructure.operator_ui import mark_operator_window
+        from actilo.infrastructure.operator_ui import mark_operator_window
         mark_operator_window(self)
         self.update_review_pause()
         self.show()
@@ -99,7 +99,7 @@ class OperatorCenter(Detail):
         self.refresh()
 
     def update_review_pause(self):
-        from windows_mcp.infrastructure.operator_ui import set_operator_pause
+        from actilo.infrastructure.operator_ui import set_operator_pause
         set_operator_pause(self, any(not item["approved"] for item in self.rows.values()) and not self.trust.automatic())
 
     def save_defaults(self, checked=None):

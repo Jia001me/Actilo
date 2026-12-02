@@ -10,8 +10,8 @@ import pytest
 from installer.diagnostics import EventLog, Redactor
 from installer.models import ManagerError
 from installer.settings import SettingsService
-from windows_mcp.infrastructure.approvals import ApprovalStore
-from windows_mcp.infrastructure.operator_ui import notify_operator
+from actilo.infrastructure.approvals import ApprovalStore
+from actilo.infrastructure.operator_ui import notify_operator
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows directory ownership")
@@ -91,7 +91,7 @@ def test_settings_roundtrip_and_unsupported_environment(tmp_path):
     value = {**settings.value, "theme": "dark", "health_timeout": 30}
     settings.save(value)
     assert SettingsService(home, env={"LOCALAPPDATA": str(home / "AppData")}).value["theme"] == "dark"
-    value["environment_overrides"] = {"WINDOWS_MCP_UNRESTRICTED": "1"}
+    value["environment_overrides"] = {"ACTILO_UNRESTRICTED": "1"}
     with pytest.raises(ManagerError, match="INVALID_ENVIRONMENT"):
         settings.save(value)
 
@@ -99,7 +99,7 @@ def test_settings_roundtrip_and_unsupported_environment(tmp_path):
 def test_settings_no_silent_migration(tmp_path):
     home = tmp_path / "home"
     settings = SettingsService(home, env={"LOCALAPPDATA": str(home / "AppData")})
-    receipts = home / "AppData" / "WindowsMCP" / "receipts"
+    receipts = home / "AppData" / "Actilo" / "receipts"
     receipts.mkdir(parents=True)
     (receipts / "codex.json").write_text("{}")
     with pytest.raises(ManagerError, match="PATH_HAS_MANAGED_TARGETS"):
@@ -146,7 +146,7 @@ def test_local_approval_consumed_once_across_instances(tmp_path):
 def test_notification_never_auto_approves(tmp_path, monkeypatch):
     import sys
     import subprocess
-    monkeypatch.setattr("windows_mcp.infrastructure.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("actilo.infrastructure.config.CONFIG_DIR", tmp_path)
     store = ApprovalStore(tmp_path / "approvals")
     row = store.request("s", "Files", {"operation": "write"}, 2, "fixture")
     calls = []
@@ -159,8 +159,8 @@ def test_notification_never_auto_approves(tmp_path, monkeypatch):
 
 
 def test_mcp_cannot_click_human_review_even_with_old_grant(tmp_path, monkeypatch):
-    from windows_mcp.infrastructure.policy import PolicyGate, PolicyBlocked
-    from windows_mcp.infrastructure import operator_ui
+    from actilo.infrastructure.policy import PolicyGate, PolicyBlocked
+    from actilo.infrastructure import operator_ui
     store = ApprovalStore(tmp_path / "approvals")
     args = {"x": 10, "y": 20}
     row = store.request("s", "Click", args, 2, "fixture")

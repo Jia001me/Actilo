@@ -17,7 +17,7 @@ def fixture(tmp_path, old_version, keys=("codex", "claude")):
     old = service.backend.executable.read_bytes()
     root = tmp_path / "new-payload"
     root.mkdir()
-    executable = root / "Windows-MCP.exe"
+    executable = root / "Actilo.exe"
     executable.write_bytes(b"MZ Actilo replacement")
     contents = "_runtime-" + "b" * 20
     (root / contents).mkdir()
@@ -36,16 +36,16 @@ def test_migration_is_atomic_version_consistent_and_keeps_unknown_files(tmp_path
     personal = target / "user-notes.txt"
     personal.write_text("keep")
     original_configs = {key: service.backend.clients[key].config.read_bytes() for key in ("codex", "claude")}
-    plan = prepare(service, target, payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, target, payload / "Actilo.exe", registered=False, stop=lambda _: [])
     record = SetupJournal.open(service, plan).record
     assert not service.backend.executable.exists(), "A reconnecting client could reopen the old runtime"
-    from windows_mcp.infrastructure.execution_security import require_runtime_available, InstallationInProgress
+    from actilo.infrastructure.execution_security import require_runtime_available, InstallationInProgress
     with pytest.raises(InstallationInProgress):
-        require_runtime_available(service.backend.home / ".windows-mcp")
+        require_runtime_available(service.backend.home / ".actilo")
     assert record["legacy"] == (["claude", "codex"] if old_version < "1.7.0" else [])
     shutil.copytree(payload, target, dirs_exist_ok=True)
     result = commit(service, plan)
-    require_runtime_available(service.backend.home / ".windows-mcp")
+    require_runtime_available(service.backend.home / ".actilo")
     assert result["phase"] == "committed" and personal.read_text() == "keep"
     for key in ("codex", "claude"):
         state = service.detector.inspect(key)
@@ -58,20 +58,20 @@ def test_migration_is_atomic_version_consistent_and_keeps_unknown_files(tmp_path
 
 def test_preflight_conflict_does_not_delete_edited_skill(tmp_path):
     service, payload, _ = fixture(tmp_path, "1.5.0")
-    path = service.backend.clients["codex"].skill_root / "windows-mcp/SKILL.md"
+    path = service.backend.clients["codex"].skill_root / "actilo/SKILL.md"
     path.write_text("user-edited")
     with pytest.raises(ManagerError, match="MIGRATION_CONFLICT"):
-        prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+        prepare(service, tmp_path / "target", payload / "Actilo.exe", registered=False, stop=lambda _: [])
     assert path.read_text() == "user-edited"
 
 
 def test_legacy_reinstall_preserves_client_comments_and_other_mcp_bytes(tmp_path):
     service, payload, _ = fixture(tmp_path, "1.5.0")
     profile = service.backend.clients["claude"]
-    raw = profile.config.read_bytes().replace(b'"windows-mcp": {', b'"personal-server": {"command": "my-own.exe"},\n    "windows-mcp": {\n      // operator note inside owned entry')
+    raw = profile.config.read_bytes().replace(b'"actilo": {', b'"personal-server": {"command": "my-own.exe"},\n    "actilo": {\n      // operator note inside owned entry')
     profile.config.write_bytes(b"// personal client settings\n" + raw)
     before = profile.config.read_bytes()
-    plan = prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", registered=False, stop=lambda _: [])
     shutil.copytree(payload, tmp_path / "target")
     assert commit(service, plan)["phase"] == "committed"
     assert profile.config.read_bytes() == before
@@ -82,7 +82,7 @@ def test_legacy_harness_keeps_patch_order_and_personal_plugins(tmp_path):
     profile = service.backend.clients["deepseek"]
     before = b"# operator comment\n" + profile.config.read_bytes() + b"\n# personal plugin\n- insert:\n  - id: personal-plugin\n    name: my-own-plugin\n"
     profile.config.write_bytes(before)
-    plan = prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", registered=False, stop=lambda _: [])
     shutil.copytree(payload, tmp_path / "target")
     assert commit(service, plan)["phase"] == "committed"
     assert profile.config.read_bytes() == before
@@ -93,7 +93,7 @@ def test_failed_component_verification_restores_old_clients_and_program(tmp_path
     service, payload, old = fixture(tmp_path, "1.6.0")
     target = tmp_path / "target"
     configs = {key: profile.config.read_bytes() for key, profile in service.backend.clients.items() if profile.config.exists()}
-    plan = prepare(service, target, payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, target, payload / "Actilo.exe", registered=False, stop=lambda _: [])
     shutil.copytree(payload, target, dirs_exist_ok=True)
     class Failed:
         async def probe(self, executable):
@@ -109,7 +109,7 @@ def test_failed_component_verification_restores_old_clients_and_program(tmp_path
 
 def test_tampered_setup_plan_is_rejected_before_restore(tmp_path):
     service, payload, _ = fixture(tmp_path, "1.5.0")
-    plan = prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", registered=False, stop=lambda _: [])
     row = json.loads(plan.read_text())
     row["payload"]["files"][0]["path"] = str(tmp_path / "unowned")
     plan.write_text(json.dumps(row))
@@ -124,7 +124,7 @@ def test_owned_old_bundle_is_retired_before_copy_and_rollback_restores_it(tmp_pa
     dependency = old_runtime / "python312.dll"
     dependency.write_bytes(b"previous dependency")
     create(service.backend.data, old_runtime.name, "1.7.0")
-    plan = prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", registered=False, stop=lambda _: [])
     assert not dependency.exists() and not service.backend.executable.exists()
     assert rollback(service, plan) == []
     assert dependency.read_bytes() == b"previous dependency"
@@ -143,7 +143,7 @@ def test_reinstall_same_bundle_retires_empty_support_tree_before_synchronizing(t
         row.update(runtime_sha256=file_hash(service.backend.executable), bundle_sha256=file_hash(service.backend.data / BUNDLE_FILE))
         path.write_text(json.dumps(row))
     contents = json.loads((payload / BUNDLE_FILE).read_text())["contents"]
-    plan = prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", registered=False, stop=lambda _: [])
+    plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", registered=False, stop=lambda _: [])
     assert not (service.backend.data / contents).exists()
     shutil.copytree(payload, tmp_path / "target")
     assert commit(service, plan)["phase"] == "committed"
@@ -166,7 +166,7 @@ def test_reinstall_accepts_valid_stale_registration_without_missing_directory_fa
     monkeypatch.setattr(winreg, "QueryInfoKey", lambda item: (0, len(rows), 0) if item is key else query(item))
     monkeypatch.setattr(winreg, "EnumValue", lambda item, index: rows[index] if item is key else enum(item, index))
     monkeypatch.setattr("installer.migration.restore_registration", lambda _: [])  # No real registry writes.
-    plan = prepare(service, tmp_path / "target", payload / "Windows-MCP.exe", stop=lambda _: [])
+    plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", stop=lambda _: [])
     assert SetupJournal.open(service, plan).record["previous_install"]["root"] == str(missing)
     assert rollback(service, plan) == []
     assert not missing.exists()

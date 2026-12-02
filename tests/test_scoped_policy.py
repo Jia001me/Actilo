@@ -7,11 +7,11 @@ import pytest
 
 from tests import test_policy_enforcement
 from tests.test_elements import make
-from windows_mcp.desktop import elements, native_input
-from windows_mcp.infrastructure import authorization as auth
-from windows_mcp.infrastructure.approvals import sign_record
-from windows_mcp.infrastructure.policy import PolicyBlocked
-from windows_mcp.infrastructure.trust import TrustStore
+from actilo.desktop import elements, native_input
+from actilo.infrastructure import authorization as auth
+from actilo.infrastructure.approvals import sign_record
+from actilo.infrastructure.policy import PolicyBlocked
+from actilo.infrastructure.trust import TrustStore
 
 
 APP = "c:\\windows\\system32\\notepad.exe"
@@ -26,7 +26,7 @@ def test_trust_is_limited_by_session_application_tool_action_and_expiry(tmp_path
     for args in [("other", APP, "Execute", "set_value"), ("owner", "other.exe", "Execute", "set_value"),
                  ("owner", APP, "Click", "click"), ("owner", APP, "Execute", "invoke")]:
         assert not store.allows(*args)
-    monkeypatch.setattr("windows_mcp.infrastructure.trust.time.time", lambda: grant["expires_at"] + 1)
+    monkeypatch.setattr("actilo.infrastructure.trust.time.time", lambda: grant["expires_at"] + 1)
     assert not store.allows("owner", APP, "Execute", "set_value")
 
 
@@ -71,7 +71,7 @@ def test_one_use_approval_is_bound_to_window_process_lifetime(secured):
 
 
 def _dispatch(runtime, monkeypatch):
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     monkeypatch.setattr(auth, "window_scope", lambda hwnd: dict(SCOPE))
     session = runtime.current()
     runtime.policy.trust.grant(session_id=session.session_id, applications=[APP])
@@ -115,13 +115,13 @@ async def test_other_sessions_do_not_report_or_inherit_active_trust(secured):
 
 def test_scoped_trust_cli_displays_and_enforces_the_signed_request_scope(secured, monkeypatch):
     from click.testing import CliRunner
-    from windows_mcp import __main__ as cli
-    from windows_mcp.cli import grants
+    from actilo import __main__ as cli
+    from actilo.cli import grants
 
     runtime, _, _ = secured
     monkeypatch.setattr(grants, "CONFIG_DIR", runtime.policy.approvals.directory.parent)
     # The CLI uses CONFIG_DIR/approvals; keep this test's authority isolated.
-    from windows_mcp.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.approvals import ApprovalStore
 
     authority = ApprovalStore(grants.CONFIG_DIR / "approvals")
     request = authority.request("client-A", "Click", {"loc": [1, 2]}, 2, "owned", authorization_scope=SCOPE)
@@ -136,7 +136,7 @@ def test_scoped_trust_cli_displays_and_enforces_the_signed_request_scope(secured
 
 def test_owned_popup_keeps_one_use_scope_but_other_windows_do_not(secured, monkeypatch):
     runtime, _, _ = secured
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     popup = {**SCOPE, "window": 789}
     monkeypatch.setattr(auth, "window_scope", lambda hwnd: dict(SCOPE) if hwnd == 123 else dict(popup))
     monkeypatch.setattr(elements, "_owned_by", lambda hwnd, owner: hwnd == 789 and owner == 123)
@@ -164,7 +164,7 @@ def test_multi_application_gesture_needs_every_application_in_trust_scope(secure
 
 def test_native_combo_popup_needs_exact_link_and_original_lifetime(secured, monkeypatch):
     runtime, _, _ = secured
-    monkeypatch.setattr("windows_mcp.infrastructure.operator_ui.operator_review_active", lambda: False)
+    monkeypatch.setattr("actilo.infrastructure.operator_ui.operator_review_active", lambda: False)
     popup = {**SCOPE, "window": 789}
     original = dict(SCOPE)
     monkeypatch.setattr(auth, "window_scope", lambda hwnd: dict(original) if hwnd == 123 else dict(popup))

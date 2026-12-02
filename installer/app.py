@@ -91,7 +91,7 @@ def isolated_test(root: Path) -> None:
     if root.exists() and any(root.iterdir()):
         raise ValueError("自测只能使用空的临时目录。")
     root.mkdir(parents=True, exist_ok=True)
-    backend = Installer(root / "home", root / "app", resources() / "skills" / "windows-mcp", Path(sys.executable), {})
+    backend = Installer(root / "home", root / "app", resources() / "skills" / "actilo", Path(sys.executable), {})
     from installer.operations import InstallerService
     from installer.models import Presence, ManagerError
     class Discovery:
@@ -103,7 +103,7 @@ def isolated_test(root: Path) -> None:
     results = service.install_targets(list(backend.clients))
     assert all(row["ok"] for row in results), results
     for profile in backend.clients.values():
-        assert (profile.skill_root / "windows-mcp" / "SKILL.md").is_file()
+        assert (profile.skill_root / "actilo" / "SKILL.md").is_file()
         assert Configuration(profile, profile.config.read_bytes()).get() == mcp_entry(profile, backend.executable)
     installed = list(backend.clients)
     try:
@@ -131,8 +131,8 @@ def gui(review_request=None, finish_plan=None, update_nonce=None, installer_upda
     from installer.instance import ManagerInstance
     from installer.startup import StartupTrace
     from installer.models import ManagerError
-    from windows_mcp.infrastructure.approvals import ApprovalStore
-    from windows_mcp.infrastructure.runtime_paths import CONFIG_DIRNAME
+    from actilo.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME
 
     initial_root = Path.home() / CONFIG_DIRNAME
     private_directory(initial_root)
@@ -151,7 +151,7 @@ def gui(review_request=None, finish_plan=None, update_nonce=None, installer_upda
     try:
         with ManagerInstance(settings.home, review=bool(review_request)) as instance:
             trace.record("instance-acquired")
-            from windows_mcp.infrastructure.execution_security import require_runtime_available, InstallationInProgress
+            from actilo.infrastructure.execution_security import require_runtime_available, InstallationInProgress
             try:
                 require_runtime_available(instance_root)
             except InstallationInProgress as exc:
@@ -227,7 +227,7 @@ def main():
         parser = argparse.ArgumentParser(prog="native-helper")
         parser.add_argument("--stream", action="store_true")
         options = parser.parse_args(sys.argv[2:])
-        from windows_mcp.vision.native_worker import main as worker_main
+        from actilo.vision.native_worker import main as worker_main
 
         worker_main(stream=options.stream)
         return
@@ -236,9 +236,9 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "approve" and getattr(sys, "frozen", False):
         gui(review_request=sys.argv[2])
         return
-    if len(sys.argv) > 1 and (sys.argv[1] == "--serve" or sys.argv[1] in {"serve", "approve", "auth", "trust", "network", "doctor", "connectors", "manifest", "native-helper"}):
+    if len(sys.argv) > 1 and (sys.argv[1] == "--serve" or sys.argv[1] in {"serve", "approve", "auth", "trust", "network", "doctor", "connectors", "manifest", "native-helper", "install", "uninstall"}):
         restore_stdio()
-        from windows_mcp.__main__ import main as server_main
+        from actilo.__main__ import main as server_main
         arguments = ["serve", *sys.argv[2:]] if sys.argv[1] == "--serve" else sys.argv[1:]
         server_main(args=arguments)
         return
@@ -272,7 +272,7 @@ def main():
         from installer.operations import InstallerService
         from installer import migration
         settings = SettingsService(Path.home())
-        service = InstallerService(settings.backend(resources() / "skills/windows-mcp", Path(sys.executable)), json.loads((resources() / "manifest.json").read_text(encoding="utf-8")))
+        service = InstallerService(settings.backend(resources() / "skills/actilo", Path(sys.executable)), json.loads((resources() / "manifest.json").read_text(encoding="utf-8")))
         if args.installer_prepare:
             result = migration.prepare(service, args.installer_prepare, Path(sys.executable))
             if not args.installer_result:
@@ -289,7 +289,7 @@ def main():
         from installer.settings import SettingsService
         from installer.operations import InstallerService
         settings = SettingsService(Path.home())
-        backend = settings.backend(resources() / "skills" / "windows-mcp", Path(sys.executable))
+        backend = settings.backend(resources() / "skills" / "actilo", Path(sys.executable))
         service = InstallerService(backend, json.loads((resources() / "manifest.json").read_text(encoding="utf-8")))
         try:
             service.synchronize_installed()
@@ -311,10 +311,10 @@ def main():
     elif args.ui_smoke:
         from installer.ui.smoke import run
         run(resources(), args.ui_smoke, args.ui_smoke_case, args.ui_smoke_size, args.ui_smoke_scale)
-    elif args.ui_preview or getattr(sys, "frozen", False) and Path(sys.executable).name.lower() == "windows-mcp-preview.exe":
+    elif args.ui_preview or getattr(sys, "frozen", False) and Path(sys.executable).name.lower() == "actilo-preview.exe":
         from installer.ui.smoke import run
         import tempfile
-        target = (Path(sys.executable).parent / "data" if getattr(sys, "frozen", False) else Path(tempfile.gettempdir()) / "windows-mcp-ui-preview") / "preview.png"
+        target = (Path(sys.executable).parent / "data" if getattr(sys, "frozen", False) else Path(tempfile.gettempdir()) / "actilo-ui-preview") / "preview.png"
         run(resources(), target, interactive=True)
     else:
         gui(args.review_request, args.finish_update, args.update_nonce, args.finish_installer_update)
@@ -352,7 +352,7 @@ if __name__ == "__main__":
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     destination.write_text(json.dumps({"error": type(exc).__name__, "message": str(exc)}, ensure_ascii=True), encoding="utf-8")
                     raise SystemExit(1) from exc
-        if getattr(sys, "frozen", False) and not any(arg.split("=", 1)[0] in {"--serve", "serve", "auth", "doctor", "connectors", "manifest", "native-helper", "trust", "network", "--self-test", "--portable-check", "--apply-update", "--ui-smoke", "--sync-installed"} for arg in sys.argv[1:]):
+        if getattr(sys, "frozen", False) and not any(arg.split("=", 1)[0] in {"--serve", "serve", "auth", "doctor", "connectors", "manifest", "native-helper", "trust", "network", "install", "uninstall", "--self-test", "--portable-check", "--apply-update", "--ui-smoke", "--sync-installed"} for arg in sys.argv[1:]):
             ctypes.windll.user32.MessageBoxW(None, f"管理器未能启动：{exc}\n原配置与文件已保留。", "Actilo", 16)
             raise SystemExit(1) from exc
         raise

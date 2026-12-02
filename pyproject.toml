@@ -1,5 +1,5 @@
 [project]
-name = "windows-mcp"
+name = "actilo"
 version = "1.9.14"
 description = "Actilo: MCP server that operates the real Windows desktop: genuine mouse/keyboard input and UI Automation actions, verified after every step."
 authors = [
@@ -62,14 +62,13 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/CyanQX/Windows11-mcp"
-Repository = "https://github.com/CyanQX/Windows11-mcp"
-Issues = "https://github.com/CyanQX/Windows11-mcp/issues"
+Homepage = "https://github.com/CyanQX/Actilo"
+Repository = "https://github.com/CyanQX/Actilo"
+Issues = "https://github.com/CyanQX/Actilo/issues"
 Upstream = "https://github.com/CursorTouch/Windows-MCP"
 
 [project.scripts]
-actilo = "windows_mcp.__main__:main"
-windows-mcp = "windows_mcp.__main__:main"
+actilo = "actilo.__main__:main"
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -93,9 +92,9 @@ ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 # Vendored from yinkaisheng/Python-UIAutomation-for-Windows: kept close to upstream on purpose.
-"src/windows_mcp/uia/*.py" = ["F401", "F403", "F405", "F841", "W292"]
+"src/actilo/uia/*.py" = ["F401", "F403", "F405", "F841", "W292"]
 # Package __init__ modules re-export their public API.
-"src/windows_mcp/**/__init__.py" = ["F401"]
+"src/actilo/**/__init__.py" = ["F401"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

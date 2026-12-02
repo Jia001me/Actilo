@@ -9,10 +9,10 @@ import time
 import pytest
 
 from tests.tool_helpers import FakeMCP
-from windows_mcp import runtime
-from windows_mcp.infrastructure import analytics as analytics_module
-from windows_mcp.infrastructure import telemetry_enabled, with_analytics
-from windows_mcp.tree.views import BoundingBox, Center, ScrollElementNode, SemanticNode, TreeElementNode, TreeState
+from actilo import runtime
+from actilo.infrastructure import analytics as analytics_module
+from actilo.infrastructure import telemetry_enabled, with_analytics
+from actilo.tree.views import BoundingBox, Center, ScrollElementNode, SemanticNode, TreeElementNode, TreeState
 
 
 class TestDesktopThread:
@@ -70,7 +70,7 @@ class TestTelemetry:
 
 class TestProcessProtection:
     def test_critical_processes_cannot_be_killed_by_name(self):
-        from windows_mcp.process import kill_process
+        from actilo.process import kill_process
 
         with pytest.raises(PermissionError, match="critical Windows process"):
             kill_process(name="csrss.exe")
@@ -78,15 +78,15 @@ class TestProcessProtection:
     def test_the_server_cannot_kill_itself(self):
         import os
 
-        from windows_mcp.process import kill_process
+        from actilo.process import kill_process
 
-        with pytest.raises(PermissionError, match="this Windows-MCP server"):
+        with pytest.raises(PermissionError, match="this Actilo server"):
             kill_process(pid=os.getpid())
 
 
 class TestAppModes:
     def _tools(self, desktop):
-        from windows_mcp.tools import app
+        from actilo.tools import app
 
         mcp = FakeMCP()
         app.register(mcp, get_desktop=lambda: desktop, get_analytics=lambda: None)
@@ -123,7 +123,7 @@ class TestAppModes:
 
 class TestInputToolValidation:
     def _tools(self, desktop):
-        from windows_mcp.tools import input as input_tools
+        from actilo.tools import input as input_tools
 
         mcp = FakeMCP()
         input_tools.register(mcp, get_desktop=lambda: desktop, get_analytics=lambda: None)
@@ -171,8 +171,8 @@ class TestSnapshotLabels:
 
 
 def test_text_only_snapshot_is_plain_text_not_a_json_encoded_list():
-    from windows_mcp.desktop.views import DesktopState
-    from windows_mcp.tools._snapshot_helpers import build_snapshot_response
+    from actilo.desktop.views import DesktopState
+    from actilo.tools._snapshot_helpers import build_snapshot_response
 
     state = DesktopState(active_desktop={"name": "D"}, all_desktops=[], active_window=None, windows=[], tree_state=TreeState())
     capture = {
@@ -187,7 +187,7 @@ def test_text_only_snapshot_is_plain_text_not_a_json_encoded_list():
 
 
 def test_word_nodes_are_opt_in(monkeypatch):
-    from windows_mcp.tree.service import Tree
+    from actilo.tree.service import Tree
 
     tree = Tree.__new__(Tree)
     assert getattr(tree, "include_words", False) is False
@@ -206,7 +206,7 @@ def test_word_nodes_are_opt_in(monkeypatch):
 
 
 def test_instructions_tell_the_agent_to_act_and_verify():
-    from windows_mcp.instructions import instructions
+    from actilo.instructions import instructions
 
     for phrase in ("REAL Windows desktop", "OBSERVE -> ACT -> VERIFY", "Act(", "Find", "NOT verified", "foreground"):
         assert phrase in instructions

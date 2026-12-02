@@ -1,16 +1,28 @@
-import os
+import atexit
 import ctypes
+import os
+import shutil
+import tempfile
 
 import pytest
+
+# Never touch the operator's real home: the policy gate, audit log and settings default to
+# ~/.actilo, which belongs to the installed program. Redirect it before anything imports actilo.
+_TEST_HOME = tempfile.mkdtemp(prefix="actilo-test-home-")
+atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
+for _name in ("USERPROFILE", "HOME"):
+    os.environ[_name] = _TEST_HOME
+os.environ["LOCALAPPDATA"] = os.path.join(_TEST_HOME, "AppData", "Local")
+os.environ["APPDATA"] = os.path.join(_TEST_HOME, "AppData", "Roaming")
 
 # Disable the post-screenshot flash overlay during the test suite. The overlay
 # spawns a Tk window on a daemon thread which races with pytest teardown and
 # can crash the interpreter. Tests for the flash itself set/clear this env var
 # explicitly via monkeypatch.
-os.environ.setdefault("WINDOWS_MCP_DISABLE_FLASH", "1")
+os.environ.setdefault("ACTILO_DISABLE_FLASH", "1")
 
-from windows_mcp.tree.views import BoundingBox, Center, TreeElementNode, ScrollElementNode
-from windows_mcp.desktop.views import Window, Status, DesktopState
+from actilo.tree.views import BoundingBox, Center, TreeElementNode, ScrollElementNode  # noqa: E402 - needs the redirected home
+from actilo.desktop.views import Window, Status, DesktopState  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -23,13 +35,13 @@ def block_unmocked_unit_input(request, monkeypatch):
     if request.node.path.parent.name == "desktop":
         return
     if request.node.path.name != "test_execution_security.py":
-        from windows_mcp.infrastructure import execution_security
+        from actilo.infrastructure import execution_security
         # Unit targets are synthetic HWNDs/PIDs. Security-specific and real
         # desktop acceptance use actual tokens and are never patched here.
         monkeypatch.setattr(execution_security, "require_standard", lambda pid=None: {"elevated": False, "integrity": 0x2000})
         monkeypatch.setattr(execution_security, "check_window", lambda hwnd: None)
-    from windows_mcp.desktop import native_input
-    from windows_mcp.desktop import coordination
+    from actilo.desktop import native_input
+    from actilo.desktop import coordination
 
     # Synthetic desktop jobs must not reserve the operator's production mutex.
     # Process-boundary tests explicitly pass this private namespace to their child.

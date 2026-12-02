@@ -33,7 +33,7 @@ def integration_fixture(root, payload):
     class Discovery:
         def detect(self, profile):
             return Presence.DETECTED, "isolated installer acceptance"
-    backend = settings.backend(ROOT / "skills/windows-mcp", payload.resolve())
+    backend = settings.backend(ROOT / "skills/actilo", payload.resolve())
     service = InstallerService(backend, manifest, discovery=Discovery(), health=HealthChecker(manifest, 90, home=root / "probe-home"))
     assert all(row["ok"] for row in service.install_targets(["codex", "claude"]))
     for key in ("codex", "claude"):
@@ -43,7 +43,7 @@ def integration_fixture(root, payload):
         path.write_text(json.dumps(receipt), encoding="utf-8")
     # Reproduce launches from an old PyInstaller parent whose _MEI is gone.
     env.update(_PYI_APPLICATION_HOME_DIR=str(root / "missing_MEI"), _PYI_PARENT_PROCESS_LEVEL="1",
-               _PYI_ARCHIVE_FILE=str(root / "chosen-install-location/Windows-MCP.exe"))
+               _PYI_ARCHIVE_FILE=str(root / "chosen-install-location/Actilo.exe"))
     return service, env
 
 
@@ -55,7 +55,7 @@ def verify_manager_launch(service, executable, started, log):
     import win32process
     from installer.migration import SetupJournal, active_path
 
-    trace = service.backend.home / ".windows-mcp/startup.jsonl"
+    trace = service.backend.home / ".actilo/startup.jsonl"
     process = None
     try:
         deadline = time.monotonic() + 60
@@ -106,7 +106,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("Use only on a disposable GitHub runner; this test writes the real project AppId")
     expected = hashlib.sha256(args.payload.read_bytes()).hexdigest()
-    with tempfile.TemporaryDirectory(prefix="windows-mcp-wizard-check-", ignore_cleanup_errors=True) as temporary:
+    with tempfile.TemporaryDirectory(prefix="actilo-wizard-check-", ignore_cleanup_errors=True) as temporary:
         destination = Path(temporary) / "chosen-install-location"
         service, isolated_env = integration_fixture(Path(temporary), args.payload)
         first_log = Path(temporary) / "first-install.log"
@@ -119,7 +119,7 @@ def main():
             raw = first_log.read_bytes()
             print(json.dumps(raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "utf-8-sig", errors="replace")[-16000:], ensure_ascii=True), flush=True)
             raise AssertionError("Installed integrations were not synchronized by setup")
-        executable = destination / "Windows-MCP.exe"
+        executable = destination / "Actilo.exe"
         assert hashlib.sha256(executable.read_bytes()).hexdigest() == expected
         uninstaller = destination / "unins000.exe"
         assert uninstaller.is_file()

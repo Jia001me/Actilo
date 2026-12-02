@@ -22,7 +22,7 @@ class Healthy:
 def make_service(tmp_path: Path, *, discovery=None, health=None):
     skill = tmp_path / "payload"
     skill.mkdir(parents=True, exist_ok=True)
-    (skill / "SKILL.md").write_text("---\nname: windows-mcp\ndescription: Test\n---\nUse connected MCP.\n", encoding="utf-8")
+    (skill / "SKILL.md").write_text("---\nname: actilo\ndescription: Test\n---\nUse connected MCP.\n", encoding="utf-8")
     (skill / "reference.md").write_text("fixture reference", encoding="utf-8")
     executable = tmp_path / "setup.exe"
     executable.write_bytes(b"MZ isolated test binary")

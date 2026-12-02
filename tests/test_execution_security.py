@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from windows_mcp.infrastructure import execution_security as security
+from actilo.infrastructure import execution_security as security
 
 
 @pytest.mark.parametrize("changed", [{"elevated": True}, {"integrity": 0x3000}, {"ui_access": True}, {"user_sid": "S-1-5-18"}])
@@ -23,7 +23,7 @@ def test_unverifiable_token_is_not_allowed(monkeypatch):
 
 @pytest.mark.parametrize("command", ["Start-Process cmd -Verb RunAs", "runas.exe /user:Administrator cmd", "schtasks /create /rl highest", "sc.exe create svc", "Elevation:Administrator!new:foo"])
 def test_explicit_elevation_requests_are_refused(command):
-    from windows_mcp.terminal import reject_elevation
+    from actilo.terminal import reject_elevation
     with pytest.raises(security.ExecutionDenied):
         reject_elevation(command)
 
@@ -37,7 +37,7 @@ def _real_standard():
 @pytest.mark.parametrize("shell,command,code", [("powershell", "Write-Output '普通权限'; [Console]::Error.Write('error'); exit 7", 7), ("cmd", "echo 普通权限 & exit /b 3", 3)])
 def test_real_shell_output_and_exit(shell, command, code, tmp_path):
     _real_standard()
-    from windows_mcp.terminal import execute
+    from actilo.terminal import execute
     folder = tmp_path / "中文 目录"
     folder.mkdir()
     result = execute(command, shell=shell, cwd=folder)
@@ -49,7 +49,7 @@ def test_real_shell_output_and_exit(shell, command, code, tmp_path):
 
 def test_real_timeout_cancellation_bounded_output_and_owner(tmp_path):
     _real_standard()
-    from windows_mcp.terminal import execute, Terminals
+    from actilo.terminal import execute, Terminals
     import threading
     assert execute("Start-Sleep 10", timeout=0.4)["timed_out"]
     stop = threading.Event()
@@ -74,7 +74,7 @@ def test_real_timeout_cancellation_bounded_output_and_owner(tmp_path):
 
 
 def test_unexpected_elevated_parent_never_starts_a_shell(monkeypatch):
-    import windows_mcp.terminal as terminal
+    import actilo.terminal as terminal
     monkeypatch.setattr(security, "token_status", lambda pid=None: {"elevated": True, "integrity": 0x3000, "ui_access": False, "user_sid": "S-1-5-21-test"})
     monkeypatch.setattr(terminal.subprocess, "Popen", lambda *a, **k: pytest.fail("Elevated parent must not create an AI child"))
     with pytest.raises(security.ExecutionDenied):
@@ -87,7 +87,7 @@ def test_shortcut_arguments_are_resolved_without_shell_elevation(tmp_path):
     import subprocess
     import struct
     import sys
-    from windows_mcp.infrastructure.app_launch import shortcut_command
+    from actilo.infrastructure.app_launch import shortcut_command
     path = tmp_path / "普通快捷方式.lnk"
     args = ["--test", "中文 路径", 'quote"value', "tail\\"]
     pythoncom.CoInitialize()

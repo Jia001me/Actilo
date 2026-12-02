@@ -10,9 +10,9 @@ def check(output: Path):
     from installer.diagnostics import EventLog
     from installer.settings import SettingsService
     from installer.storage import Journal, file_hash, check_path
-    from windows_mcp.infrastructure.config import CONFIG_DIR
-    from windows_mcp.infrastructure.policy import PolicyBlocked, PolicyGate
-    from windows_mcp.infrastructure.runtime_paths import portable_data_directory
+    from actilo.infrastructure.config import CONFIG_DIR
+    from actilo.infrastructure.policy import PolicyBlocked, PolicyGate
+    from actilo.infrastructure.runtime_paths import portable_data_directory
 
     data = portable_data_directory()
     output = check_path(output, Path(tempfile.gettempdir()))
@@ -23,7 +23,7 @@ def check(output: Path):
     assert SettingsService(Path.home()).value["health_timeout"] == 45
     assert not any((data / "receipts").glob("*.json"))
     clients = settings.path_details()
-    assert clients["codex"]["skill"] == str(Path.home() / ".agents/skills/windows-mcp")
+    assert clients["codex"]["skill"] == str(Path.home() / ".agents/skills/actilo")
     log = EventLog(data, Path.home(), "portable-acceptance")
     log.emit("acceptance", "便携数据目录验证")
     original = data / "acceptance-example.txt"
@@ -33,7 +33,7 @@ def check(output: Path):
     journal.wrote(original, file_hash(original))
     assert not journal.rollback() and original.read_bytes() == b"before"
     gate = PolicyGate(roots=[data])
-    for protected in (settings.path, journal.root / "manifest.json", data / "Windows-MCP.exe"):
+    for protected in (settings.path, journal.root / "manifest.json", data / "Actilo.exe"):
         try:
             gate.check_path(protected)
         except PolicyBlocked:

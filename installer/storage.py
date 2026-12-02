@@ -14,7 +14,7 @@ from pathlib import Path
 
 from installer.backend import atomic_write
 from installer.models import ManagerError
-from windows_mcp.infrastructure.local_storage import private_directory, FileLock
+from actilo.infrastructure.local_storage import private_directory, FileLock
 
 _hashes = contextvars.ContextVar("installer_operation_hashes", default=None)
 

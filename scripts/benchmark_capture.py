@@ -8,8 +8,8 @@ import statistics
 import time
 from pathlib import Path
 
-from windows_mcp.vision import native_bridge
-from windows_mcp.vision.capture_worker import worker
+from actilo.vision import native_bridge
+from actilo.vision.capture_worker import worker
 
 
 def measure(hwnd: int, backend: str, count: int) -> dict:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from windows_mcp.desktop import native_input as ni
+from actilo.desktop import native_input as ni
 
 
 @pytest.fixture

@@ -8,11 +8,11 @@ import pytest
 from click.testing import CliRunner
 
 from tests.test_elements import make
-from windows_mcp.desktop import elements, native_input as ni, pointer_motion as pm
-from windows_mcp.desktop.pointer_monitor import GestureToken
-from windows_mcp.engine.dispatch import trace_dispatch, record_native
-from windows_mcp.engine.sessions import SessionState, _bound
-from windows_mcp.infrastructure.config import MotionSettings, WindowsMCPConfig, load_config, write_config
+from actilo.desktop import elements, native_input as ni, pointer_motion as pm
+from actilo.desktop.pointer_monitor import GestureToken
+from actilo.engine.dispatch import trace_dispatch, record_native
+from actilo.engine.sessions import SessionState, _bound
+from actilo.infrastructure.config import MotionSettings, ActiloConfig, load_config, write_config
 
 
 @pytest.fixture
@@ -247,7 +247,7 @@ def test_invalid_motion_config_is_rejected(tmp_path, text):
 
 
 def test_motion_config_roundtrip(tmp_path):
-    cfg = WindowsMCPConfig()
+    cfg = ActiloConfig()
     cfg.interaction.pointer_motion = "legacy"
     cfg.interaction.hover_ms = 700
     cfg.interaction.human_takeover = False
@@ -258,12 +258,12 @@ def test_motion_config_roundtrip(tmp_path):
 
 @pytest.mark.parametrize(("args", "env", "expected"), [
     ([], {}, "legacy"),
-    ([], {"WINDOWS_MCP_POINTER_MOTION": "natural"}, "natural"),
-    (["--pointer-motion", "legacy"], {"WINDOWS_MCP_POINTER_MOTION": "natural"}, "legacy"),
+    ([], {"ACTILO_POINTER_MOTION": "natural"}, "natural"),
+    (["--pointer-motion", "legacy"], {"ACTILO_POINTER_MOTION": "natural"}, "legacy"),
 ])
 def test_motion_cli_precedence(tmp_path, monkeypatch, args, env, expected):
-    from windows_mcp import __main__ as cli
-    from windows_mcp.engine import sessions
+    from actilo import __main__ as cli
+    from actilo.engine import sessions
 
     monkeypatch.setattr(sessions, "_runtime", None)
     monkeypatch.setattr(cli, "_run_server", lambda **kwargs: None)

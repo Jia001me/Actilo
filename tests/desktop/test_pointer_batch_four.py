@@ -8,8 +8,8 @@ import ctypes.wintypes as wt
 
 import pytest
 
-from windows_mcp.desktop import native_input
-from windows_mcp.engine.sessions import get_runtime
+from actilo.desktop import native_input
+from actilo.engine.sessions import get_runtime
 from tests.desktop.guard import assert_point_owned
 
 

@@ -6,9 +6,9 @@ from collections.abc import Callable
 import pytest
 
 from tests.tool_helpers import register_tools
-from windows_mcp.desktop.views import DesktopState, Status, Window
-from windows_mcp.tools.input import register
-from windows_mcp.tree.views import BoundingBox, Center, TextElementNode, TreeElementNode, TreeState
+from actilo.desktop.views import DesktopState, Status, Window
+from actilo.tools.input import register
+from actilo.tree.views import BoundingBox, Center, TextElementNode, TreeElementNode, TreeState
 
 
 class FakeDesktop:

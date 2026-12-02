@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_elements import make
-from windows_mcp.desktop import elements
-from windows_mcp.engine.action_router import execute
-from windows_mcp.engine.observe_router import observe_desktop
-from windows_mcp.engine.sessions import EngineRuntime, SessionState
-from windows_mcp.engine.target_resolver import resolve
-from windows_mcp.infrastructure.policy import PolicyGate
-from windows_mcp.vision.grounding import ScreenshotSpace
+from actilo.desktop import elements
+from actilo.engine.action_router import execute
+from actilo.engine.observe_router import observe_desktop
+from actilo.engine.sessions import EngineRuntime, SessionState
+from actilo.engine.target_resolver import resolve
+from actilo.infrastructure.policy import PolicyGate
+from actilo.vision.grounding import ScreenshotSpace
 
 
 @pytest.fixture
@@ -87,7 +87,7 @@ def test_auto_uses_supported_semantic_pattern(observed, monkeypatch):
 def test_dispatch_is_not_mistaken_for_business_success(observed, monkeypatch):
     desktop, session, runtime, element, first = observed
     def invoked(*args, **kwargs):
-        from windows_mcp.engine.dispatch import record_uia
+        from actilo.engine.dispatch import record_uia
 
         record_uia()
         return elements.ActOutcome("UIA Invoke", None, "", [], element)
@@ -132,8 +132,8 @@ def test_visual_mapping_handles_negative_monitor_and_scaled_image():
 
 
 def test_cancelled_input_allows_cleanup_but_no_keydown(monkeypatch):
-    from windows_mcp.desktop import native_input
-    from windows_mcp.engine.sessions import _bound
+    from actilo.desktop import native_input
+    from actilo.engine.sessions import _bound
 
     session = SessionState()
     session.cancelled.set()
@@ -152,9 +152,9 @@ def test_cancelled_input_allows_cleanup_but_no_keydown(monkeypatch):
 async def test_cancelled_queued_tool_is_rechecked_before_running():
     import asyncio
     import threading
-    from windows_mcp.infrastructure import with_analytics
-    from windows_mcp.runtime import run_on_desktop
-    from windows_mcp.engine.sessions import _bound
+    from actilo.infrastructure import with_analytics
+    from actilo.runtime import run_on_desktop
+    from actilo.engine.sessions import _bound
 
     entered, release = threading.Event(), threading.Event()
     visited = []
@@ -186,7 +186,7 @@ async def test_cancelled_queued_tool_is_rechecked_before_running():
 
 
 def test_legacy_registry_and_snapshot_are_isolated_by_client():
-    from windows_mcp.desktop.service import Desktop
+    from actilo.desktop.service import Desktop
 
     desktop = Desktop.__new__(Desktop)
     runtime = EngineRuntime()

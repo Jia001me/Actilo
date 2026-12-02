@@ -1,11 +1,10 @@
-include README.md CHANGELOG.md LICENSE.md CLAUDE.md pyproject.toml manifest.json uv.lock .gitignore .mcpbignore
-recursive-include src/windows_mcp *.py
+include README.md CHANGELOG.md LICENSE.md pyproject.toml manifest.json uv.lock .gitignore .mcpbignore
+recursive-include src/actilo *.py
 recursive-include assets *.png
 recursive-include tests *.py
 recursive-include tests *.cs
 recursive-include scripts *.py
 recursive-include .github *.yml
-recursive-include .claude *.md
 recursive-include skills *.md
 recursive-include installer *.py
 recursive-include installer *.iss

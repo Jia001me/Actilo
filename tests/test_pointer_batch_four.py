@@ -6,17 +6,17 @@ import pytest
 from click.testing import CliRunner
 
 from tests.test_elements import make
-from windows_mcp.desktop import elements as el, native_input as ni
-from windows_mcp.engine.action_router import execute
-from windows_mcp.engine.dispatch import record_uia, trace_dispatch
-from windows_mcp.engine.sessions import EngineRuntime, SessionState, _bound
-from windows_mcp.infrastructure.config import WindowsMCPConfig, load_config, write_config
-from windows_mcp.infrastructure.policy import PolicyGate
+from actilo.desktop import elements as el, native_input as ni
+from actilo.engine.action_router import execute
+from actilo.engine.dispatch import record_uia, trace_dispatch
+from actilo.engine.sessions import EngineRuntime, SessionState, _bound
+from actilo.infrastructure.config import ActiloConfig, load_config, write_config
+from actilo.infrastructure.policy import PolicyGate
 
 
 @pytest.mark.parametrize("mode", ["semantic", "pointer"])
 def test_interaction_config_roundtrip(tmp_path, mode):
-    cfg = WindowsMCPConfig()
+    cfg = ActiloConfig()
     cfg.interaction.mode = mode
     path = tmp_path / "config.toml"
     write_config(cfg, path)
@@ -37,12 +37,12 @@ def test_invalid_interaction_config_is_rejected(tmp_path, text):
 @pytest.mark.parametrize(("arguments", "environment", "wanted"), [
     ([], {}, "pointer"),
     (["--interaction-mode", "semantic"], {}, "semantic"),
-    ([], {"WINDOWS_MCP_INTERACTION_MODE": "semantic"}, "semantic"),
-    (["--interaction-mode", "pointer"], {"WINDOWS_MCP_INTERACTION_MODE": "semantic"}, "pointer"),
+    ([], {"ACTILO_INTERACTION_MODE": "semantic"}, "semantic"),
+    (["--interaction-mode", "pointer"], {"ACTILO_INTERACTION_MODE": "semantic"}, "pointer"),
 ])
 def test_cli_interaction_precedence(tmp_path, monkeypatch, arguments, environment, wanted):
-    from windows_mcp import __main__ as cli
-    from windows_mcp.engine import sessions
+    from actilo import __main__ as cli
+    from actilo.engine import sessions
 
     monkeypatch.setattr(sessions, "_runtime", None)
     path = tmp_path / "config.toml"
@@ -58,7 +58,7 @@ def routing(monkeypatch, tmp_path):
     element = make(capabilities=frozenset({"invoke", "value"}))
     runtime = EngineRuntime(PolicyGate(roots=[tmp_path]), interaction_mode="pointer")
     session = SessionState()
-    from windows_mcp.engine import action_router
+    from actilo.engine import action_router
 
     monkeypatch.setattr(action_router, "resolve", lambda *args: element)
     return runtime, session, element

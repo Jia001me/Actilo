@@ -3,25 +3,25 @@ import subprocess
 import pytest
 from click.testing import CliRunner
 
-from windows_mcp import __main__ as wm
-from windows_mcp.cli import service_task
+from actilo import __main__ as wm
+from actilo.cli import service_task
 
 
 @pytest.mark.parametrize(
     ("args", "suggestion"),
     [
-        (["--transport", "sse"], "windows-mcp serve --transport sse"),
-        (["--debug"], "windows-mcp serve --debug"),
-        (["--port", "8000"], "windows-mcp serve --port 8000"),
+        (["--transport", "sse"], "actilo serve --transport sse"),
+        (["--debug"], "actilo serve --debug"),
+        (["--port", "8000"], "actilo serve --port 8000"),
     ],
 )
 def test_legacy_serve_flags_at_group_level_get_migration_hint(args, suggestion):
     result = CliRunner().invoke(wm.main, args)
 
     assert result.exit_code == 2
-    assert "`windows-mcp` is now a command group" in result.output
+    assert "`actilo` is now a command group" in result.output
     assert suggestion in result.output
-    assert "windows-mcp serve --help" in result.output
+    assert "actilo serve --help" in result.output
 
 
 def test_serve_options_still_work_on_serve_subcommand_help():
@@ -38,14 +38,15 @@ def test_install_options_are_not_blocked_by_legacy_filter(monkeypatch, tmp_path)
 
     monkeypatch.setattr(service_task, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(service_task, "_START_SCRIPT_PATH", tmp_path / "start-server.cmd")
-    monkeypatch.setattr(service_task, "_resolve_program", lambda: ["windows-mcp"])
+    monkeypatch.setattr(service_task, "_resolve_program", lambda: ["actilo"])
     monkeypatch.setattr(service_task, "_schtasks", fake_schtasks)
+    monkeypatch.setattr(service_task, "_register_task_powershell", lambda name, script: fake_schtasks(name, script))
 
     result = CliRunner().invoke(wm.main, ["install", "--transport", "sse"])
 
     assert result.exit_code == 0, result.output
     assert "Scheduled task installed" in result.output
-    assert "windows-mcp serve --transport sse" in (tmp_path / "start-server.cmd").read_text(
+    assert "actilo serve --transport sse" in (tmp_path / "start-server.cmd").read_text(
         encoding="utf-8"
     )
 
