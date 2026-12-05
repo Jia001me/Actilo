@@ -2,6 +2,12 @@ from actilo.uia.core import _AutomationClient
 import comtypes
 import logging
 import weakref
+import win32con
+import win32gui
+import win32process
+import winerror
+from actilo.uia.events import EventId
+from actilo.uia.enums import UIAError
 
 # Get UIA Interface for COM definitions
 uia_client = _AutomationClient.instance()
@@ -10,28 +16,48 @@ UIA = uia_client.UIAutomationCore
 logger = logging.getLogger(__name__)
 
 
+def _sender_handle(sender):
+    try:
+        return int(sender.CachedNativeWindowHandle or 0)
+    except (AttributeError, comtypes.COMError):
+        return int(sender.CurrentNativeWindowHandle or 0)
+
+
 def _publish(parent, event: str, sender, property_id: int | None = None) -> None:
-    if not parent or not getattr(parent, "subscriptions", None):
+    if not parent or not getattr(parent, "subscriptions", None) or not sender:
         return
     # Read primitive identity within the callback's COM apartment; never put sender/newValue in a queue.
     try:
-        import win32gui
-
-        handle = int(sender.CurrentNativeWindowHandle or 0)
+        handle = _sender_handle(sender)
         if not handle:
             current = sender
             for _ in range(20):
-                current = parent.uia.ControlViewWalker.GetParentElement(current)
+                try:
+                    current = parent.uia.ControlViewWalker.GetParentElement(current)
+                except comtypes.COMError as exc:
+                    if exc.hresult != winerror.E_POINTER:
+                        raise
+                    logger.debug("UIA %s sender has no resolvable parent", event)
+                    return
                 if not current:
                     break
                 handle = int(current.CurrentNativeWindowHandle or 0)
                 if handle:
                     break
         window = win32gui.GetAncestor(handle, 2) if handle else None
-        runtime_id = tuple(sender.GetRuntimeId())
+        try:
+            runtime_id = tuple(sender.GetRuntimeId())
+        except comtypes.COMError as exc:
+            if exc.hresult != UIAError.UIA_E_ELEMENTNOTAVAILABLE:
+                raise
+            runtime_id = None
         parent.subscriptions.publish(event, window, runtime_id=runtime_id, property_id=property_id)
-    except (AttributeError, OSError):
-        pass
+    except comtypes.COMError as exc:
+        if exc.hresult != UIAError.UIA_E_ELEMENTNOTAVAILABLE:
+            raise
+        logger.debug("UIA %s sender expired before its window could be resolved", event)
+    except (AttributeError, OSError, win32gui.error) as exc:
+        logger.debug("UIA %s sender identity unavailable: %s", event, type(exc).__name__)
 
 
 def _record_failure(parent, counter_attr: str) -> None:
@@ -45,6 +71,39 @@ def _record_failure(parent, counter_attr: str) -> None:
     setattr(parent, counter_attr, count)
     if count >= FAIL_THRESHOLD:
         parent.request_rebuild()
+
+
+class WindowOpenedEventHandler(comtypes.COMObject):
+    _com_interfaces_ = [UIA.IUIAutomationEventHandler]
+
+    def __init__(self, parent):
+        self._parent = weakref.ref(parent)
+        super().__init__()
+
+    def HandleAutomationEvent(self, sender, eventId):
+        parent = self._parent()
+        if parent is None or eventId != EventId.UIA_Window_WindowOpenedEventId:
+            return 0
+        try:
+            hwnd = _sender_handle(sender)
+            if not hwnd:
+                return 0
+            root = win32gui.GetAncestor(hwnd, win32con.GA_ROOT)
+            owner = win32gui.GetWindow(root, win32con.GW_OWNER)
+            if owner and win32process.GetWindowThreadProcessId(owner)[1] == win32process.GetWindowThreadProcessId(root)[1]:
+                root = win32gui.GetAncestor(owner, win32con.GA_ROOT)
+            if root:
+                # A modeless or modal child can change its owner's visible state.
+                # A structure hint forces Watch to read that window again.
+                parent.subscriptions.publish("structure", root, source="window_opened")
+            parent._opened_fail_count = 0
+        except comtypes.COMError as exc:
+            if exc.hresult != UIAError.UIA_E_ELEMENTNOTAVAILABLE:
+                _record_failure(parent, "_opened_fail_count")
+            logger.debug("WindowOpened provider unavailable: %s", exc)
+        except (OSError, win32gui.error) as exc:
+            logger.debug("WindowOpened window unavailable: %s", exc)
+        return 0
 
 
 class FocusChangedEventHandler(comtypes.COMObject):

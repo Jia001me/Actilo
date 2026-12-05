@@ -19,6 +19,7 @@ class Subscription:
     queue: deque = field(default_factory=lambda: deque(maxlen=64))
     overflow: bool = False
     signal: threading.Event = field(default_factory=threading.Event)
+    timed: bool = False
 
 
 class SubscriptionHub:
@@ -28,14 +29,15 @@ class SubscriptionHub:
         self.revision = 0
 
     def subscribe(self, owner: str, window: int | None = None, events=("focus", "structure", "property"),
-                  ttl: float = 30.0) -> Subscription:
+                  ttl: float = 30.0, *, timed: bool = False) -> Subscription:
         if not 0 < ttl <= 30 or not events or not set(events) <= {"focus", "structure", "property"}:
             raise ValueError("Watch subscriptions require recognized events and ttl in (0,30]")
         with self._lock:
             self.prune()
             if len(self._subscriptions) >= 64:
                 raise RuntimeError("Watch subscription capacity reached")
-            subscription = Subscription(uuid.uuid4().hex, owner, window, frozenset(events), time.monotonic() + ttl)
+            subscription = Subscription(uuid.uuid4().hex, owner, window, frozenset(events), time.monotonic() + ttl,
+                                        timed=timed)
             self._subscriptions[subscription.subscription_id] = subscription
             return subscription
 
@@ -47,7 +49,7 @@ class SubscriptionHub:
                 subscription.signal.set()
 
     def publish(self, event: str, window: int | None, *, runtime_id: tuple | None = None,
-                property_id: int | None = None) -> None:
+                property_id: int | None = None, source: str | None = None) -> None:
         with self._lock:
             self.prune()
             self.revision += 1
@@ -59,7 +61,9 @@ class SubscriptionHub:
                 item = {"event": event, "window_id": window, "runtime_id": runtime_id,
                         "property_id": property_id, "revision": self.revision}
                 # Coalesce duplicate bursts while preserving queue overflow diagnostics.
-                if subscription.queue and all(subscription.queue[-1].get(k) == item.get(k)
+                if subscription.timed:
+                    item.update(received=time.perf_counter(), source=source or event)
+                if not subscription.timed and subscription.queue and all(subscription.queue[-1].get(k) == item.get(k)
                                               for k in ("event", "window_id", "runtime_id", "property_id")):
                     subscription.queue[-1] = item
                 else:

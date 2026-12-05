@@ -26,6 +26,14 @@ class TestSettleWindow:
         monkeypatch.delenv("ACTILO_SETTLE_MS", raising=False)
         assert el.settle_seconds() == pytest.approx(0.15)
 
+    def test_zero_timeout_reads_once_without_sleep_or_claiming_a_quiet_window(self, monkeypatch):
+        reads = []
+        monkeypatch.setattr(el.time, "sleep", lambda _: pytest.fail("an immediate read must not sleep"))
+        monkeypatch.setattr(el, "observe", lambda include_focus: reads.append(1) or _observation())
+        assert el.wait_for_changes(_observation(), timeout=0) == []
+        assert reads == [1]
+        assert "immediate readback" in el.effects_line([], timeout=0)
+
     @pytest.mark.parametrize(
         ("value", "expected"),
         [("40", 0.04), ("0", 0.0), ("99999", 2.0), ("-5", 0.0), ("nope", 0.15), ("nan", 0.15)],

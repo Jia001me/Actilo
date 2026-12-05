@@ -289,13 +289,14 @@ def register(
             x, y = final_point
         if sample:
             record_coordinate_click(sample)
-        changes = elements.wait_for_changes(before, timeout=0.5 if clicks else 0.15)
+        timeout = 0.5 if clicks else 0.15
+        changes = elements.wait_for_changes(before, timeout=timeout)
         kind = {0: "Hover", 1: "Single", 2: "Double", 3: "Triple"}[clicks]
         verb = "moved the pointer" if clicks == 0 else f"{button} clicked"
         if hints and nearby.original_window(hit, x, y) is None:
             hints = ""
         return (
-            f"{kind} {verb} at ({x},{y}) on {under}.{_notes(notes)}\n{elements.effects_line(changes)}"
+            f"{kind} {verb} at ({x},{y}) on {under}.{_notes(notes)}\n{elements.effects_line(changes, timeout=timeout)}"
             f"{hints}"
         )
 
@@ -330,6 +331,7 @@ def register(
             raise ValueError("Either loc or label must be provided.")
         clear_flag = parse_bool(clear, "clear")
         enter_flag = parse_bool(press_enter, "press_enter")
+        timeout = 0.5 if enter_flag else 0.0
         notes: list[str] = []
         element = None
         if label is not None:
@@ -345,7 +347,7 @@ def register(
             if enter_flag:
                 elements.ensure_foreground(desktop, final.window_handle or elements.root_at(*final.center))
                 desktop.shortcut("enter")
-            changes = elements.wait_for_changes(before, timeout=0.5 if enter_flag else 0.0)
+            changes = elements.wait_for_changes(before, timeout=timeout)
             status = (
                 f"Verified: {outcome.detail}." if outcome.verified
                 else f"NOT verified: {outcome.detail}." if outcome.verified is False
@@ -354,7 +356,7 @@ def register(
             return (
                 f'Set {final.label} in "{final.window_title}" to "{_clip(text)}" via {outcome.method}'
                 f"{' and pressed Enter' if enter_flag else ''}.{_notes(outcome.notes)}\n{status}\n"
-                f"{elements.effects_line(changes)}"
+                f"{elements.effects_line(changes, timeout=timeout)}"
             )
         if element is not None:
             x, y, element, notes = elements.prepare_for_pointer(desktop, element)
@@ -378,7 +380,7 @@ def register(
             method=method,
             **options,
         )
-        changes = elements.wait_for_changes(before, timeout=0.5 if enter_flag else 0.0, include_focus=False)
+        changes = elements.wait_for_changes(before, timeout=timeout, include_focus=False)
         focused = elements.focused_element()
         if enter_flag:
             check = "Enter was pressed, so the field may have been submitted/cleared; not read back."
@@ -394,7 +396,7 @@ def register(
         return (
             f'Typed "{_clip(text)}" ({len(text)} chars, via {used or "keys"}) at ({x},{y}) into {under}'
             f"{' and pressed Enter' if enter_flag else ''}.{_notes(notes)}\n{check}\n"
-            f"{elements.effects_line(changes)}"
+            f"{elements.effects_line(changes, timeout=timeout)}"
         )
 
     @tool(

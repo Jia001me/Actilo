@@ -1398,22 +1398,35 @@ def wait_for_changes(before: Observation, timeout: float = 0.5, include_focus: b
     (:func:`settle_seconds`, capped by ``timeout``) instead of always burning the full
     ``timeout`` -- the common "nothing visible happened" case used to cost ~0.5 s per action.
     """
-    quiet = min(max(0.0, timeout), settle_seconds())
-    started = time.monotonic()
+    return poll_changes(lambda: describe_changes(before, observe(include_focus)),
+                        min(max(0.0, timeout), settle_seconds()))
+
+
+def poll_changes(read_changes: Callable[[], list[str]], quiet: float) -> list[str]:
+    """Read once even with a zero budget and bound sleeps by the remaining quiet window."""
+    deadline = time.monotonic() + quiet
     while True:
-        time.sleep(0.02)
-        changes = describe_changes(before, observe(include_focus))
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(0.02, remaining))
+        changes = read_changes()
+        remaining = deadline - time.monotonic()
         if changes:
-            time.sleep(0.05)  # let a burst of changes (dialog + focus) finish
-            return describe_changes(before, observe(include_focus))
-        if time.monotonic() - started >= quiet:
+            if remaining <= 0:
+                return changes
+            time.sleep(min(0.05, remaining))  # coalesce a burst of dialog/focus changes
+            return read_changes()
+        if remaining <= 0:
             return []
 
 
-def effects_line(changes: list[str]) -> str:
+def effects_line(changes: list[str], *, timeout: float = 0.5) -> str:
     if not changes:
+        quiet = min(max(0.0, timeout), settle_seconds())
+        if not quiet:
+            return "Effects: none seen on immediate readback (slow UI: use WaitFor)."
         return (
-            f"Effects: none seen within {round(settle_seconds() * 1000)} ms "
+            f"Effects: none seen within {round(quiet * 1000)} ms "
             "(no window, title or focus change; slow UI: use WaitFor)."
         )
     return "Effects: " + "; ".join(changes) + "."

@@ -171,7 +171,8 @@ def act_on(
     observe_focus = action not in {"type", "set_value"}
     before = elements.observe(include_focus=observe_focus)
     outcome = elements.act(desktop, element, action, value, via=via)
-    changes = elements.wait_for_changes(before, timeout=max(0.0, min(wait, 5.0)), include_focus=observe_focus)
+    timeout = max(0.0, min(wait, 5.0))
+    changes = elements.wait_for_changes(before, timeout=timeout, include_focus=observe_focus)
     final = outcome.element or element
     if final.ref is None:
         desktop.element_registry.register(final)
@@ -190,7 +191,7 @@ def act_on(
     after_state = final.state_text() if outcome.element is not None else ""
     if outcome.element is not None and after_state != before_state and outcome.verified is None:
         lines.append(f"Control state: {before_state or '-'} -> {after_state or '-'}.")
-    lines.append(elements.effects_line(changes))
+    lines.append(elements.effects_line(changes, timeout=timeout))
     return "\n".join(lines)
 
 

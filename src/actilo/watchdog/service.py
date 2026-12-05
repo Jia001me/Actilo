@@ -5,6 +5,7 @@ Allows multiple bounded subscriptions backed by a dedicated COM MTA worker.
 
 from actilo.uia.core import _AutomationClient
 from actilo.uia.enums import TreeScope, PropertyId
+from actilo.uia.events import EventId
 from threading import Thread, Event
 import comtypes.client
 import comtypes
@@ -14,6 +15,7 @@ from .event_handlers import (
     FocusChangedEventHandler,
     StructureChangedEventHandler,
     PropertyChangedEventHandler,
+    WindowOpenedEventHandler,
 )
 from .subscription import SubscriptionHub
 
@@ -36,6 +38,7 @@ class WatchDog:
         # active when the process started and won't survive a desktop switch.
         self.uia_client = _AutomationClient.instance()
         self.uia = None
+        self._identity_cache = None
         self.is_running = Event()
         self.thread = None
         self._needs_rebuild = Event()
@@ -57,11 +60,14 @@ class WatchDog:
         self._property_handler = None
         self._active_property_element = None
         self._active_property_ids = None
+        self._opened_registration = None
+        self.handlers_ready = Event()
 
         # Consecutive-failure counters, reset on success or rebuild
         self._focus_fail_count = 0
         self._structure_fail_count = 0
         self._property_fail_count = 0
+        self._opened_fail_count = 0
 
     def __enter__(self):
         self.start()
@@ -134,10 +140,13 @@ class WatchDog:
             comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
             try:
                 self.uia = self._create_uia()
+                self._identity_cache = self.uia.CreateCacheRequest()
+                self._identity_cache.AddProperty(PropertyId.NativeWindowHandleProperty)
                 self._needs_rebuild.clear()
                 self._focus_fail_count = 0
                 self._structure_fail_count = 0
                 self._property_fail_count = 0
+                self._opened_fail_count = 0
                 self._event_loop()
                 backoff = 1.0  # clean exit (stopped or rebuild requested)
             except Exception as e:
@@ -160,7 +169,7 @@ class WatchDog:
             if (self._focus_callback or listening) and not self._focus_handler:
                 try:
                     self._focus_handler = FocusChangedEventHandler(self)
-                    self.uia.AddFocusChangedEventHandler(None, self._focus_handler)
+                    self.uia.AddFocusChangedEventHandler(self._identity_cache, self._focus_handler)
                 except Exception as e:
                     self._focus_handler = None  # Not registered: allow a retry, skip teardown.
                     logger.debug(f"Failed to add focus handler: {e}")
@@ -203,7 +212,7 @@ class WatchDog:
 
                     self._structure_handler = StructureChangedEventHandler(self)
                     self.uia.AddStructureChangedEventHandler(
-                        target, scope, None, self._structure_handler
+                        target, scope, self._identity_cache, self._structure_handler
                     )
                     self._active_structure_element = target
                 except Exception as e:
@@ -255,7 +264,7 @@ class WatchDog:
 
                     self._property_handler = PropertyChangedEventHandler(self)
                     self.uia.AddPropertyChangedEventHandler(
-                        target, scope, None, self._property_handler, p_ids
+                        target, scope, self._identity_cache, self._property_handler, p_ids
                     )
 
                     self._active_property_element = target
@@ -266,16 +275,41 @@ class WatchDog:
                     self._active_property_ids = None
                     logger.debug(f"Failed to add property handler: {e}")
 
+            self._sync_window_opened(listening)
+            if listening and self._focus_handler and self._structure_handler and self._property_handler and self._opened_registration:
+                self.handlers_ready.set()
+            else:
+                self.handlers_ready.clear()
             # Pump events for this thread
             self._stopping.wait(0.1)
 
         if self._needs_rebuild.is_set():
             logger.warning("WatchDog event pipeline degraded, rebuilding UIA client")
 
+    def _sync_window_opened(self, listening):
+        event_id = EventId.UIA_Window_WindowOpenedEventId
+        if listening and self._opened_registration is None:
+            try:
+                root = self.uia.GetRootElement()
+                handler = WindowOpenedEventHandler(self)
+                self.uia.AddAutomationEventHandler(event_id, root, TreeScope.TreeScope_Subtree, self._identity_cache, handler)
+                self._opened_registration = (root, handler)
+            except (comtypes.COMError, OSError) as exc:
+                logger.debug("Cannot subscribe to WindowOpened: %s", exc)
+        elif not listening and self._opened_registration is not None:
+            root, handler = self._opened_registration
+            try:
+                self.uia.RemoveAutomationEventHandler(event_id, root, handler)
+            except (comtypes.COMError, OSError) as exc:
+                logger.debug("Cannot remove WindowOpened subscription: %s", exc)
+            self._opened_registration = None
+
     def _teardown_handlers(self):
         """Best-effort removal of any active handlers against self.uia."""
+        self.handlers_ready.clear()
         if not self.uia:
             return
+        self._sync_window_opened(False)
 
         if self._focus_handler:
             try:
@@ -311,4 +345,5 @@ class WatchDog:
             self._active_property_element = None
             self._active_property_ids = None
 
+        self._identity_cache = None
         self.uia = None
