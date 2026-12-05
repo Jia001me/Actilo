@@ -7,12 +7,13 @@ from pathlib import Path
 import sys
 
 import pytest
+from actilo.infrastructure.config import SPEEDS
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=12)
-    parser.add_argument("--speed", choices=("balanced",), default="balanced")
+    parser.add_argument("--speed", choices=tuple(SPEEDS), default="balanced")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--baseline", type=Path, help="Compare P50/P95 against a run of the same speed")
     args = parser.parse_args()

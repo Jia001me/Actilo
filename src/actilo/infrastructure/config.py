@@ -52,12 +52,31 @@ class PolicyConfig:
 
 
 @dataclass(frozen=True)
+class SpeedTiming:
+    travel_cap_s: float
+    dwell_s: float
+    hold_s: float
+    quiet_ms: int
+
+
+SPEEDS = {
+    "careful": SpeedTiming(.28, .015, .025, 300),
+    "balanced": SpeedTiming(.28, .015, .025, 150),
+    "fast": SpeedTiming(.12, .005, .020, 80),
+    "turbo": SpeedTiming(0, 0, .015, 40),
+}
+
+
+@dataclass(frozen=True)
 class MotionSettings:
     style: str = "natural"
     hover_ms: int = 400
     human_takeover: bool = True
+    speed: str = "balanced"
 
     def __post_init__(self):
+        if self.speed not in SPEEDS:
+            raise ValueError(f"interaction.speed must be one of {', '.join(SPEEDS)}")
         if self.style not in {"natural", "legacy"}:
             raise ValueError("pointer_motion must be natural or legacy")
         if isinstance(self.hover_ms, bool) or not isinstance(self.hover_ms, int) or not 0 <= self.hover_ms <= 2000:
@@ -73,6 +92,10 @@ class InteractionConfig:
     pointer_motion: str = "natural"
     hover_ms: int = 400
     human_takeover: bool = True
+    speed: str = "balanced"
+
+    def motion(self, style: str | None = None) -> MotionSettings:
+        return MotionSettings(style or self.pointer_motion, self.hover_ms, self.human_takeover, self.speed)
 
 
 @dataclass
@@ -147,19 +170,21 @@ def load_config(path: Path | None) -> ActiloConfig:
     interaction = data.get("interaction", {})
     if any(not isinstance(section, dict) for section in (server, security, tools, policy, interaction)):
         raise ValueError("server, security, tools, policy and interaction must be TOML tables")
-    if interaction.keys() - {"mode", "pointer_motion", "hover_ms", "human_takeover"}:
-        raise ValueError("Unknown interaction settings; supported keys: mode, pointer_motion, hover_ms, human_takeover")
+    if interaction.keys() - {"mode", "pointer_motion", "hover_ms", "human_takeover", "speed"}:
+        raise ValueError("Unknown interaction settings; supported keys: mode, pointer_motion, hover_ms, human_takeover, speed")
     if "mode" in interaction:
         cfg.interaction.mode = _strict_string(interaction["mode"], "interaction.mode")
         if cfg.interaction.mode not in {"semantic", "pointer"}:
             raise ValueError("interaction.mode must be semantic or pointer")
     if "pointer_motion" in interaction:
         cfg.interaction.pointer_motion = _strict_string(interaction["pointer_motion"], "interaction.pointer_motion")
+    if "speed" in interaction:
+        cfg.interaction.speed = _strict_string(interaction["speed"], "interaction.speed")
     if "hover_ms" in interaction:
         cfg.interaction.hover_ms = _strict_int(interaction["hover_ms"], "interaction.hover_ms")
     if "human_takeover" in interaction:
         cfg.interaction.human_takeover = _strict_bool(interaction["human_takeover"], "interaction.human_takeover")
-    MotionSettings(cfg.interaction.pointer_motion, cfg.interaction.hover_ms, cfg.interaction.human_takeover)
+    cfg.interaction.motion()
 
     _VALID_TRANSPORTS = {"stdio", "sse", "streamable-http"}
     if "transport" in server:
@@ -214,7 +239,7 @@ def load_config(path: Path | None) -> ActiloConfig:
 
         cfg.tools.profile = _strict_string(tools["profile"], "tools.profile")
         if cfg.tools.profile not in PROFILES:
-            raise ValueError("tools.profile must be full, ui-core or browser")
+            raise ValueError(f"tools.profile must be one of {', '.join(PROFILES)}")
 
     unknown_policy = policy.keys() - {"workspace_roots", "allow_r3", "allow_private_browser", "allowed_network_origins"}
     if unknown_policy:
@@ -305,11 +330,11 @@ def write_config(cfg: ActiloConfig, path: Path) -> None:
 
     interaction_lines = []
     defaults = InteractionConfig()
-    for key in ("mode", "pointer_motion", "hover_ms", "human_takeover"):
+    for key in ("mode", "pointer_motion", "hover_ms", "human_takeover", "speed"):
         value = getattr(cfg.interaction, key)
         if value != getattr(defaults, key):
             interaction_lines.append(f"{key} = {json.dumps(value)}")
-    MotionSettings(cfg.interaction.pointer_motion, cfg.interaction.hover_ms, cfg.interaction.human_takeover)
+    cfg.interaction.motion()
     if cfg.interaction.mode not in {"semantic", "pointer"}:
         raise ValueError("interaction.mode must be semantic or pointer")
     if interaction_lines:

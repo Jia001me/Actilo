@@ -27,6 +27,8 @@ from actilo.infrastructure import (
     validate_oauth_token,
 )
 from actilo.infrastructure.http_middleware import http_middleware
+from actilo.infrastructure.config import SPEEDS
+from actilo.infrastructure.profiles import PROFILES
 from actilo.infrastructure.profiles import apply_tool_filter as _apply_tool_filter
 from actilo.server import build_mcp as _build_mcp
 from actilo.server import reset_server
@@ -70,6 +72,7 @@ _LEGACY_SERVE_FLAGS = {
     "--oauth-client-id",
     "--oauth-client-secret",
     "--profile",
+    "--speed",
     "--static-manifest",
     "--tools",
     "--exclude-tools",
@@ -165,7 +168,6 @@ def _enable_debug_logging() -> None:
 def _configure_runtime(cfg, interaction_mode: str, pointer_motion: str) -> None:
     """Install the policy gate and pointer settings, then drop any server built under an old one."""
     from pathlib import Path
-    from actilo.desktop.pointer_motion import MotionSettings
     from actilo.engine.sessions import configure_runtime
     from actilo.infrastructure.policy import PolicyGate
 
@@ -174,7 +176,7 @@ def _configure_runtime(cfg, interaction_mode: str, pointer_motion: str) -> None:
                                  allow_private_browser=cfg.policy.allow_private_browser,
                                  allowed_network_origins=cfg.policy.allowed_network_origins),
                       interaction_mode=interaction_mode,
-                      motion=MotionSettings(pointer_motion, cfg.interaction.hover_ms, cfg.interaction.human_takeover))
+                      motion=cfg.interaction.motion(pointer_motion))
     reset_server()  # A cached server must never retain a gateway from a previous policy configuration.
 
 
@@ -200,8 +202,6 @@ def _resolve_tool_selection(ctx, cfg, *, transport, tools, exclude_tools, profil
         except (OSError, ValueError) as exc:
             raise click.ClickException(str(exc)) from exc
     if profile != "full":
-        from actilo.infrastructure.profiles import PROFILES
-
         allowed = PROFILES[profile]
         cli_tools = sorted((allowed & set(cli_tools)) if cli_tools else (allowed - set(cli_exclude)))
         cli_exclude = []
@@ -372,7 +372,7 @@ def _install_oauth(client_id: str, client_secret: str, *, host: str, port: int, 
     envvar="ACTILO_STATELESS_HTTP",
     show_default=True,
 )
-@click.option("--profile", type=click.Choice(["full", "ui-core", "browser"]), default="full", show_default=True,
+@click.option("--profile", type=click.Choice(tuple(PROFILES)), default="full", show_default=True,
               help="Fixed tool preset; --tools/--exclude-tools can only narrow it.")
 @click.option("--static-manifest", type=click.Path(exists=True, dir_okay=False), default=None,
               help="Validate fixed initialize/tools-list against a generated manifest before stdio startup.")
@@ -382,6 +382,8 @@ def _install_oauth(client_id: str, client_secret: str, *, host: str, port: int, 
 @click.option("--pointer-motion", type=click.Choice(["natural", "legacy"]), default="natural",
               envvar="ACTILO_POINTER_MOTION", show_default=True,
               help="Feedback-controlled adaptive pointer movement, or the previous fixed timing.")
+@click.option("--speed", type=click.Choice(tuple(SPEEDS)), default="balanced", envvar="ACTILO_SPEED",
+              show_default=True, help="Timing preset for pointer gestures and post-action observation.")
 def serve(
     ctx,
     transport,
@@ -405,6 +407,7 @@ def serve(
     static_manifest,
     interaction_mode,
     pointer_motion,
+    speed,
 ):
     # Windows' default Proactor loop supports Playwright's asyncio subprocess pipes.
     if transport == Transport.STDIO.value:
@@ -422,6 +425,7 @@ def serve(
     pick = partial(_choose_value, ctx)
     interaction_mode = pick("interaction_mode", interaction_mode, cfg.interaction.mode, "semantic")
     pointer_motion = pick("pointer_motion", pointer_motion, cfg.interaction.pointer_motion, "natural")
+    cfg.interaction.speed = pick("speed", speed, cfg.interaction.speed, "balanced")
     _configure_runtime(cfg, interaction_mode, pointer_motion)
 
     transport = pick("transport", transport, cfg.server.transport, "stdio")

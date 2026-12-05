@@ -131,8 +131,10 @@ def canvas_proc(hwnd, msg, wparam, lparam):
 # ---------------------------------------------------------------------------- main window -----
 def main_proc(hwnd, msg, wparam, lparam):
     if msg == win32con.WM_APP + 31:
-        _user32.SetTimer(hwnd, MOVE_TIMER, max(50, min(1000, wparam)), None)
-        return 0
+        if wparam:
+            _user32.SetTimer(hwnd, MOVE_TIMER, max(50, min(1000, wparam)), None)
+            return 0
+        msg, wparam = win32con.WM_TIMER, MOVE_TIMER
     if msg == win32con.WM_APP + 32:
         # Warm imports before the timed gesture; the intervention itself must be prompt.
         from actilo.desktop import native_input, pointer_motion

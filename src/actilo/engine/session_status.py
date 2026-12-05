@@ -35,6 +35,7 @@ async def run_session_operation(runtime, session, operation: str, action_id: str
             "session_id": session.session_id, "revision": session.revision,
             "interaction_mode": runtime.interaction_mode,
             "pointer_motion": runtime.motion.style, "hover_ms": runtime.motion.hover_ms,
+            "speed": runtime.motion.speed,
             "human_takeover": runtime.motion.human_takeover and runtime.motion.style == "natural",
             "pointer_interruption": session.pointer_interruption,
             "last_pointer_motion": session.last_pointer_motion,

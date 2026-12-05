@@ -11,7 +11,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 
 from actilo.desktop.pointer_monitor import monitor
-from actilo.infrastructure.config import MotionSettings
+from actilo.infrastructure.config import SPEEDS, MotionSettings, SpeedTiming
 from actilo.profiling import action_stage
 
 
@@ -33,21 +33,14 @@ def enabled():
     return settings is not None and settings.style == "natural"
 
 
-#: Pause with the pointer on the target before pressing, and how long the button stays down.
-#: Short on purpose: the feedback loop re-checks the target right before the press, so waiting
-#: longer adds latency without adding accuracy. A ``hover`` (clicks=0) still dwells ``hover_ms``.
-CLICK_DWELL_S = 0.015
-CLICK_HOLD_S = 0.025
+def current_timing() -> SpeedTiming:
+    settings = _settings.get()
+    return SPEEDS[settings.speed if settings is not None else "balanced"]
 
 
 def travel_seconds(distance: float, width: float = 24) -> float:
-    """A bounded distance/target-size heuristic (Fitts-style), deliberately brisk.
-
-    Accuracy comes from the per-sample feedback and the hit-test right before pressing, not from
-    a slow glide, so a 50 px hop is ~0.1 s and the longest sweep is capped at 0.28 s
-    (it used to be 0.22 s and 0.8 s).
-    """
-    return min(0.28, max(0.04, 0.03 + 0.045 * math.log2(1 + distance / max(1, width))))
+    """Bound the distance/target-size heuristic by the selected speed."""
+    return min(current_timing().travel_cap_s, max(0.04, 0.03 + 0.045 * math.log2(1 + distance / max(1, width))))
 
 
 def ease(t):
@@ -229,7 +222,8 @@ def click(x, y, *, button="left", count=1, target=None):
     settings = _settings.get() or MotionSettings()
     with gesture(target, budget=3 + settings.hover_ms / 1000) as job:
         point = move(x, y, target=target)
-        dwell = settings.hover_ms / 1000 if count == 0 else CLICK_DWELL_S
+        timing = current_timing()
+        dwell = settings.hover_ms / 1000 if count == 0 else timing.dwell_s
         until = time.monotonic() + dwell
         while True:
             remaining = until - time.monotonic()
@@ -266,7 +260,7 @@ def click(x, y, *, button="left", count=1, target=None):
                 raise ni.InputBlockedError("INPUT_TARGET_UNREACHABLE: cursor left the target before pressing")
             ni.press(button)
             try:
-                ni._wait(CLICK_HOLD_S)
+                ni._wait(timing.hold_s)
             finally:
                 ni.release(button)
             if index + 1 < count:

@@ -269,7 +269,8 @@ exclude = ["PowerShell", "Registry"]
 | `ACTILO_MAX_TREE_ELEMENTS` | `500` | 单次 Snapshot 最多收集的元素数，防止超大列表卡死 |
 | `ACTILO_PROFILE_SNAPSHOT` | 关 | `1` 时输出截图、Snapshot 各阶段耗时 |
 | `ACTILO_DISABLE_FLASH` | 关 | `1` 时不显示截图后的橙色边框提示 |
-| `ACTILO_SETTLE_MS` | `150` | 动作后等待"窗口/标题/焦点变化"的静默时长（0–2000 毫秒）。有变化会立刻返回；没变化只等这么久。调小更快，调大能捕获更慢弹出的对话框（也可以用 `WaitFor`） |
+| `ACTILO_SPEED` | `balanced` | `careful`、`balanced`、`fast`、`turbo` 调整指针移动、按住与动作观察时长。`serve --speed` 优先，配置文件使用 `[interaction] speed` |
+| `ACTILO_SETTLE_MS` | 按档位 | 覆盖观察窗口（0–2000 毫秒）。四档依次为 300、150、80、40 毫秒。慢弹窗可用 `WaitFor` 等待 |
 | `ACTILO_WATCHDOG` | 开 | `off` 关闭焦点监视线程（部分环境长时间运行后不稳定时使用） |
 | `ACTILO_DEBUG` | 关 | `1` 打开调试日志（等同 `--debug`） |
 | `ANONYMIZED_TELEMETRY` | `false` | 匿名使用统计，**默认关闭**；设为 `true` 才开启 |

@@ -79,7 +79,7 @@ class TestPointerTiming:
         assert pm.travel_seconds(10_000_000, 1) == pytest.approx(0.28)
 
     def test_dwell_and_hold_are_short(self):
-        assert pm.CLICK_DWELL_S <= 0.02 and pm.CLICK_HOLD_S <= 0.03
+        assert pm.current_timing().dwell_s <= 0.02 and pm.current_timing().hold_s <= 0.03
 
     def test_every_press_is_hit_tested_exactly_once(self, monkeypatch):
         """The guard runs before each press -- but no longer an extra time before the loop."""

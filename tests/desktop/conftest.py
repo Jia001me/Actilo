@@ -41,6 +41,10 @@ _fixture_clip = contextvars.ContextVar("fixture_cursor_bounds", default=None)
 
 
 def pytest_addoption(parser):
+    from actilo.infrastructure.config import SPEEDS
+
+    parser.addoption("--fixture-speed", choices=tuple(SPEEDS), default="balanced",
+                     help="Apply this interaction speed to the isolated desktop runtime")
     parser.addoption("--fixture-cursor", action="store_true", default=False,
                      help="Temporarily constrain the pointer to each test window; restore its prior clip afterwards")
 
@@ -125,7 +129,7 @@ class FixtureApp:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def isolated_desktop_authority(tmp_path_factory):
+def isolated_desktop_authority(tmp_path_factory, request):
     """Real fixture actions never reuse the user's approval, trust or audit storage."""
     if not ENABLED:
         yield
@@ -133,13 +137,15 @@ def isolated_desktop_authority(tmp_path_factory):
     from actilo.engine import sessions
     from actilo.infrastructure.policy import PolicyGate
     from actilo.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.config import MotionSettings
     from actilo.infrastructure.audit import AuditLog
     from actilo import server
 
     directory = tmp_path_factory.mktemp("desktop-authority")
     workspace = directory / "workspace"
     workspace.mkdir()
-    runtime = sessions.EngineRuntime(PolicyGate(roots=[workspace], approvals=ApprovalStore(directory / "approvals")))
+    runtime = sessions.EngineRuntime(PolicyGate(roots=[workspace], approvals=ApprovalStore(directory / "approvals")),
+                                     motion=MotionSettings(speed=request.config.getoption("--fixture-speed")))
     runtime.audit = AuditLog(directory / "audit.jsonl")
     previous, previous_mcp = sessions._runtime, server._mcp
     sessions._runtime, server._mcp = runtime, None

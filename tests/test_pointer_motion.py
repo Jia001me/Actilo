@@ -82,7 +82,7 @@ def test_natural_click_moves_real_simulated_cursor_and_holds_then_releases(simul
     assert downs(sim) == [(500, 300)]
     down = next(stamp for flags, point, stamp in sim.events if flags == ni.MOUSEEVENTF_LEFTDOWN)
     up = next(stamp for flags, point, stamp in sim.events if flags == ni.MOUSEEVENTF_LEFTUP)
-    assert pm.CLICK_HOLD_S - 0.001 <= up - down < 0.05  # held long enough to register, no longer
+    assert pm.current_timing().hold_s - 0.001 <= up - down < 0.05
     assert trace.snapshot()["motion"]["samples"] > 10
     assert trace.snapshot()["motion"]["stop_reason"] is None
 
@@ -238,6 +238,7 @@ def test_pinned_target_tracks_bounds_but_never_follows_replacement(monkeypatch):
 @pytest.mark.parametrize("text", [
     '[interaction]\npointer_motion="jitter"', '[interaction]\nhover_ms=2001',
     '[interaction]\nhover_ms=true', '[interaction]\nhuman_takeover="yes"',
+    '[interaction]\nspeed="quick"', '[interaction]\nspeed=42',
 ])
 def test_invalid_motion_config_is_rejected(tmp_path, text):
     path = tmp_path / "config.toml"
@@ -250,6 +251,7 @@ def test_motion_config_roundtrip(tmp_path):
     cfg = ActiloConfig()
     cfg.interaction.pointer_motion = "legacy"
     cfg.interaction.hover_ms = 700
+    cfg.interaction.speed = "careful"
     cfg.interaction.human_takeover = False
     path = tmp_path / "config.toml"
     write_config(cfg, path)
@@ -272,6 +274,36 @@ def test_motion_cli_precedence(tmp_path, monkeypatch, args, env, expected):
     result = CliRunner().invoke(cli.main, ["serve", "--config", str(path), *args], env=env)
     assert result.exit_code == 0, result.output
     assert sessions.get_runtime().motion.style == expected
+
+
+@pytest.mark.parametrize(("args", "env", "speed"), [
+    ([], {}, "careful"), ([], {"ACTILO_SPEED": "fast"}, "fast"),
+    (["--speed", "turbo"], {"ACTILO_SPEED": "fast"}, "turbo"),
+])
+def test_speed_cli_precedence(tmp_path, monkeypatch, args, env, speed):
+    from actilo import __main__ as cli
+    from actilo.engine import sessions
+
+    monkeypatch.setattr(sessions, "_runtime", None)
+    monkeypatch.setattr(cli, "_run_server", lambda **kwargs: None)
+    monkeypatch.delenv("ACTILO_SPEED", raising=False)
+    path = tmp_path / "config.toml"
+    path.write_text('[interaction]\nspeed="careful"', encoding="utf-8")
+    result = CliRunner().invoke(cli.main, ["serve", "--config", str(path), *args], env=env)
+    assert result.exit_code == 0, result.output
+    assert sessions.get_runtime().motion.speed == speed
+
+
+@pytest.mark.parametrize(("speed", "cap", "quiet"), [
+    ("balanced", .28, .15), ("careful", .28, .30), ("fast", .12, .08), ("turbo", 0, .04),
+])
+def test_speed_timing_and_observation_override(speed, cap, quiet, monkeypatch):
+    monkeypatch.delenv("ACTILO_SETTLE_MS", raising=False)
+    with pm.bind_motion(MotionSettings(speed=speed)):
+        assert pm.travel_seconds(100000) == cap
+        assert elements.settle_seconds() == quiet
+        monkeypatch.setenv("ACTILO_SETTLE_MS", "77")
+        assert elements.settle_seconds() == .077
 
 
 def test_disabling_handoff_does_not_require_input_hooks(simulation, monkeypatch):

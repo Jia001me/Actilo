@@ -12,6 +12,7 @@ from actilo.vdm.core import (
 from actilo.desktop.views import DesktopState, Window, Browser, Status, Size, Display
 from actilo.tree.views import BoundingBox, TreeElementNode, TreeState
 from contextlib import nullcontext
+from collections.abc import Callable
 from PIL import ImageFont, ImageDraw, Image
 from actilo.tree.service import Tree
 from actilo.desktop import screenshot as screenshot_capture
@@ -966,6 +967,8 @@ class Desktop:
         type: Literal["horizontal", "vertical"] = "vertical",
         direction: Literal["up", "down", "left", "right"] = "down",
         wheel_times: int = 1,
+        *,
+        before_wheel: Callable[[int, int], None] | None = None,
     ) -> str | None:
         if type == "vertical" and direction not in ("up", "down"):
             return 'Invalid direction. Use "up" or "down".'
@@ -973,12 +976,16 @@ class Desktop:
             return 'Invalid direction. Use "left" or "right".'
         if type not in ("vertical", "horizontal"):
             return 'Invalid type. Use "horizontal" or "vertical".'
-        if loc:
-            flash_overlay.cancel_active_flash()
-            native_input.move_to(int(loc[0]), int(loc[1]))
-        # Real wheel events; horizontal uses the tilt wheel (WM_MOUSEHWHEEL) like a touchpad.
+        from actilo.desktop import pointer_motion
+
         notches = wheel_times if direction in ("up", "right") else -wheel_times
-        native_input.wheel(notches, horizontal=(type == "horizontal"))
+        with pointer_motion.gesture(before_wheel, budget=3 + wheel_times * .1) if pointer_motion.enabled() else nullcontext():
+            if loc:
+                flash_overlay.cancel_active_flash()
+                point = int(loc[0]), int(loc[1])
+                if native_input.move_to(*point) != point:
+                    raise native_input.InputBlockedError("INPUT_TARGET_UNREACHABLE: cursor did not reach the scroll target")
+            native_input.wheel(notches, horizontal=(type == "horizontal"), before_wheel=before_wheel)
         return None
 
     def _normalize_drag_duration(self, duration: float | int | str | None) -> float | None:

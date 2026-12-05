@@ -8,7 +8,7 @@ from functools import partial
 from typing import Any, Literal
 
 from actilo.coercion import json_list, parse_bool
-from actilo.desktop import elements, native_input
+from actilo.desktop import elements, native_input, nearby
 from fastmcp import Context
 from actilo.tools._common import declare_tool, require_snapshot
 
@@ -50,7 +50,10 @@ def _label_point(desktop: Any, label: int) -> tuple[int, int, Any, list[str]]:
 
 
 def _describe_point(x: int, y: int) -> str:
-    element = elements.element_at(x, y)
+    return _describe_hit(elements.element_at(x, y))
+
+
+def _describe_hit(element) -> str:
     if element is None:
         return "an unidentified element"
     return f'{element.label} in "{element.window_title}"' if element.window_title else element.label
@@ -261,6 +264,7 @@ def register(
         if isinstance(clicks, bool) or clicks not in (0, 1, 2, 3):
             raise ValueError("clicks must be 0 (hover), 1, 2 or 3")
         notes: list[str] = []
+        hit = None
         if label is not None:
             x, y, target, notes = _label_point(desktop, label)
             under = (
@@ -270,7 +274,8 @@ def register(
             if len(loc) != 2:
                 raise ValueError("Location must be a list of exactly 2 integers [x, y]")
             x, y = _as_point(loc, "loc")
-            under = _describe_point(x, y)
+            hit = elements.element_at(x, y)
+            under = _describe_hit(hit)
         before = elements.observe()
         options = {"before_press": elements.pointer_guard(target)} if label is not None and target is not None else {}
         final_point = desktop.click(loc=[x, y], button=button, clicks=clicks, **options)
@@ -279,8 +284,10 @@ def register(
         changes = elements.wait_for_changes(before, timeout=0.5 if clicks else 0.15)
         kind = {0: "Hover", 1: "Single", 2: "Double", 3: "Triple"}[clicks]
         verb = "moved the pointer" if clicks == 0 else f"{button} clicked"
+        hints = nearby.suggestions(desktop, hit, x, y) if clicks else ""
         return (
             f"{kind} {verb} at ({x},{y}) on {under}.{_notes(notes)}\n{elements.effects_line(changes)}"
+            f"{hints}"
         )
 
     @tool(
@@ -399,14 +406,17 @@ def register(
         loc = json_list(loc)
         if isinstance(wheel_times, bool) or not isinstance(wheel_times, int) or not 1 <= wheel_times <= 50:
             raise ValueError("wheel_times must be an integer between 1 and 50")
+        options = {}
         if label is not None:
             node_point = _label_point(desktop, label)
             loc = [node_point[0], node_point[1]]
+            if node_point[2] is not None:
+                options["before_wheel"] = elements.pointer_guard(node_point[2])
         if loc and len(loc) != 2:
             raise ValueError("Location must be a list of exactly 2 integers [x, y]")
         point = tuple(_as_point(loc, "loc")) if loc else native_input.cursor_position()
         before = elements.scroll_state_at(*point)
-        response = desktop.scroll(list(point) if loc else None, type, direction, wheel_times)
+        response = desktop.scroll(list(point) if loc else None, type, direction, wheel_times, **options)
         if response:
             return response
         text = f"Scrolled {type} {direction} by {wheel_times} wheel notch(es) at ({point[0]},{point[1]})."

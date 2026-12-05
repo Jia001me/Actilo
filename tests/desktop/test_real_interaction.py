@@ -273,3 +273,19 @@ def test_app_window_commands_are_verified(app, call):
     output = call("App", mode="close", name=app.title)
     assert "the window is gone" in output, output
     assert app.wait_for(lambda e: e["ev"] == "closing", since)
+
+
+def test_click_near_save_suggests_its_snapshot_label_without_clicking_it(app, call):
+    from actilo.engine.sessions import get_runtime
+
+    call("App", mode="switch", handle=app.hwnd)
+    call("Snapshot", window=str(app.hwnd))
+    tree = get_runtime().session("local").desktop_state.tree_state
+    label, save = next((i, node) for i, node in enumerate(tree.interactive_nodes) if node.name == "Save")
+    since = app.mark()
+    for offset in (5, 10, 15):
+        point = [save.center.x, save.bounding_box.top - offset]
+        assert_point_owned(*point, {app.pid})
+        result = call("Click", loc=point)
+        assert f'#{label} Button "Save"' in result, result
+    assert not any(row.get("control") == "save" for row in app.events(since))

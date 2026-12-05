@@ -15,18 +15,29 @@ from tests.desktop.guard import assert_point_owned
 from tests.desktop.test_pointer_batch_four import _clip_contains
 
 
-def test_natural_pointer_follows_control_that_moves_during_travel(app, call):
+def test_natural_pointer_follows_control_that_moves_during_travel(app, call, monkeypatch):
     if not _clip_contains(app.center("save"), app.center("canvas")):
         pytest.skip("Cursor bounds exclude fixture targets; run with --fixture-cursor")
     call("Move", loc=list(app.center("canvas")))
     observation = call("Observe", window=app.title)
     target = next(item for item in observation["elements"] if item["name"] == "Save")
     since = app.mark()
-    win32gui.PostMessage(app.hwnd, win32con.WM_APP + 31, 140, 0)
+    send = native_input._send
+    moved_on_first_sample = False
+
+    def send_then_move_button(events):
+        nonlocal moved_on_first_sample
+        send(events)
+        if not moved_on_first_sample and any(e.type == native_input.INPUT_MOUSE and
+                                             e.u.mi.dwFlags & native_input.MOUSEEVENTF_MOVE for e in events):
+            moved_on_first_sample = True
+            win32gui.SendMessage(app.hwnd, win32con.WM_APP + 31, 0, 0)
+
+    monkeypatch.setattr(native_input, "_send", send_then_move_button)
     result = call("Execute", target=target["element_id"], action="click", mode="physical")
     assert result["dispatch"]["button_downs"] == 1, json.dumps(result)
     assert result["dispatch"]["motion"]["replans"] >= 1, json.dumps(result)
-    assert result["dispatch"]["motion"]["samples"] > 5
+    assert moved_on_first_sample and result["dispatch"]["motion"]["samples"] >= 2
     assert app.wait_for(lambda event: event.get("control") == "save" and event.get("count") == 1, since)
     moved = next(event for event in app.events(since) if event["ev"] == "target_moved")
     x, y = native_input.cursor_position()

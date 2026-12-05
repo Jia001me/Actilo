@@ -122,8 +122,11 @@ Verify(expected={"kind":"element_state", "target":"目标 ID", "state":{"value":
 | Profile | 工具数 | 适合的任务 |
 |---|---|---|
 | `full`（默认） | 32 | 完整桌面与兼容工具，适合现有接入 |
+| `fast` | 13 | Snapshot、Find、Act、Click、Type、Move、Scroll、Shortcut、Wait、App、Clipboard、Session、RequestApproval |
 | `ui-core` | 12 | Observe、Execute、Verify、Watch、Session、RequestApproval、Visual、DisplayInventory、App、Wait、WaitFor、Find |
 | `browser` | 5 | Browser、Observe、Session、RequestApproval、Wait；适合受管网页会话 |
+
+`actilo serve --speed fast` 调整指针移动和动作观察时长。可选 `careful`、`balanced`（默认）、`fast`、`turbo`。优先级从高到低是 `--speed`、`ACTILO_SPEED`、配置文件的 `[interaction] speed`。工具清单由 `--profile` 独立选择。
 
 profile 只决定公布哪些工具，不授予额外权限。精简 profile 的 `--tools` / `--exclude-tools` 只能进一步缩小范围。管理器默认安装 full；自定义接入示例见安装指南。
 
