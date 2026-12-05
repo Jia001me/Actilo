@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from actilo.coercion import json_list, parse_bool
 from actilo.desktop import elements, native_input, nearby
+from actilo.engine.sessions import record_coordinate_click
 from fastmcp import Context
 from actilo.tools._common import declare_tool, require_snapshot
 
@@ -265,6 +266,7 @@ def register(
             raise ValueError("clicks must be 0 (hover), 1, 2 or 3")
         notes: list[str] = []
         hit = None
+        sample, hints = None, ""
         if label is not None:
             x, y, target, notes = _label_point(desktop, label)
             under = (
@@ -276,15 +278,22 @@ def register(
             x, y = _as_point(loc, "loc")
             hit = elements.element_at(x, y)
             under = _describe_hit(hit)
+            if clicks:
+                sample, hints = nearby.inspect_point(desktop, hit, x, y)
         before = elements.observe()
         options = {"before_press": elements.pointer_guard(target)} if label is not None and target is not None else {}
         final_point = desktop.click(loc=[x, y], button=button, clicks=clicks, **options)
         if isinstance(final_point, tuple) and len(final_point) == 2:
+            if sample and final_point != (x, y):
+                sample, hints = "unidentified", ""
             x, y = final_point
+        if sample:
+            record_coordinate_click(sample)
         changes = elements.wait_for_changes(before, timeout=0.5 if clicks else 0.15)
         kind = {0: "Hover", 1: "Single", 2: "Double", 3: "Triple"}[clicks]
         verb = "moved the pointer" if clicks == 0 else f"{button} clicked"
-        hints = nearby.suggestions(desktop, hit, x, y) if clicks else ""
+        if hints and nearby.original_window(hit, x, y) is None:
+            hints = ""
         return (
             f"{kind} {verb} at ({x},{y}) on {under}.{_notes(notes)}\n{elements.effects_line(changes)}"
             f"{hints}"

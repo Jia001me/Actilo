@@ -280,12 +280,15 @@ def test_click_near_save_suggests_its_snapshot_label_without_clicking_it(app, ca
 
     call("App", mode="switch", handle=app.hwnd)
     call("Snapshot", window=str(app.hwnd))
-    tree = get_runtime().session("local").desktop_state.tree_state
+    session = get_runtime().session("local")
+    tree = session.desktop_state.tree_state
     label, save = next((i, node) for i, node in enumerate(tree.interactive_nodes) if node.name == "Save")
     since = app.mark()
+    initial_count = session.click_outcomes.total()
     for offset in (5, 10, 15):
         point = [save.center.x, save.bounding_box.top - offset]
         assert_point_owned(*point, {app.pid})
         result = call("Click", loc=point)
         assert f'#{label} Button "Save"' in result, result
+    assert session.click_outcomes.total() == initial_count + 3
     assert not any(row.get("control") == "save" for row in app.events(since))

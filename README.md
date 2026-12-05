@@ -138,6 +138,10 @@ profile 只决定公布哪些工具，不授予额外权限。精简 profile 的
 - **图片变化**：previous_target、only_if_changed 可省略未变图片，仍返回新视觉引用。变化仅是重观察提示，不算业务验证。
 - **浏览器**：独立 Playwright profile，支持页面、iframe、表单与弹窗。可使用已安装 Edge；其他通道需要相应浏览器。服务不提供用户原始 Cookie、任意 JavaScript 或 CDP 连接。
 
+画布上的小目标可以分两次定位。例如同一窗口的整帧为 1600×1000 物理像素，第一次 `Visual(window=..., fallback_reason="canvas", max_width=800)` 返回 800×500 图。图上框出的 `[300,150,400,200]` 对应原图的 `region=[600,300,800,400]`。第二次用相同窗口和第一次返回的 `capture_backend`，传这个 `region` 和 `max_width=200` 得到 200×100 原像素图。若目标在局部图的 (90,45)，使用 `Execute(mode="visual", action="click", target=<第二次返回的 target>, value="[90,45]")`。实际换算分别取整帧 `desktop_bounds` 的宽高除以返回的 `image_size`，区域坐标从原图左上角起算。窗口移动或大小改变后重新取整图。
+
+`Session.coordinate_clicks.outcomes` 只统计本会话实际发出的裸坐标点击。`on_control` 表示原点落在可操作控件上。`would_snap` 表示点击前在 8 个物理像素内找到唯一可命中的候选。`multiple_candidates`、`no_candidate`、`incomplete`、`unidentified` 分别表示多候选、无候选、扫描证据不完整、原点无法归类。所有点击继续使用原坐标。统计只保存各类次数，目标是否符合用户意图需要单独核对。
+
 ### 操作授权与升级迁移
 
 **1.9.10：一个“持续全自动 · 完全访问”开关，点击即生效。** 打开“设置 → 操作审批”并点击开关，无需额外保存、二次授权或待审请求。开启后 AI 可在当前 Windows 账户权限内访问本机文件与 HTTP(S) 互联网，并使用 PowerShell、注册表修改、进程管理等高风险操作；不再受项目工作目录和 `allow_r3` 开关限制。覆盖此安装实例所有连接客户端与应用，跨重连、重启持续生效，直到再次点击关闭。Windows 账户权限、UAC、操作员审批窗口保护、输入接管和取消机制仍有效；MCP 文件工具不能直接篡改签名审批存储。

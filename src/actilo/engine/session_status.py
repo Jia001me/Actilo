@@ -27,6 +27,10 @@ async def run_session_operation(runtime, session, operation: str, action_id: str
     native = await asyncio.to_thread(capabilities) if operation == "status" and privilege["allowed"] else {"probe": "skipped", "reason": privilege.get("code", "control_operation")}
     from actilo.desktop.coordination import status as desktop_status
     from actilo.vision.capture_worker import worker
+    from actilo.desktop.nearby import SHADOW_RADIUS
+
+    with session.lock:
+        outcomes = dict(session.click_outcomes)
 
     return {"status": Status.CANCELLED.value if session.cancelled.is_set() else "READY",
             "execution_privilege": privilege,
@@ -39,6 +43,7 @@ async def run_session_operation(runtime, session, operation: str, action_id: str
             "human_takeover": runtime.motion.human_takeover and runtime.motion.style == "natural",
             "pointer_interruption": session.pointer_interruption,
             "last_pointer_motion": session.last_pointer_motion,
+            "coordinate_clicks": {"shadow_radius_px": SHADOW_RADIUS, "outcomes": outcomes},
             "workspace_roots": [str(root) for root in runtime.policy.roots],
             "full_access": runtime.policy.trust.full_access(),
             "r3_enabled": runtime.policy.allow_r3, "pending_action": runtime.pending.status(),
