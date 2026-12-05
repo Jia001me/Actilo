@@ -8,6 +8,8 @@ from actilo.tree import ia2 as ia2_traversal
 from typing import TYPE_CHECKING,Optional,Any
 from time import sleep,perf_counter
 from _ctypes import COMError
+from contextlib import contextmanager
+from actilo.uia.exceptions import UIAException
 import logging
 import weakref
 from actilo.profiling import snapshot_profile_enabled
@@ -58,6 +60,8 @@ class Tree:
         self.tree_state=None
         self.element_budget=TreeElementBudget(resolve_max_tree_elements())
         self.include_words=False
+        self.metadata_misses = 0
+        self.partial_metadata_nodes = 0
 
 
     def get_state(self,active_window_handle:int|None,other_windows_handles:list[int],use_dom:bool=False,include_words:bool=False)->TreeState:
@@ -68,6 +72,8 @@ class Tree:
         # Word-level boxes of every text field/document are opt-in: in editors they flood the
         # element budget (hundreds of "word" nodes) and push real buttons out of the capture.
         self.include_words = include_words
+        self.metadata_misses = 0
+        self.partial_metadata_nodes = 0
         # Fresh budget per capture — huge lists/grids (e.g. thousands of rows) must not
         # stall UI Automation or blow up the serialized response.
         self.element_budget = TreeElementBudget(resolve_max_tree_elements())
@@ -151,7 +157,7 @@ class Tree:
             )
         if profile_enabled:
             logger.info(
-                "Snapshot tree profile: windows=%d active_window=%s interactive_nodes=%d scrollable_nodes=%d dom_nodes=%d failed_windows=%d total_ms=%.1f use_dom=%s truncated=%s",
+                "Snapshot tree profile: windows=%d active_window=%s interactive_nodes=%d scrollable_nodes=%d dom_nodes=%d failed_windows=%d total_ms=%.1f use_dom=%s truncated=%s partial_metadata_nodes=%d unavailable_fields=%d",
                 len(windows_handles),
                 active_window_handle is not None,
                 len(interactive_nodes),
@@ -161,6 +167,8 @@ class Tree:
                 (end_time - start_time) * 1000,
                 use_dom,
                 self.element_budget.truncated,
+                self.partial_metadata_nodes,
+                self.metadata_misses,
             )
         logger.info(f"[Tree] Tree State capture took {end_time - start_time:.2f} seconds")
         return TreeState(
@@ -430,118 +438,92 @@ class Tree:
             logger.debug("Skipping unavailable scroll metadata in %s: %s", window_name, type(exc).__name__)
         return semantic_added
 
+    @contextmanager
+    def _optional_metadata(self, name: str):
+        try:
+            yield
+            return
+        except TypeError as error:
+            if not _is_comtypes_variant_ord_typeerror(error):
+                raise
+            reason = type(error).__name__
+        except (COMError, UIAException, OSError, AttributeError, ValueError) as error:
+            reason = type(error).__name__
+        self.metadata_misses += 1
+        logger.debug("Optional UIA metadata %s unavailable (%s)", name, reason)
+
     def _read_interactive_metadata(self, node: Control, is_focused: bool, accelerator_key: str,
                                    is_dom: bool) -> tuple[dict[str, Any], list[tuple[str, Rect]]]:
-        """Control-specific metadata (state, value, selection, range) and optional word boxes."""
-        metadata:dict[str,Any]={}
-        metadata['has_focused']=is_focused
+        """Read available fields independently so one unavailable pattern does not hide the control."""
+        metadata = {"has_focused": is_focused}
         if accelerator_key:
-            metadata['shortcut']=accelerator_key
+            metadata["shortcut"] = accelerator_key
+        word_elements = []
+        previous_misses = self.metadata_misses
 
-        word_elements: list[tuple[str, Rect]] = []
-
-        try:
+        with self._optional_metadata("help_text"):
             help_text = node.CachedHelpText
             if help_text:
-                metadata['help_text']=_printable(help_text)
-        except Exception:
-            pass
+                metadata["help_text"] = _printable(help_text)
 
-        if isinstance(node,(ButtonControl,CheckBoxControl)):
-            try:
-                toggle_state = node.GetCachedPropertyValue(PropertyId.ToggleToggleStateProperty)
-                if toggle_state is not None:
-                    match toggle_state:
-                        case ToggleState.On:
-                            metadata['toggle_state'] = 'on'
-                        case ToggleState.Off:
-                            metadata['toggle_state'] = 'off'
-                        case _:
-                            pass
-            except Exception:
-                pass
+        if isinstance(node, (ButtonControl, CheckBoxControl)):
+            with self._optional_metadata("toggle_state"):
+                state = node.GetCachedPropertyValue(PropertyId.ToggleToggleStateProperty)
+                if state in (ToggleState.On, ToggleState.Off):
+                    metadata["toggle_state"] = "on" if state == ToggleState.On else "off"
 
-        if isinstance(node,(EditControl,DocumentControl,ImageControl)):
-            is_password = False
-            try:
-                is_password = bool(node.CachedIsPassword)
-                if is_password:
-                    metadata['is_password']=True
-            except Exception:
-                pass
+        if isinstance(node, (EditControl, DocumentControl, ImageControl, ComboBoxControl)):
+            password = None
+            with self._optional_metadata("is_password"):
+                flag = node.CachedIsPassword
+                if isinstance(flag, (bool, int)):
+                    password = bool(flag)
+                else:
+                    raise ValueError("UIA returned no password flag")
+                if password:
+                    metadata["is_password"] = True
+            if password is False:
+                with self._optional_metadata("value"):
+                    value = node.GetCachedPropertyValue(PropertyId.LegacyIAccessibleValueProperty)
+                    metadata["value"] = value.strip() if value else "(empty)"
+                if self.include_words and not is_dom and not isinstance(node, ComboBoxControl):
+                    with self._optional_metadata("word_bounds"):
+                        for word, boxes in node.GetAllWordBoundingBoxes():
+                            word_elements.extend((word, box) for box in boxes)
 
-            try:
-                value = node.GetCachedPropertyValue(PropertyId.LegacyIAccessibleValueProperty)
-                metadata['value']=value.strip() if value else '(empty)'
-                if not is_password and not is_dom and getattr(self, 'include_words', False):
-                    words=node.GetAllWordBoundingBoxes()
-                    for word,boxes in words:
-                        for box in boxes:
-                            word_elements.append((word,box))
-            except Exception:
-                pass
-
-        if isinstance(node,ComboBoxControl):
-            try:
-                value = node.GetCachedPropertyValue(PropertyId.LegacyIAccessibleValueProperty)
-                metadata['value']=value.strip() if value else '(empty)'
-            except Exception:
-                pass
-
-            try:
-                control_state=node.GetCachedPropertyValue(PropertyId.ExpandCollapseExpandCollapseStateProperty)
-                match control_state:
-                    case ExpandCollapseState.Expanded:
-                        metadata['expand_collapse_state']='expanded'
-                    case ExpandCollapseState.Collapsed:
-                        metadata['expand_collapse_state']='collapsed'
-                    case ExpandCollapseState.PartiallyExpanded:
-                        metadata['expand_collapse_state']='partially expanded'
-                    case _:
-                        pass
-            except Exception:
-                pass
-
-            try:
-                can_select_multiple=node.GetCachedPropertyValue(PropertyId.SelectionCanSelectMultipleProperty)
-                metadata['can_select_multiple']=can_select_multiple
-            except Exception:
-                pass
-
-            try:
-                is_selection_required=node.GetCachedPropertyValue(PropertyId.SelectionIsSelectionRequiredProperty)
-                metadata['is_selection_required']=is_selection_required
-            except Exception:
-                pass
-
-            try:
-                is_selected=node.GetCachedPropertyValue(PropertyId.SelectionItemIsSelectedProperty)
-                metadata['is_selected']=is_selected
-            except Exception:
-                pass
-
-            try:
-                selection_raw = node.GetCachedPropertyValue(PropertyId.SelectionSelectionProperty)
-                selected_items = Control.CreateControlsFromRawElementArray(selection_raw)
-                selected_names = [item.Name for item in selected_items if item.Name]
-                if selected_names:
-                    metadata['selection'] = selected_names
-            except Exception:
-                pass
+        if isinstance(node, ComboBoxControl):
+            with self._optional_metadata("expand_collapse_state"):
+                value = node.GetCachedPropertyValue(PropertyId.ExpandCollapseExpandCollapseStateProperty)
+                states = {ExpandCollapseState.Expanded: "expanded", ExpandCollapseState.Collapsed: "collapsed",
+                          ExpandCollapseState.PartiallyExpanded: "partially expanded"}
+                if value in states:
+                    metadata["expand_collapse_state"] = states[value]
+            for key, prop in (("can_select_multiple", PropertyId.SelectionCanSelectMultipleProperty),
+                              ("is_selection_required", PropertyId.SelectionIsSelectionRequiredProperty),
+                              ("is_selected", PropertyId.SelectionItemIsSelectedProperty)):
+                with self._optional_metadata(key):
+                    metadata[key] = node.GetCachedPropertyValue(prop)
+            if password is False:
+                with self._optional_metadata("selection"):
+                    raw = node.GetCachedPropertyValue(PropertyId.SelectionSelectionProperty)
+                    items = Control.CreateControlsFromRawElementArray(raw)
+                    names = [name for item in items if (name := item.Name)]
+                    if names:
+                        metadata["selection"] = names
 
         if isinstance(node, SliderControl):
-            try:
-                value = node.GetCachedPropertyValue(PropertyId.RangeValueValueProperty)
-                minimum = node.GetCachedPropertyValue(PropertyId.RangeValueMinimumProperty)
-                maximum = node.GetCachedPropertyValue(PropertyId.RangeValueMaximumProperty)
-                if value is not None:
-                    metadata['value'] = round(value, 2)
-                if minimum is not None:
-                    metadata['min'] = round(minimum, 2)
-                if maximum is not None:
-                    metadata['max'] = round(maximum, 2)
-            except Exception:
-                pass
+            for key, prop in (("value", PropertyId.RangeValueValueProperty),
+                              ("min", PropertyId.RangeValueMinimumProperty),
+                              ("max", PropertyId.RangeValueMaximumProperty)):
+                with self._optional_metadata(key):
+                    value = node.GetCachedPropertyValue(prop)
+                    if value is not None:
+                        if not isinstance(value, (float, int)):
+                            raise ValueError("UIA returned a non-numeric range value")
+                        metadata[key] = round(value, 2)
+
+        if self.metadata_misses != previous_misses:
+            self.partial_metadata_nodes += 1
         return metadata, word_elements
 
     def _is_interactive_control(self, node: Control, control_type_name: str, is_browser: bool,

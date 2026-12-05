@@ -26,6 +26,40 @@ def make_box(left: int, top: int, right: int, bottom: int):
     )
 
 
+@pytest.mark.parametrize("flag", [True, None])
+def test_sensitive_or_unknown_field_omits_value_and_words(tree_instance, flag):
+    from actilo.uia import EditControl
+
+    node = MagicMock(spec=EditControl)
+    node.CachedHelpText = ""
+    node.CachedIsPassword = flag
+    tree_instance.include_words = True
+    metadata, words = tree_instance._read_interactive_metadata(node, False, "", False)
+    assert "value" not in metadata and words == []
+    node.GetCachedPropertyValue.assert_not_called()
+    node.GetAllWordBoundingBoxes.assert_not_called()
+    assert tree_instance.partial_metadata_nodes == (flag is None)
+
+
+def test_one_missing_range_field_keeps_other_values_and_counts_one_element(tree_instance):
+    from actilo.uia import PropertyId, SliderControl
+
+    def read(prop):
+        if prop == PropertyId.RangeValueValueProperty:
+            raise OSError("provider unavailable")
+        return 0.0 if prop == PropertyId.RangeValueMinimumProperty else 100.0
+
+    node = MagicMock(spec=SliderControl)
+    node.CachedHelpText = ""
+    node.GetCachedPropertyValue.side_effect = read
+    metadata, _ = tree_instance._read_interactive_metadata(node, True, "", False)
+    assert metadata == {"has_focused": True, "min": 0, "max": 100}
+    assert tree_instance.metadata_misses == tree_instance.partial_metadata_nodes == 1
+    node.GetCachedPropertyValue.side_effect = TypeError("application bug")
+    with pytest.raises(TypeError, match="application bug"):
+        tree_instance._read_interactive_metadata(node, False, "", False)
+
+
 class TestAppNameCorrection:
     def test_progman(self, tree_instance):
         assert tree_instance.app_name_correction("Progman") == "Desktop"
