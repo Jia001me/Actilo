@@ -75,14 +75,10 @@ def register(mcp, *, get_desktop, get_analytics):
     @tool(
         "App",
         description=(
-            "Open/start/launch applications and manage real windows. Keywords: open, start, launch, "
-            "program, application, window, foreground, focus, resize, minimize, maximize, close. Modes: "
-            "'launch' (Start Menu name or a program on PATH such as notepad/calc/mspaint; waits for the "
-            "app's window and reports its title and handle), 'launch_executable' (exactly one executable "
-            "path with separated argv and optional cwd), 'switch' (bring a window to the foreground, "
-            "verified), 'resize' (window_loc/window_size), 'minimize', 'maximize', 'restore', 'close' "
-            "(polite WM_CLOSE like clicking X -- the app may ask to save; confirm with the user first "
-            "if work could be lost). Target a window by name (title/process) or exactly by handle."
+            "Launch a Start Menu or PATH program and report its window title and handle. launch_executable takes a "
+            "path, separate args and optional cwd. Address a window by title, process or handle to switch to it "
+            "(verified foreground), resize, minimize, maximize, restore or close. Confirm with the user before "
+            "closing a window that may contain unsaved work."
         ),
         access="write",
         analytics="App-Tool",

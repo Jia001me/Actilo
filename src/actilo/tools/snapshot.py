@@ -30,7 +30,13 @@ def register(mcp, *, get_desktop, get_analytics):
 
     @tool(
         'Snapshot',
-        description="Inspect the live UI of real windows. Keywords: screenshot, screen capture, see screen, observe, look, inspect, UI elements, what's on screen. Captures focused/opened windows, interactive elements (buttons, text fields, links, menus with coordinates) and scrollable areas; every element carries a #N label usable as label= in Click/Type/Scroll/Move or target= in Act (labels are re-located live before use, so they survive window moves). Set window='title', a process name like 'notepad', or a handle to capture only that window (much faster, recommended). Set use_vision=True to include a screenshot with cursor highlight; use_annotation=False for a clean screenshot without boxes. Set use_ui_tree=False for a screenshot-only capture. Set width_reference_line/height_reference_line to overlay a grid (vision only). Set use_dom=True for browser page content instead of browser UI. Set use_words=True to also list every word of text fields/documents as clickable 'word' nodes (off by default: in editors it floods the element budget). Set display=[0] or [0,1] to limit to zero-based displays. For a quick targeted lookup of one control prefer Find.",
+        description=(
+            "Inspect windows, interactive controls and scroll areas. Scope window by title, process or handle for speed. "
+            "Pass a #N label to Click/Type/Move/Scroll or Act. use_vision adds a screenshot, use_annotation=False hides "
+            "boxes and use_ui_tree=False skips the tree. Grid lines require vision. display takes zero-based monitor IDs. "
+            "use_dom reads browser content. use_words adds clickable word boxes and can exhaust the element budget. "
+            "Use Find for one control."
+        ),
         access="read",
         analytics="State-Tool",
     )

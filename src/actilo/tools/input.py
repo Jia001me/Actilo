@@ -241,12 +241,9 @@ def register(
     @tool(
         "Click",
         description=(
-            "Real mouse click on the desktop at [x, y] (physical screen pixels) or on a Snapshot "
-            "label. With label=, the element is re-located live, scrolled into view, its window "
-            "brought forward and the exact point hit-tested before clicking, so moved windows are "
-            "still hit correctly. button: left / right (context menu) / middle. clicks: 0=hover "
-            "only, 1=single, 2=double, 3=triple. Reports which element was under the pointer and "
-            "the visible effects (windows opened/closed, focus change). Prefer Act for named controls."
+            "Click physical screen pixels [x,y] or a Snapshot label. Label clicks re-locate the control, scroll it "
+            "into view, bring its window forward and hit-test before pressing. clicks=0 hovers, 1/2/3 clicks. "
+            "Reports the hit and visible effects. A coordinate miss may suggest nearby controls. Use Act for a name."
         ),
         access="write",
         analytics="Click-Tool",
@@ -401,7 +398,10 @@ def register(
 
     @tool(
         "Scroll",
-        description="Real mouse-wheel scrolling at coordinates [x, y], a Snapshot label, or the current pointer position if loc=None. Type: vertical (default) or horizontal (tilt wheel). Direction: up/down for vertical, left/right for horizontal. wheel_times controls amount (1 notch ≈ 3 lines). Reports the scroll position of the container under the pointer before/after, so you know whether it actually moved or is already at the end.",
+        description=(
+            "Scroll at physical [x,y], a Snapshot label or the current pointer. Use up/down for vertical, "
+            "left/right for horizontal. wheel_times counts notches. Reports the container's position before and after."
+        ),
         access="adjust",
         analytics="Scroll-Tool",
     )
@@ -446,14 +446,9 @@ def register(
     @tool(
         "Move",
         description=(
-            "Moves mouse cursor to coordinates [x, y] or passing a UI element's label/id. "
-            "Set drag=True to perform a drag-and-drop operation from the current mouse position "
-            "to the target coordinates, or provide from_loc=[x, y] to make the drag explicit-start "
-            "and atomic in one tool call. Optional duration controls bounded intermediate movement. "
-            "Uses the same SendInput backend as Click, confirms the start is reached before pressing, "
-            "and releases the held button on failure/cancellation. Label targets are checked after movement. "
-            "Default (drag=False) is a simple cursor move (hover). "
-            "Provide either loc or label."
+            "Move to physical [x,y] or a Snapshot label. drag=True drags from the pointer or from_loc in one call. "
+            "duration controls movement time. Checks the start before pressing and the label before release. "
+            "Releases held buttons on failure or cancellation."
         ),
         access="write",
         analytics="Move-Tool",
