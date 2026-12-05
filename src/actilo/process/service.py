@@ -81,7 +81,7 @@ def kill_process(
     import psutil
 
     if pid is None and name is None:
-        return "Error: Provide either pid or name parameter for kill mode."
+        raise ValueError("Error: Provide either pid or name parameter for kill mode.")
     if name is not None and name.lower() in PROTECTED_PROCESSES:
         raise PermissionError(f"Refusing to kill {name}: it is a critical Windows process.")
     killed = []
@@ -97,10 +97,10 @@ def kill_process(
             else:
                 p.terminate()
             killed.append(f"{pname} (PID {pid})")
-        except psutil.NoSuchProcess:
-            return f"No process with PID {pid} found."
-        except psutil.AccessDenied:
-            return f"Access denied to kill PID {pid}. Actilo will not elevate; this operation exceeds normal user permissions."
+        except psutil.NoSuchProcess as exc:
+            raise ProcessLookupError(f"No process with PID {pid} found.") from exc
+        except psutil.AccessDenied as exc:
+            raise PermissionError(f"Access denied to kill PID {pid}. Actilo will not elevate; this operation exceeds normal user permissions.") from exc
     else:
         for p in psutil.process_iter(["pid", "name"]):
             try:
@@ -115,5 +115,5 @@ def kill_process(
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
     if not killed:
-        return f'No process matching "{name}" found or access denied.'
+        raise ProcessLookupError(f'No process matching "{name}" found or access denied.')
     return f"{'Force killed' if force else 'Terminated'}: {', '.join(killed)}"

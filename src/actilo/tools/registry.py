@@ -27,22 +27,19 @@ def register(mcp, *, get_desktop, get_analytics):
         type: RegistryType = 'String',
         ctx: Context = None,
     ) -> str:
-        try:
-            if mode == 'get':
-                if name is None:
-                    return 'Error: name parameter is required for get mode.'
-                return registry.get_value(path=path, name=name)
-            elif mode == 'set':
-                if name is None:
-                    return 'Error: name parameter is required for set mode.'
-                if value is None:
-                    return 'Error: value parameter is required for set mode.'
-                return registry.set_value(path=path, name=name, value=value, reg_type=type)
-            elif mode == 'delete':
-                return registry.delete_entry(path=path, name=name)
-            elif mode == 'list':
-                return registry.list_key(path=path)
-            else:
-                return 'Error: mode must be "get", "set", "delete", or "list".'
-        except Exception:
-            raise
+        if mode == 'get':
+            if name is None:
+                raise ValueError('Error: name parameter is required for get mode.')
+            return registry.get_value(path=path, name=name)
+        elif mode == 'set':
+            if name is None:
+                raise ValueError('Error: name parameter is required for set mode.')
+            if value is None:
+                raise ValueError('Error: value parameter is required for set mode.')
+            return registry.set_value(path=path, name=name, value=value, reg_type=type)
+        elif mode == 'delete':
+            return registry.delete_entry(path=path, name=name)
+        elif mode == 'list':
+            return registry.list_key(path=path)
+        else:
+            raise ValueError('Error: mode must be "get", "set", "delete", or "list".')

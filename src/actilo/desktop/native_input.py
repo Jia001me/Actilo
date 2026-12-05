@@ -410,6 +410,17 @@ def drag(
     return end
 
 
+def scroll_notches(axis: str, direction: str, count: int) -> int:
+    if axis not in ("vertical", "horizontal"):
+        raise ValueError('Invalid type. Use "horizontal" or "vertical".')
+    directions = ("up", "down") if axis == "vertical" else ("right", "left")
+    if direction not in directions:
+        raise ValueError(f'Invalid direction for {axis}. Use "{directions[0]}" or "{directions[1]}".')
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 50:
+        raise ValueError("wheel_times must be an integer between 1 and 50")
+    return count if direction == directions[0] else -count
+
+
 def wheel(notches: int, horizontal: bool = False, interval: float = 0.03, *,
           before_wheel: Callable[[int, int], None] | None = None) -> None:
     """Scroll by ``notches`` wheel detents. Vertical: positive = up. Horizontal: positive = right."""

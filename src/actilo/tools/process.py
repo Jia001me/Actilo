@@ -28,12 +28,9 @@ def register(mcp, *, get_desktop, get_analytics):
         force: bool | str = False,
         ctx: Context = None,
     ) -> str:
-        try:
-            if mode == "list":
-                return process.list_processes(name=name, sort_by=sort_by, limit=limit)
-            elif mode == "kill":
-                return process.kill_process(name=name, pid=pid, force=truthy(force))
-            else:
-                return 'Error: mode must be either "list" or "kill".'
-        except Exception:
-            raise
+        if mode == "list":
+            return process.list_processes(name=name, sort_by=sort_by, limit=limit)
+        elif mode == "kill":
+            return process.kill_process(name=name, pid=pid, force=truthy(force))
+        else:
+            raise ValueError('Error: mode must be either "list" or "kill".')
