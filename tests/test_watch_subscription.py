@@ -53,3 +53,16 @@ def test_subscription_limit_is_bounded():
         hub.subscribe("client")
     with pytest.raises(RuntimeError):
         hub.subscribe("client")
+
+
+def test_timed_subscription_keeps_receipt_times_private_and_preserves_bursts():
+    hub = SubscriptionHub()
+    normal = hub.subscribe("watch", 12)
+    timed = hub.subscribe("benchmark", 12, timed=True)
+    for _ in range(2):
+        hub.publish("structure", 12, source="window_opened")
+    plain, _ = hub.drain(normal)
+    measured, _ = hub.drain(timed)
+    assert len(plain) == 1 and "received" not in plain[0] and "source" not in plain[0]
+    assert len(measured) == 2 and measured[0]["received"] <= measured[1]["received"]
+    assert measured[0]["source"] == "window_opened"

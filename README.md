@@ -57,10 +57,10 @@ mode = "pointer"
 
 ### 第五批：自然移动与动态目标（1.6.0）
 
-第五批的物理鼠标默认采用 `natural` 控制器：根据距离和目标大小选择约 0.12–0.8 秒的移动时间，使用五次平滑速度曲线，接近目标时减速。控制器以 90 Hz 为调度目标，实际频率取决于 Windows、UIA provider 和机器负载；空间路径默认直线，不加入随机抖动。显式拖拽 duration 仍控制该段移动时长。
+物理鼠标默认采用 `natural` 控制器。默认 `balanced` 档根据距离和目标大小选择 0.04–0.28 秒的计划移动时间，使用五次平滑曲线在接近目标时减速。控制器以 90 Hz 为调度目标，实际频率取决于 Windows、UIA provider 和机器负载。显式拖拽时长由 `duration` 控制。
 
 - **本地反馈与目标跟踪**：读取实际光标位置，容许输入队列的短暂投递延迟，再对残余误差进行有限修正。有控件身份的目标使用 UIA/窗口变化事件唤醒刷新，并以约 100 毫秒的定向回读兜底；移动后再强制复核。目标移动会调整路径，替换、隐藏、禁用或持续不稳定时停止，最多三次重新规划。此过程不请求截图，也不需要模型逐帧指挥。
-- **悬停与按压**：悬停默认等待 400 毫秒；普通点击到达后短暂稳定，再以约 50 毫秒的按压完成一次点击。悬停等待是有上限的停留，不保证每个应用都会显示菜单或提示。
+- **悬停与按压**　悬停默认停留 400 毫秒。普通点击在 `balanced` 档到达后停留 15 毫秒，按住 25 毫秒。每次按下前复核已指定的控件目标。
 - **外部输入接管**：鼠标手势期间，通过独立消息线程监听外部鼠标/键盘输入，保留用户输入，停止本次后续输入并清理本次按住的按钮。当前客户端会话暂停，Session.pointer_interruption 返回原因。核对已经发生的结果，等待用户明确继续后再调用 `Session(operation="resume")`；客户端不应自行抢回控制。输入标记用于区分本服务事件，不是安全边界，也不把其他软件注入误称为硬件操作。
 - **可核对的运行记录**：桌面 Execute.dispatch.motion 返回 style、elapsed_ms、samples、replans、max_feedback_error_px、stop_reason、human_takeover、window_events；Session.last_pointer_motion 也提供最近一次记录。max_feedback_error_px 是命令与回读之间的最大差异，包含投递延迟，不等于最终点击误差；业务结果仍需要 expected / Verify。
 
@@ -141,6 +141,8 @@ profile 只决定公布哪些工具，不授予额外权限。精简 profile 的
 画布上的小目标可以分两次定位。例如同一窗口的整帧为 1600×1000 物理像素，第一次 `Visual(window=..., fallback_reason="canvas", max_width=800)` 返回 800×500 图。图上框出的 `[300,150,400,200]` 对应原图的 `region=[600,300,800,400]`。第二次用相同窗口和第一次返回的 `capture_backend`，传这个 `region` 和 `max_width=200` 得到 200×100 原像素图。若目标在局部图的 (90,45)，使用 `Execute(mode="visual", action="click", target=<第二次返回的 target>, value="[90,45]")`。实际换算分别取整帧 `desktop_bounds` 的宽高除以返回的 `image_size`，区域坐标从原图左上角起算。窗口移动或大小改变后重新取整图。
 
 `Session.coordinate_clicks.outcomes` 只统计本会话实际发出的裸坐标点击。`on_control` 表示原点落在可操作控件上。`would_snap` 表示点击前在 8 个物理像素内找到唯一可命中的候选。`multiple_candidates`、`no_candidate`、`incomplete`、`unidentified` 分别表示多候选、无候选、扫描证据不完整、原点无法归类。所有点击继续使用原坐标。统计只保存各类次数，目标是否符合用户意图需要单独核对。
+
+`uv run --extra dev python scripts/bench_settle.py --speed turbo --samples 12` 在自己的 Win32 窗口交替测量静止状态和一次标题变更。报告给出收到名称变更事件的次数、首次读回变化的时间以及事件与读回的时间差。负值表示事件先到。这个基准只修改夹具标题，键盘和鼠标始终可用。动作工具的结果继续由状态回读决定。
 
 ### 操作授权与升级迁移
 
