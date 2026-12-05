@@ -80,8 +80,22 @@ def test_benchmark_fixture(app, call, benchmark_run, monkeypatch):
             if name == "Type":
                 assert app.wait_for(lambda e: e.get("control") == "name" and e.get("value", "").endswith("x"), mark)
             rows[name].append((elapsed, stages))
+    # Keep the timed label/keyboard sequence comparable to previous baselines.
+    # Measure raw-coordinate accuracy separately against the application's click log.
+    point = app.center("save")
+    session = runtime.session("local")
+    initial_counts = session.click_outcomes.copy()
+    coordinate_hits = 0
+    for _ in range(options.samples):
+        assert_foreground_owned(pids)
+        assert_point_owned(*point, pids)
+        mark = app.mark()
+        call("Click", loc=list(point))
+        coordinate_hits += int(bool(app.wait_for(lambda e: e.get("control") == "save", mark)))
     report.update(speed=options.speed, samples=options.samples, python=platform.python_version(),
                   click_hits=hits, click_attempts=options.samples, tools={},
+                  coordinate_click_hits=coordinate_hits, coordinate_click_attempts=options.samples,
+                  coordinate_shadow=dict(session.click_outcomes - initial_counts),
                   pointer_check=displays)
     for name, samples in rows.items():
         times = sorted(row[0] for row in samples)
@@ -91,4 +105,4 @@ def test_benchmark_fixture(app, call, benchmark_run, monkeypatch):
             "stage_p50_ms": {key: round(statistics.median(s.get(key, 0) for _, s in samples), 2)
                              for key in ("authorization", "glide", "hit_test", "settle")},
         }
-    assert hits == options.samples and all(d["max_error_px"] == 0 for d in displays), report
+    assert hits == coordinate_hits == options.samples and all(d["max_error_px"] == 0 for d in displays), report
