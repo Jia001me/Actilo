@@ -6,6 +6,8 @@ logger = logging.getLogger(__name__)
 
 PROFILES = {
     "full": None,
+    "fast": frozenset({"Snapshot", "Find", "Act", "Click", "Type", "Move", "Scroll", "Shortcut",
+                       "Wait", "App", "Clipboard", "Session", "RequestApproval"}),
     "ui-core": frozenset({"Observe", "Execute", "Verify", "Watch", "Session", "RequestApproval",
                           "Visual", "DisplayInventory", "App", "Wait", "WaitFor", "Find"}),
     "browser": frozenset({"Browser", "Observe", "Session", "RequestApproval", "Wait"}),

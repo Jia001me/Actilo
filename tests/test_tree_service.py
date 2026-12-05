@@ -160,10 +160,6 @@ class TestTreeTraversal:
             "actilo.tree.service.CachedControlHelper.get_cached_children",
             lambda node, cache_request: [],
         )
-        monkeypatch.setattr(
-            "actilo.tree.service.random_point_within_bounding_box",
-            lambda node, scale_factor: (60, 35),
-        )
         monkeypatch.setattr("actilo.tree.service.AccessibleRoleNames", {43: "PushButton"})
 
         interactive_nodes = []
@@ -220,8 +216,7 @@ def _make_pane_parent() -> MagicMock:
     parent.CachedIsEnabled = True
     parent.CachedIsKeyboardFocusable = False
     parent.CachedName = ""
-    # Disable the scrollable-container branch — irrelevant to this test and
-    # would otherwise call random_point_within_bounding_box on an unconfigured mock.
+    # This parent has no scroll provider.
     parent.GetCachedPattern.return_value = None
     return parent
 
@@ -263,6 +258,21 @@ class TestElementBudgetStopsTraversal:
         assert len(interactive_nodes) == 3
         assert tree_instance.element_budget.truncated is True
         assert tree_instance.element_budget.count == 3
+
+    def test_scrollable_interactive_document_has_one_deterministic_entry_at_limit_one(self, tree_instance, monkeypatch):
+        doc = _make_button_child("Document", 20)
+        doc.CachedControlTypeName, doc.CachedLocalizedControlType = "DocumentControl", "document"
+        doc.GetCachedPattern.return_value.VerticallyScrollable = True
+        doc.GetCachedPattern.return_value.VerticalScrollPercent = 0.0
+        doc.GetCachedPattern.return_value.HorizontallyScrollable = False
+        monkeypatch.setattr(tree_instance, "_is_interactive_control", lambda *a: True)
+        monkeypatch.setattr(tree_instance, "_read_interactive_metadata", lambda *a: ({}, []))
+        monkeypatch.setattr("actilo.tree.service.CachedControlHelper.get_cached_children", lambda *a: [])
+        tree_instance.element_budget = TreeElementBudget(limit=1)
+        interactive, scrollable = [], []
+        tree_instance.tree_traversal(doc, Rect(0, 0, 100, 100), "Fixture", False, interactive, scrollable)
+        assert not interactive and len(scrollable) == 1
+        assert (scrollable[0].center.x, scrollable[0].center.y) == (40, 35)
 
     def test_all_elements_captured_when_under_budget(self, tree_instance, monkeypatch):
         parent = _make_pane_parent()

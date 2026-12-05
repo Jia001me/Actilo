@@ -4,6 +4,7 @@ import asyncio
 import sys
 
 import click
+from actilo.infrastructure.profiles import PROFILES
 
 
 @click.command("doctor")
@@ -38,7 +39,7 @@ def connectors_command(output: str | None, probe: bool) -> None:
 
 
 @click.command("manifest")
-@click.option("--profile", type=click.Choice(["full", "ui-core", "browser"]), default="full")
+@click.option("--profile", type=click.Choice(tuple(PROFILES)), default="full")
 @click.option("--output", required=True, type=click.Path(dir_okay=False))
 def manifest_command(profile: str, output: str) -> None:
     """Generate fixed static responses using the active FastMCP/MCP generation."""

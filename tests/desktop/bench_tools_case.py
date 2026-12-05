@@ -4,6 +4,7 @@ import math
 import platform
 import statistics
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import win32api
@@ -47,8 +48,10 @@ def check_displays(app):
     return results
 
 
-def test_benchmark_fixture(app, call, benchmark_run):
+def test_benchmark_fixture(app, call, benchmark_run, monkeypatch):
     options, report = benchmark_run
+    runtime = get_runtime()
+    monkeypatch.setattr(runtime, "motion", replace(runtime.motion, speed=options.speed))
     pids = {app.pid}
     window = str(app.hwnd)
     call("App", mode="switch", handle=app.hwnd)

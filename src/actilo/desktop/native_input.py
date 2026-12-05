@@ -410,11 +410,14 @@ def drag(
     return end
 
 
-def wheel(notches: int, horizontal: bool = False, interval: float = 0.03) -> None:
+def wheel(notches: int, horizontal: bool = False, interval: float = 0.03, *,
+          before_wheel: Callable[[int, int], None] | None = None) -> None:
     """Scroll by ``notches`` wheel detents. Vertical: positive = up. Horizontal: positive = right."""
     flag = MOUSEEVENTF_HWHEEL if horizontal else MOUSEEVENTF_WHEEL
     step = WHEEL_DELTA if notches > 0 else -WHEEL_DELTA
     for _ in range(abs(int(notches))):
+        if before_wheel is not None:
+            before_wheel(*cursor_position())
         _send([_mouse(flag, data=step)])
         _wait(interval)
 

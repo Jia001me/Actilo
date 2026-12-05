@@ -1,10 +1,9 @@
 from __future__ import annotations
 from actilo.uia import Control, ComboBoxControl, DocumentControl, CheckBoxControl, EditControl, ButtonControl, SliderControl, ScrollPattern, WindowControl, ImageControl, Rect, ExpandCollapseState, ToggleState, PatternId, PropertyId, AccessibleRoleNames, TreeScope, ControlFromHandle, UIADeadElementError, from_com_error
 from actilo.tree.config import INTERACTIVE_CONTROL_TYPE_NAMES, DOCUMENT_CONTROL_TYPE_NAMES, INFORMATIVE_CONTROL_TYPE_NAMES, DEFAULT_ACTIONS, INTERACTIVE_ROLES, THREAD_MAX_RETRIES, STRUCTURAL_CONTROL_TYPE_NAMES
-from actilo.tree.views import TreeElementNode, ScrollElementNode, TextElementNode, Center, BoundingBox, TreeState, SemanticNode, _prune_structural, _reverse_children_order
+from actilo.tree.views import TreeElementNode, ScrollElementNode, TextElementNode, BoundingBox, TreeState, SemanticNode, _prune_structural, _reverse_children_order
 from actilo.tree.cache_utils import CacheRequestFactory, CachedControlHelper
 from actilo.tree.budget import TreeElementBudget, resolve_max_tree_elements
-from actilo.tree.utils import random_point_within_bounding_box
 from actilo.tree import ia2 as ia2_traversal
 from typing import TYPE_CHECKING,Optional,Any
 from time import sleep,perf_counter
@@ -391,9 +390,10 @@ class Tree:
         try:
             scroll_pattern:ScrollPattern=node.GetCachedPattern(PatternId.ScrollPattern, True)
             if scroll_pattern and scroll_pattern.VerticallyScrollable:
-                box = node.CachedBoundingRectangle
-                x,y=random_point_within_bounding_box(node=node,scale_factor=0.8)
-                center = Center(x=x,y=y)
+                box = BoundingBox.from_bounding_rectangle(node.CachedBoundingRectangle)
+                if box.width <= 0 or box.height <= 0:
+                    return False
+                center = box.get_center()
                 name = node.CachedName
                 automation_id = node.CachedAutomationId
                 localized_control_type = node.CachedLocalizedControlType
@@ -405,11 +405,12 @@ class Tree:
                 metadata['vertical_scroll_percent']=round(scroll_pattern.VerticalScrollPercent,2) if scroll_pattern.VerticallyScrollable else 0
 
                 sem_scroll_name = name.strip() or automation_id or localized_control_type.capitalize() or "''"
-                self.element_budget.try_consume()
+                if not self.element_budget.try_consume():
+                    return False
                 scrollable_nodes.append(ScrollElementNode(**{
                     'name':sem_scroll_name,
                     'control_type':localized_control_type.title(),
-                    'bounding_box':BoundingBox.from_bounding_rectangle(box),
+                    'bounding_box':box,
                     'center':center,
                     'window_name':window_name,
                     'metadata':metadata
@@ -421,12 +422,12 @@ class Tree:
                         name=sem_scroll_name,
                         window_name=window_name,
                         center=center,
-                        bounding_box=BoundingBox.from_bounding_rectangle(box),
+                        bounding_box=box,
                         metadata=dict(metadata),
                     ))
                     semantic_added = True
-        except Exception:
-            pass
+        except (COMError, OSError, AttributeError, TypeError, ValueError) as exc:
+            logger.debug("Skipping unavailable scroll metadata in %s: %s", window_name, type(exc).__name__)
         return semantic_added
 
     def _read_interactive_metadata(self, node: Control, is_focused: bool, accelerator_key: str,
@@ -670,7 +671,8 @@ class Tree:
                                     'window_name':window_name,
                                     'metadata':metadata
                                 })
-                                self.element_budget.try_consume()
+                                if not self.element_budget.try_consume():
+                                    return
                                 dom_interactive_nodes.append(tree_node)
                                 self._dom_correction(node, dom_interactive_nodes, window_name)
                                 self._append_word_nodes(word_elements, self.dom_bounding_box, window_name, dom_interactive_nodes)
@@ -686,7 +688,8 @@ class Tree:
                                         'window_name':window_name,
                                         'metadata':metadata
                                     })
-                                    self.element_budget.try_consume()
+                                    if not self.element_budget.try_consume():
+                                        return
                                     interactive_nodes.append(tree_node)
                                     if current_semantic_node is not None:
                                         current_semantic_node.add_child(SemanticNode(
@@ -722,7 +725,8 @@ class Tree:
                          if is_text:
                              if is_browser and is_dom:
                                  name = node.CachedName
-                                 self.element_budget.try_consume()
+                                 if not self.element_budget.try_consume():
+                                     return
                                  dom_informative_nodes.append(TextElementNode(
                                      text=name.strip(),
                                  ))

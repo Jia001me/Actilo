@@ -135,6 +135,18 @@ class TestMouse:
         flags = [(batch[0].u.mi.dwFlags, ctypes_signed(batch[0].u.mi.mouseData)) for batch in sent]
         assert flags == [(ni.MOUSEEVENTF_WHEEL, -120), (ni.MOUSEEVENTF_WHEEL, -120), (ni.MOUSEEVENTF_HWHEEL, 120)]
 
+    def test_wheel_stops_before_first_detent_off_the_pinned_target(self, sent, monkeypatch):
+        positions = iter([(20, 30), (21, 30)])
+        monkeypatch.setattr(ni, "cursor_position", lambda: next(positions))
+
+        def guard(x, y):
+            if (x, y) != (20, 30):
+                raise ni.InputBlockedError("target moved")
+
+        with pytest.raises(ni.InputBlockedError, match="target moved"):
+            ni.wheel(3, before_wheel=guard)
+        assert len(sent) == 1
+
     def test_drag_always_releases_the_button(self, monkeypatch, sent):
         monkeypatch.setattr(ni, "cursor_position", lambda: (1, 1))
         calls = []

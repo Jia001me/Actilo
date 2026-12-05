@@ -30,7 +30,7 @@ def test_manifest_content_cannot_choose_the_output_path(tmp_path, monkeypatch):
     assert not (tmp_path.parent / "escaped.json").exists()
 
 
-@pytest.mark.parametrize("profile", ["full", "ui-core", "browser"])
+@pytest.mark.parametrize("profile", PROFILES)
 async def test_catalog_contains_complete_schema_and_matches_its_profile(profile):
     manifest = await export_manifest({"manifest_version": "0.4"}, profile)
     responses = manifest["_meta"]["com.microsoft.windows"]["static_responses"]

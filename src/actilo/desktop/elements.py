@@ -770,7 +770,8 @@ def children_named(container: Element, name: str | None, limit: int = 50) -> lis
 
 def walk_bounded(window: TopWindow, *, limit: int, max_depth: int,
                  include_offscreen: bool = False, root_element: Element | None = None,
-                 strategy: str = "bounded", metrics: dict | None = None) -> tuple[list[Element], bool, list[str]]:
+                 strategy: str = "bounded", metrics: dict | None = None,
+                 time_budget: float = 5.0) -> tuple[list[Element], bool, list[str]]:
     """Breadth-first cached traversal with an explicit depth, output and time budget."""
     from collections import deque
 
@@ -787,7 +788,7 @@ def walk_bounded(window: TopWindow, *, limit: int, max_depth: int,
     found, diagnostics = [], []
     scanned, truncated = 0, False
     started = time.monotonic()
-    deadline = started + 5.0
+    deadline = started + time_budget
     provider_calls, cache_hits = 0, 0
     while queue:
         raw, depth, has_cached_children = queue.popleft()
@@ -1372,21 +1373,20 @@ def describe_changes(before: Observation, after: Observation) -> list[str]:
     return changes
 
 
-_DEFAULT_SETTLE_MS = 150.0
-
-
 def settle_seconds() -> float:
     """Quiet window an action waits for visible side effects before reporting "none".
 
-    ``ACTILO_SETTLE_MS`` (0..2000, default 150) tunes the trade-off: lower is faster, higher
-    catches slower dialogs. A change that does show up ends the wait immediately.
+    ACTILO_SETTLE_MS (0..2000) overrides the speed preset for slow dialogs.
     """
+    from actilo.desktop.pointer_motion import current_timing
+
+    default = current_timing().quiet_ms
     try:
-        value = float(os.getenv("ACTILO_SETTLE_MS", _DEFAULT_SETTLE_MS))
+        value = float(os.getenv("ACTILO_SETTLE_MS", default))
     except ValueError:
-        value = _DEFAULT_SETTLE_MS
+        value = default
     if value != value:  # NaN
-        value = _DEFAULT_SETTLE_MS
+        value = default
     return max(0.0, min(2000.0, value)) / 1000.0
 
 
