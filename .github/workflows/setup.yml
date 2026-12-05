@@ -51,7 +51,10 @@ jobs:
         run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/build_setup.py --with-capture --with-ocr
       - name: Verify pointer and keyboard input on the release desktop
         shell: pwsh
-        run: ./scripts/release_gate.ps1
+        run: |
+          foreach ($speed in 'careful', 'balanced', 'fast', 'turbo') {
+              ./scripts/release_gate.ps1 -Speed $speed -OutputPath "dist/setup/desktop-regression-$speed.xml"
+          }
       - name: Verify actual EXE installation and stdio connection
         shell: pwsh
         run: |
