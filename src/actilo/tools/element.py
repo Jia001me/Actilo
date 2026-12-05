@@ -201,13 +201,9 @@ def register(mcp: Any, *, get_desktop: Callable[[], Any], get_analytics: Callabl
     @tool(
         "Find",
         description=(
-            "Find controls in a REAL window by name / control type / automation id, live through "
-            "UI Automation (one fast query, no screenshot). Keywords: find button, locate field, "
-            "search element, which controls, inspect window. Returns references like e5 with type, "
-            "name, center coordinates, supported actions ([invoke,toggle,select,expand,value,range,"
-            "scroll]) and current state (value, checked, selected, expanded, disabled). window: title "
-            "text, process name ('notepad'), handle, 'taskbar', '*' for all windows; default = the "
-            "foreground window. Use the references with Act."
+            "Find a live UI Automation control by name, type or automation ID. Returns references for Act (e.g. e5), "
+            "coordinates, supported actions and current state. Defaults to the foreground window. Scope by title, "
+            "process, handle, 'taskbar', or '*' for all windows."
         ),
         access="read",
         analytics="Find-Tool",
@@ -234,19 +230,11 @@ def register(mcp: Any, *, get_desktop: Callable[[], Any], get_analytics: Callabl
     @tool(
         "Act",
         description=(
-            "Operate a REAL control the way a person would and verify the result. target: an element "
-            "reference from Find (e5), a Snapshot label (12), or the control's name ('Save'). "
-            "Actions: click / double_click / right_click / hover (real mouse, after scrolling the "
-            "control into view, bringing its window forward and hit-testing the exact point), toggle "
-            "(value on/off optional; clicks until the state matches), select (value = item name for "
-            "combo boxes / lists / tabs: opens the drop-down and clicks the item), expand / collapse, "
-            "set_value (replace text; value), type (append text; value), set_range (slider/spinner "
-            "number; value), invoke, focus, scroll_into_view. via: 'auto' (default: real mouse/keyboard "
-            "first so the app runs its own handlers, UIA pattern as fallback), 'input' (real input "
-            "only), 'uia' (UIA patterns only: works on covered windows and never moves the user's "
-            "pointer). Returns the method used, whether the new state was verified by reading the "
-            "control back, and the visible effects (windows opened/closed, focus). Keyboard text is "
-            "only sent when the control's window is confirmed in the foreground."
+            "Act on a Find reference (e5), Snapshot label (12) or control name ('Save'). Mouse actions bring the "
+            "window forward and hit-test. Keyboard input requires verified foreground. For toggle use on/off, "
+            "select takes an item name, set_value replaces text, type appends and set_range takes a number. "
+            "via='auto' tries input then UIA, 'input' requires real input and 'uia' uses native patterns even on "
+            "covered windows. Reports the method, readback and visible window or focus changes."
         ),
         access="write",
         analytics="Act-Tool",

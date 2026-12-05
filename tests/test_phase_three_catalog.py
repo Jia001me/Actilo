@@ -38,6 +38,9 @@ async def test_catalog_contains_complete_schema_and_matches_its_profile(profile)
     names = {tool["name"] for tool in responses["tools/list"]["tools"]}
     assert len(names) == 32 if profile == "full" else names == PROFILES[profile]
     assert all("inputSchema" in tool and "annotations" in tool for tool in responses["tools/list"]["tools"])
+    if profile == "fast":
+        wire_text = json.dumps(responses["tools/list"], ensure_ascii=False, separators=(",", ":"))
+        assert len(wire_text) <= 16_100
     assert responses["initialize"]["serverInfo"]["name"] == manifest["name"]
     changed = copy.deepcopy(responses)
     changed["tools/list"]["tools"][0]["inputSchema"] = {"type": "string"}
