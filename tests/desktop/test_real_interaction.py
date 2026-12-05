@@ -248,6 +248,23 @@ def test_shortcut_is_scoped_to_the_window_and_atomic(app, call):
     assert values and values[-1] == ""  # ctrl+a selected everything, backspace removed it
 
 
+def test_type_clear_refuses_when_the_click_missed_the_text_field(app, call):
+    """A click that lands on a button must not turn into Ctrl+A + Backspace on whatever has focus."""
+    nx, ny = app.center("name")
+    assert_point_owned(nx, ny, {app.pid})
+    call("Type", text="keep me", loc=[nx, ny], clear=True)
+    bx, by = app.center("save")  # a push button: focus moves there, it is not a text input
+    assert_point_owned(bx, by, {app.pid})
+    since = app.mark()
+    with pytest.raises(Exception, match="NOT_A_TEXT_FIELD"):
+        call("Type", text="oops", loc=[bx, by], clear=True)
+    time.sleep(0.3)
+    touched = [e for e in app.events(since) if e.get("control") == "name"]
+    assert touched == []  # no Ctrl+A / Backspace / typed text reached the field
+    values = [e["value"] for e in app.events() if e.get("control") == "name" and "value" in e]
+    assert values and values[-1] == "keep me"  # the field still holds exactly what it did
+
+
 def test_app_window_commands_are_verified(app, call):
     assert "(verified)" in call("App", mode="minimize", name=app.title)
     assert win32gui.IsIconic(app.hwnd)

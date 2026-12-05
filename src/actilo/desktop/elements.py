@@ -1285,6 +1285,58 @@ def focused_element() -> Element | None:
     return element_from_raw(raw)
 
 
+# Control types that never take typed text. Ctrl+A here selects a whole page/list/window, so a
+# "clear the field" request that landed on one of them must not send Ctrl+A or Backspace.
+_NON_TEXT_CONTROL_TYPES = frozenset({
+    "Button", "Hyperlink", "CheckBox", "RadioButton", "MenuItem", "TabItem", "TreeItem",
+    "ListItem", "DataItem", "Text", "Image", "Pane", "Group", "Window", "TitleBar", "ToolBar",
+    "StatusBar", "ScrollBar", "Slider", "ProgressBar", "SplitButton", "Header", "HeaderItem",
+})
+
+
+def is_non_text_focus(element: Element | None) -> bool:
+    """True only when UIA *positively* shows the focus is not an editable text control.
+
+    Unknown / unreadable focus (custom-drawn editors, remote desktops, ``None``) is never
+    classed as non-text, so those keep working exactly as before. A browser page body is a
+    ``Document`` whose ValuePattern (the URL) is read-only -- that is the case that turns
+    Ctrl+A into "select the whole page".
+    """
+    if element is None or element.password:
+        return False
+    if element.control_type in _NON_TEXT_CONTROL_TYPES:
+        return True
+    if element.control_type == "Document":
+        return element.state.get("read_only") is True
+    return False
+
+
+def wait_for_text_focus(timeout: float = 0.2) -> Element | None:
+    """The focused element, waiting briefly for focus to settle on something that takes text.
+
+    A click's focus change can land a few milliseconds after the button-up. Returns early as
+    soon as the focus is not positively non-text; otherwise returns the last element seen.
+    """
+    deadline = time.monotonic() + max(0.0, timeout)
+    focused = focused_element()
+    while is_non_text_focus(focused) and time.monotonic() < deadline:
+        time.sleep(0.03)
+        focused = focused_element()
+    return focused
+
+
+def require_text_focus(action: str) -> None:
+    """Refuse a select-all/delete sequence when the focus is positively not a text field."""
+    focused = wait_for_text_focus()
+    if is_non_text_focus(focused):
+        raise ElementError(
+            f"NOT_A_TEXT_FIELD: keyboard focus is on {focused.label}, not an editable field, so "
+            f"{action} was NOT sent (Ctrl+A there would select the whole page/list). The click did "
+            "not land in a text input: re-aim it, or use Act(action='set_value') / "
+            "Execute(action='select_text') on the field itself."
+        )
+
+
 def observe(include_focus: bool = True) -> Observation:
     focus = None
     if include_focus:
@@ -1316,26 +1368,49 @@ def describe_changes(before: Observation, after: Observation) -> list[str]:
     return changes
 
 
+_DEFAULT_SETTLE_MS = 150.0
+
+
+def settle_seconds() -> float:
+    """Quiet window an action waits for visible side effects before reporting "none".
+
+    ``ACTILO_SETTLE_MS`` (0..2000, default 150) tunes the trade-off: lower is faster, higher
+    catches slower dialogs. A change that does show up ends the wait immediately.
+    """
+    try:
+        value = float(os.getenv("ACTILO_SETTLE_MS", _DEFAULT_SETTLE_MS))
+    except ValueError:
+        value = _DEFAULT_SETTLE_MS
+    if value != value:  # NaN
+        value = _DEFAULT_SETTLE_MS
+    return max(0.0, min(2000.0, value)) / 1000.0
+
+
 def wait_for_changes(before: Observation, timeout: float = 0.5, include_focus: bool = True) -> list[str]:
-    """Poll briefly for visible consequences of an action; returns what changed."""
-    deadline = time.monotonic() + max(0.0, timeout)
-    changes: list[str] = []
+    """Poll for visible consequences of an action; returns what changed.
+
+    Returns as soon as a change is seen. When nothing changes it stops after the quiet window
+    (:func:`settle_seconds`, capped by ``timeout``) instead of always burning the full
+    ``timeout`` -- the common "nothing visible happened" case used to cost ~0.5 s per action.
+    """
+    quiet = min(max(0.0, timeout), settle_seconds())
+    started = time.monotonic()
     while True:
-        time.sleep(0.06)
-        after = observe(include_focus)
-        changes = describe_changes(before, after)
+        time.sleep(0.02)
+        changes = describe_changes(before, observe(include_focus))
         if changes:
-            time.sleep(0.1)  # let a burst of changes (dialog + focus) finish
-            changes = describe_changes(before, observe(include_focus))
-            break
-        if time.monotonic() >= deadline:
-            break
-    return changes
+            time.sleep(0.05)  # let a burst of changes (dialog + focus) finish
+            return describe_changes(before, observe(include_focus))
+        if time.monotonic() - started >= quiet:
+            return []
 
 
 def effects_line(changes: list[str]) -> str:
     if not changes:
-        return "Effects: no window, title or focus change detected (the app may update without them; check with Screenshot/Find if it matters)."
+        return (
+            f"Effects: none seen within {round(settle_seconds() * 1000)} ms "
+            "(no window, title or focus change; slow UI: use WaitFor)."
+        )
     return "Effects: " + "; ".join(changes) + "."
 
 
@@ -1516,6 +1591,7 @@ def keyboard_replace(desktop: Any, element: Element, text: str, *, clear: bool =
     window = element.window_handle or root_at(x, y)
     ensure_foreground(desktop, window)
     if clear:
+        require_text_focus("Ctrl+A / Backspace")
         native_input.press_keys("ctrl+a")
         native_input.press_keys("backspace")
     ensure_foreground(desktop, window)

@@ -22,6 +22,12 @@ WaitForCondition = Literal[
 ]
 
 
+def _is_select_all(chords: list) -> bool:
+    """True when any chord of a shortcut is exactly Ctrl+A."""
+    ctrl, key_a = 0x11, ord("A")
+    return any(chord.modifiers == (ctrl,) and chord.keys == (key_a,) for chord in chords)
+
+
 def _resolve_label(desktop: Any, label: int) -> list[int]:
     """Resolve a UI element label to the coordinates recorded by the last Snapshot."""
     require_snapshot(desktop)
@@ -501,7 +507,7 @@ def register(
         desktop = get_desktop()
         if isinstance(repeat, bool) or not isinstance(repeat, int) or not 1 <= repeat <= 100:
             raise ValueError("repeat must be an integer between 1 and 100")
-        native_input.parse_sequence(shortcut)  # validate before touching anything
+        chords = native_input.parse_sequence(shortcut)  # validate before touching anything
         target = ""
         if window:
             matches = elements.resolve_windows(window)
@@ -509,6 +515,15 @@ def register(
                 raise ValueError(f"No open window matches {window!r}. Open windows: {elements.describe_windows()}")
             elements.ensure_foreground(desktop, matches[0].handle)
             target = f' in "{matches[0].title}"'
+        select_all_warning = ""
+        if _is_select_all(chords):
+            focused = elements.focused_element()
+            if elements.is_non_text_focus(focused):
+                select_all_warning = (
+                    f"\nWARNING: focus is on {focused.label}, not a text field, so Ctrl+A selected "
+                    "the whole page/list/window. Do NOT Ctrl+C unless you want all of it; to copy one "
+                    "field use Execute(action='select_text') or read its value with Find."
+                )
         before = elements.observe()
         if repeat == 1:
             desktop.shortcut(shortcut)
@@ -516,7 +531,7 @@ def register(
             desktop.shortcut(shortcut, repeat=repeat)
         changes = elements.wait_for_changes(before, timeout=0.5)
         times = f" x{repeat}" if repeat > 1 else ""
-        return f"Pressed {shortcut}{times}{target}.\n{elements.effects_line(changes)}"
+        return f"Pressed {shortcut}{times}{target}.\n{elements.effects_line(changes)}{select_all_warning}"
 
     @tool(
         "Wait",

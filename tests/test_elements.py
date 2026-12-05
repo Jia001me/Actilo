@@ -127,7 +127,8 @@ class TestChanges:
         assert 'keyboard focus moved to Edit "File name:"' in changes
 
     def test_no_change_is_reported_honestly(self):
-        assert "no window, title or focus change detected" in el.effects_line([])
+        line = el.effects_line([])
+        assert "none seen within" in line and "no window, title or focus change" in line
 
 
 class TestToggleValues:

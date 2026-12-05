@@ -529,6 +529,10 @@ def parse_chord(spec: str) -> Chord:
         lowered = name.lower().replace(" ", "").replace("_", "")
         vk = KEY_NAMES.get(lowered)
         if vk is None and len(name) == 1:
+            if index > 0 and name.isascii() and name.isalpha():
+                # "Ctrl+A" means Ctrl+A, not Ctrl+Shift+A: with a modifier the letter's case is
+                # not a request for Shift (write "shift+" for that).
+                name = name.lower()
             vk, needs_shift = _vk_for_character(name)
             if needs_shift and VK_SHIFT not in modifiers:
                 modifiers.append(VK_SHIFT)
