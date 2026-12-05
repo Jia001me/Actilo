@@ -21,6 +21,7 @@ All functions must run on the desktop thread (see :mod:`actilo.runtime`).
 """
 
 from __future__ import annotations
+from actilo.profiling import action_stage
 
 import ctypes
 import ctypes.wintypes as wt
@@ -1022,6 +1023,7 @@ def resolve_snapshot_node(node: Any) -> Element | None:
 # --------------------------------------------------------------------------------------------
 
 
+@action_stage("hit_test")
 def hits(element: Element, x: int, y: int) -> bool:
     """True if a click at (x, y) would land on ``element`` (or one of its children)."""
     client = _client()
@@ -1068,6 +1070,7 @@ def scroll_into_view(element: Element) -> bool:
         return False
 
 
+@action_stage("hit_test")
 def prepare_for_pointer(desktop: Any, element: Element) -> tuple[int, int, Element, list[str]]:
     """Make ``element`` clickable and return a point that verifiably lands on it.
 
@@ -1138,6 +1141,7 @@ class PointerTarget:
         self.current, self.sampled_at = fresh, time.monotonic()
         return fresh
 
+    @action_stage("hit_test")
     def __call__(self, x: int, y: int) -> None:
         fresh = self._read(force=True)
         left, top, right, bottom = fresh.rect
@@ -1386,6 +1390,7 @@ def settle_seconds() -> float:
     return max(0.0, min(2000.0, value)) / 1000.0
 
 
+@action_stage("settle")
 def wait_for_changes(before: Observation, timeout: float = 0.5, include_focus: bool = True) -> list[str]:
     """Poll for visible consequences of an action; returns what changed.
 

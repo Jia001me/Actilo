@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from actilo.desktop.pointer_monitor import monitor
 from actilo.infrastructure.config import MotionSettings
+from actilo.profiling import action_stage
 
 
 _settings = contextvars.ContextVar("wmcp_pointer_settings", default=None)
@@ -151,6 +152,7 @@ def _move_event(point, screen):
     return ni._mouse(ni.MOUSEEVENTF_MOVE | ni.MOUSEEVENTF_ABSOLUTE | ni.MOUSEEVENTF_VIRTUALDESK, x, y)
 
 
+@action_stage("glide")
 def move(x, y, *, target=None, duration=None):
     from actilo.desktop import native_input as ni
 

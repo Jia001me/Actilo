@@ -7,6 +7,7 @@ import json
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from actilo.profiling import action_stage
 
 DESKTOP_TOOLS = frozenset({"Click", "Type", "Shortcut", "MultiSelect", "MultiEdit", "Act", "Execute", "Move", "Scroll", "App"})
 TRUST_TOOLS = DESKTOP_TOOLS | {"Browser", "FileSystem", "NativeAPI"}
@@ -46,6 +47,7 @@ def window_scope(hwnd: int) -> dict:
         raise PolicyBlocked("Cannot establish the target application's identity; observe again") from exc
 
 
+@action_stage("authorization")
 def scope_for_call(tool: str, arguments: dict, *, desktop, session, browser=None) -> dict:
     if tool == "Browser":
         return browser.authorization_scope(session.session_id, arguments) if browser is not None else {
@@ -149,6 +151,7 @@ class DispatchAuthorization:
     generation: int | None = None
     capability_one_use: bool = False
 
+    @action_stage("authorization")
     def check(self) -> None:
         from actilo.infrastructure.execution_security import require_standard, require_runtime_available
         require_standard()
@@ -172,6 +175,7 @@ class DispatchAuthorization:
         if self.trusted and not self.policy.trusted(self.session_id, self.tool, self.arguments, self.scope):
             raise PolicyBlocked("Scoped automatic authorization expired or was revoked")
 
+    @action_stage("authorization")
     def check_window(self, hwnd: int) -> None:
         from actilo.infrastructure.policy import PolicyBlocked
 

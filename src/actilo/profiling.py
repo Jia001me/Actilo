@@ -3,7 +3,50 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
 from time import perf_counter
+
+
+_action_times = ContextVar("actilo_action_times", default=None)
+_current_span = ContextVar("actilo_current_span", default=None)
+
+
+@contextmanager
+def measure_action():
+    """Collect exclusive milliseconds for this call, including its desktop worker."""
+    times = {}
+    token = _action_times.set(times)
+    parent = _current_span.set(None)
+    try:
+        yield times
+    finally:
+        _current_span.reset(parent)
+        _action_times.reset(token)
+
+
+def action_stage(name):
+    def decorate(func):
+        @wraps(func)
+        def measured(*args, **kwargs):
+            times = _action_times.get()
+            if times is None:
+                return func(*args, **kwargs)
+            parent = _current_span.get()
+            nested = [0.0]
+            token = _current_span.set(nested)
+            start = perf_counter()
+            try:
+                return func(*args, **kwargs)
+            finally:
+                elapsed = (perf_counter() - start) * 1000
+                _current_span.reset(token)
+                times[name] = times.get(name, 0.0) + elapsed - nested[0]
+                if parent is not None:
+                    parent[0] += elapsed
+        return measured
+    return decorate
 
 
 def snapshot_profile_enabled() -> bool:

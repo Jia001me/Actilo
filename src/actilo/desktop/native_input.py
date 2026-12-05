@@ -29,6 +29,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from actilo.profiling import action_stage
 
 # --------------------------------------------------------------------------------------------
 # Win32 structures
@@ -95,6 +96,12 @@ class INPUT(ctypes.Structure):
 
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
+# Establish physical coordinates even when imported before the UIA backend. Windows
+# preserves any DPI context already fixed by the host process or its manifest.
+if hasattr(_user32, "SetProcessDpiAwarenessContext"):
+    _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+else:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
 _user32.SendInput.argtypes = (wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
 _user32.SendInput.restype = wt.UINT
 _user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
@@ -276,6 +283,7 @@ def _ease(t: float) -> float:
     return t * t * (3 - 2 * t)  # smoothstep: gentle start and stop, like a hand
 
 
+@action_stage("glide")
 def move_to(x: int, y: int, duration: float = 0.0) -> tuple[int, int]:
     """Move the pointer to (x, y); with ``duration`` > 0 it glides there through real move events.
 
