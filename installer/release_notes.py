@@ -7,9 +7,16 @@ import time
 from installer.backend import atomic_write
 from installer.storage import ProcessLock, private_directory
 from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME
+from actilo.product import release_version
 
 TITLE = "本次更新"
-CONTENT = """Actilo v1.9.14｜修复配置写入、焦点校验与授权细节。
+CONTENT = f"""Actilo {release_version()} 本地构建
+
+交互速度可选 careful、balanced、fast 和 turbo。按标签滚动时逐次核对目标，坐标点击会显示附近可操作的控件。
+
+本版修复了 Win32 窗口截图偶发缺少文字的问题。文件、注册表等操作失败时，MCP 客户端会收到 isError，审计会记录 FAILED。
+
+此前版本的改动
 
 🛠 配置与启动
 修复 config.toml 对 Windows 路径的转义，避免写入后下次启动无法读取；auth 默认只监听本机。

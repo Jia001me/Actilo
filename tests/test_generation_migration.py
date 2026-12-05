@@ -121,10 +121,10 @@ def entry(profile, layout):
     return Configuration(profile, read_file(profile.config), layout).get()
 
 
-def prepared(tmp_path):
+def prepared(tmp_path, version="1.9.14"):
     originals = age_install(tmp_path)
-    service = build_service(tmp_path, "1.9.14")  # Same data directory: the saved setting carries it over.
-    payload = new_payload(tmp_path, "1.9.14")
+    service = build_service(tmp_path, version)  # Same data directory: the saved setting carries it over.
+    payload = new_payload(tmp_path, version)
     service.backend.source_executable = payload / CURRENT.executable
     target = tmp_path / "program"
     plan = prepare(service, target, payload / CURRENT.executable, registered=False, stop=lambda _: [])
@@ -142,8 +142,9 @@ def test_aged_fixture_really_looks_like_the_previous_generation(tmp_path):
         assert b"windows-mcp" in content and b"Actilo.exe" not in content
 
 
-def test_previous_generation_is_migrated_to_the_current_names(tmp_path):
-    service, payload, target, plan, originals = prepared(tmp_path)
+@pytest.mark.parametrize("version", ["1.9.14", "1.2.919"])
+def test_previous_generation_is_migrated_to_the_current_names(tmp_path, version):
+    service, payload, target, plan, originals = prepared(tmp_path, version)
     home, data = service.backend.home, service.backend.data
     record = SetupJournal.open(service, plan).record
     assert record["legacy"] == ["claude", "codex"] and len(record["relocated"]) == 1
@@ -163,7 +164,7 @@ def test_previous_generation_is_migrated_to_the_current_names(tmp_path):
     for key in KEYS:
         profile = service.backend.clients[key]
         state = service.detector.inspect(key)
-        assert state.status == IntegrationStatus.INSTALLED_MANAGED and state.detected_version == "1.9.14"
+        assert state.status == IntegrationStatus.INSTALLED_MANAGED and state.detected_version == version
         assert entry(profile, CURRENT) is not None and entry(profile, LEGACY) is None
         assert (profile.skill_root / CURRENT.server / "SKILL.md").is_file()
     assert (data / CURRENT.executable).is_file() and not (data / LEGACY.executable).exists()

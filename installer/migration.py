@@ -13,6 +13,7 @@ import time
 import uuid
 
 from packaging.version import Version
+from installer.distribution import uses_pre_17_installer
 
 from installer.backend import atomic_write, digest
 from installer.models import ManagerError, IntegrationStatus
@@ -368,7 +369,7 @@ def _prepare(service, target, payload, registered, stop, relocated):
         # never upgraded in place: their entries use other names than the ones installed from now on.
         legacy = [key for key in managed
                   if layout_of_receipt(service.detector.receipt(service.backend.clients[key])) != CURRENT
-                  or Version(service.detector.inspect(key).detected_version or "0") < Version("1.7.0")]
+                  or uses_pre_17_installer(service.detector.inspect(key).detected_version or "0")]
         journal.record.update(target=str(target), managed=managed, legacy=legacy, previous_install=registered,
                               obsolete_files=[str(path) for path in old_files], obsolete_registry=old_values,
                               version=service.manifest["version"], phase="backed_up", payload_sha256=file_hash(payload),

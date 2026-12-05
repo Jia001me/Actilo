@@ -5,7 +5,7 @@ description: Use the connected Actilo server to operate real Windows application
 
 # Actilo
 
-This skill supplies operating guidance for Actilo 1.9.14 (compatible actilo service). Discover the client's connected tool catalog first; if the server is missing, ask the user to finish setup or reconnect the client before attempting desktop actions.
+This skill supplies operating guidance for Actilo 1.2.919 (compatible actilo service). Discover the client's connected tool catalog first; if the server is missing, ask the user to finish setup or reconnect the client before attempting desktop actions.
 
 ## Choose the execution channel
 

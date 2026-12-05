@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>Actilo 1.9.14</h1>
+  <h1>Actilo 1.2.919</h1>
   <p>让已连接的 AI 观察、操作并核对真实 Windows 应用</p>
 </div>
 
@@ -14,7 +14,7 @@
 
 Actilo 是运行在本机的 Windows 自动化 MCP 服务。连接 Claude Code、Codex 桌面端、DeepSeek Harness、Gemini CLI、Zcode 或 Trae 后，AI 可以读取真实窗口和控件、操作应用和网页，并通过状态或文件结果核对任务。模型与 AI 客户端由你选择，本项目不提供模型账号或云端算力。
 
-**Actilo v1.9.14** 统一了 GitHub 仓库、安装程序、Python 包、命令、MCP、Skill 和环境变量的命名。新版安装器会迁移已有的受管接入。本版也修复了配置保存、窗口焦点校验和窗口树重试，并改进了终端清理及安装更新检查。[下载与校验](https://github.com/CyanQX/Actilo/releases/latest) · [完整更新日志](CHANGELOG.md)
+**Actilo 1.2.919** 是本地构建版。可选择四种交互速度，按标签滚动会复核目标，裸坐标点偏时会列出附近可操作的控件。MCP 客户端可通过 `isError` 识别文件等工具的执行错误。[完整更新日志](CHANGELOG.md)
 
 | 组成 | 负责什么 |
 |---|---|
@@ -190,12 +190,12 @@ OCR 实际识别尚未在当前验收机通过：该机无包标识、无 Tesser
 
 ### Windows x64 安装版与便携版
 
-从 [最新正式 Release](https://github.com/CyanQX/Actilo/releases/latest) 下载对应版本，核对 [SHA256SUMS.txt](https://github.com/CyanQX/Actilo/releases/download/v1.9.14/SHA256SUMS.txt)。两种格式均包含管理器、Skill、MCP 服务、Python 运行时及依赖，不必另装 Python。当前页面功能对应 v1.9.14；请在发布页核对所下载资产的版本。
+本地构建 1.2.919 的文件位于仓库的 `dist/local/1.2.919/`，同目录的 `SHA256SUMS.txt` 可用于校验下载或复制后的文件。安装版和便携版均包含管理器、Skill、MCP 服务、Python 运行时及依赖。公开发布的版本可在发行页查看。[GitHub Releases](https://github.com/CyanQX/Actilo/releases/latest)
 
 | 格式 | 文件与使用方法 | 数据位置 |
 |---|---|---|
-| [安装版下载](https://github.com/CyanQX/Actilo/releases/download/v1.9.14/Actilo_1.9.14_setup.exe) | `Actilo_1.9.14_setup.exe`；首次安装向导选择位置，后续更新显示进度页 | 新安装的服务数据在 `%LOCALAPPDATA%\Actilo`，已有安装沿用原数据目录；管理器设置在 `~/.actilo` |
-| [便携版下载](https://github.com/CyanQX/Actilo/releases/download/v1.9.14/Actilo-PortableBundle-v1.9.14-x64.zip) | `Actilo-PortableBundle-v1.9.14-x64.zip`；完整解压后运行 Actilo.exe | 程序旁 data，保存配置、日志、备份、收据、运行时与审批数据 |
+| 安装版 | 运行 `Actilo_1.2.919_setup.exe`，在首次安装向导中选择位置 | 新安装的服务数据位于 `%LOCALAPPDATA%\Actilo`，已有安装沿用原数据目录，管理器设置位于 `~/.actilo` |
+| 便携版 | 完整解压 `Actilo-PortableBundle-v1.2.919-x64.zip` 后运行 Actilo.exe | 程序旁的 data 目录保存配置、日志、备份、收据、运行时与审批数据 |
 
 **安装与接入同步：** 安装新版时会自动同步此实例已经管理的 Skill、MCP 配置与共享服务，并验证真实 stdio 连接；直接打开新版管理器也会检查并补齐版本同步。首次接入新的编程端仍在主界面选择安装。自行修改过的 Skill、外部 MCP 条目或无法确认的引用会保留，并提示使用“智能修复”核对；失败的接入更新按事务快照回滚。正在运行的旧 MCP 连接请重启对应客户端以加载新版。
 
