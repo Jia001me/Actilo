@@ -53,10 +53,10 @@ def test_move_tool_annotations_cover_drag_side_effects() -> None:
     mcp = FakeMCP()
     register(mcp, get_desktop=lambda: desktop, get_analytics=lambda: None)
 
-    annotations = mcp.tool_options["Move"]["annotations"]
+    annotations = mcp.tool_options["Move"]["annotations"].model_dump(by_alias=True)
 
-    assert annotations.destructiveHint is True
-    assert annotations.idempotentHint is False
+    assert annotations["destructiveHint"] is True
+    assert annotations["idempotentHint"] is False
 
 
 def test_move_tool_accepts_explicit_drag_start_list() -> None:
