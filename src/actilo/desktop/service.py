@@ -918,6 +918,9 @@ class Desktop:
         elif caret_position == "end":
             native_input.press_keys("end")
         if truthy(clear):
+            # A click that missed the field leaves focus on the page; Ctrl+A would then select
+            # the whole page (and Backspace can navigate back). Refuse before sending either.
+            elements.require_text_focus("Ctrl+A / Backspace")
             native_input.press_keys("ctrl+a")
             native_input.press_keys("backspace")
         if target_window:

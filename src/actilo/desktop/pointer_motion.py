@@ -32,9 +32,21 @@ def enabled():
     return settings is not None and settings.style == "natural"
 
 
+#: Pause with the pointer on the target before pressing, and how long the button stays down.
+#: Short on purpose: the feedback loop re-checks the target right before the press, so waiting
+#: longer adds latency without adding accuracy. A ``hover`` (clicks=0) still dwells ``hover_ms``.
+CLICK_DWELL_S = 0.015
+CLICK_HOLD_S = 0.025
+
+
 def travel_seconds(distance: float, width: float = 24) -> float:
-    """A bounded distance/target-size heuristic, tuned by measurement rather than noise."""
-    return min(0.8, max(0.12, 0.09 + 0.08 * math.log2(1 + distance / max(1, width))))
+    """A bounded distance/target-size heuristic (Fitts-style), deliberately brisk.
+
+    Accuracy comes from the per-sample feedback and the hit-test right before pressing, not from
+    a slow glide, so a 50 px hop is ~0.1 s and the longest sweep is capped at 0.28 s
+    (it used to be 0.22 s and 0.8 s).
+    """
+    return min(0.28, max(0.04, 0.03 + 0.045 * math.log2(1 + distance / max(1, width))))
 
 
 def ease(t):
@@ -215,7 +227,7 @@ def click(x, y, *, button="left", count=1, target=None):
     settings = _settings.get() or MotionSettings()
     with gesture(target, budget=3 + settings.hover_ms / 1000) as job:
         point = move(x, y, target=target)
-        dwell = settings.hover_ms / 1000 if count == 0 else 0.04
+        dwell = settings.hover_ms / 1000 if count == 0 else CLICK_DWELL_S
         until = time.monotonic() + dwell
         while True:
             remaining = until - time.monotonic()
@@ -236,20 +248,23 @@ def click(x, y, *, button="left", count=1, target=None):
                     until = time.monotonic() + dwell
             if not changed and remaining <= 0:
                 break
-        if target is not None:
-            target(*point)
         if count == 0:
+            if target is not None:
+                target(*point)
             return point
         gap = min(0.06, ni._user32.GetDoubleClickTime() / 5000)
         for index in range(count):
             ni._check_active()
+            # Re-verify the pinned target immediately before every press (identity, enabled,
+            # still under the pointer, not covered). One check per press: the old extra call
+            # right before this loop re-read the same UIA state a microsecond earlier.
             if target is not None:
                 target(*point)
             if ni.cursor_position() != point:
                 raise ni.InputBlockedError("INPUT_TARGET_UNREACHABLE: cursor left the target before pressing")
             ni.press(button)
             try:
-                ni._wait(0.05)
+                ni._wait(CLICK_HOLD_S)
             finally:
                 ni.release(button)
             if index + 1 < count:

@@ -70,7 +70,7 @@ def downs(sim):
 def test_duration_adapts_to_distance_and_target_width():
     assert pm.travel_seconds(800, 10) > pm.travel_seconds(100, 10)
     assert pm.travel_seconds(800, 10) > pm.travel_seconds(800, 100)
-    assert 0.12 <= pm.travel_seconds(1, 100) <= pm.travel_seconds(1e9, 1) <= 0.8
+    assert 0.04 <= pm.travel_seconds(1, 100) <= pm.travel_seconds(1e9, 1) <= 0.28
     assert pm.ease(0) == 0 and pm.ease(1) == 1
 
 
@@ -82,7 +82,7 @@ def test_natural_click_moves_real_simulated_cursor_and_holds_then_releases(simul
     assert downs(sim) == [(500, 300)]
     down = next(stamp for flags, point, stamp in sim.events if flags == ni.MOUSEEVENTF_LEFTDOWN)
     up = next(stamp for flags, point, stamp in sim.events if flags == ni.MOUSEEVENTF_LEFTUP)
-    assert up - down >= 0.049
+    assert pm.CLICK_HOLD_S - 0.001 <= up - down < 0.05  # held long enough to register, no longer
     assert trace.snapshot()["motion"]["samples"] > 10
     assert trace.snapshot()["motion"]["stop_reason"] is None
 
