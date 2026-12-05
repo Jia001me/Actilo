@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 import weakref
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -35,6 +35,7 @@ class SessionState:
     active_calls: int = 0
     pointer_interruption: str | None = None
     last_pointer_motion: dict | None = None
+    click_outcomes: Counter[str] = field(default_factory=Counter)
     lock: threading.RLock = field(default_factory=threading.RLock)
 
     def check(self, generation: int | None = None) -> None:
@@ -61,6 +62,13 @@ class SessionState:
 
 
 _bound: contextvars.ContextVar[SessionState | None] = contextvars.ContextVar("wmcp_session", default=None)
+
+
+def record_coordinate_click(outcome: str) -> None:
+    session = _bound.get()
+    if session is not None:
+        with session.lock:
+            session.click_outcomes[outcome] += 1
 
 
 class EngineRuntime:
