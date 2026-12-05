@@ -99,6 +99,12 @@ function IsLegacyVersion(Value: String): Boolean;
 var
   Major, Minor, Dot: Integer;
 begin
+  { The local 1.2.919 build uses the current Actilo layout and update protocol. }
+  if Value = '1.2.919' then
+  begin
+    Result := False;
+    Exit;
+  end;
   Dot := Pos('.', Value);
   Major := StrToIntDef(Copy(Value, 1, Dot - 1), 0);
   Delete(Value, 1, Dot);

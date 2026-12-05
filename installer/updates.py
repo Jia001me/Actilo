@@ -21,7 +21,7 @@ from packaging.version import Version
 
 from installer.backend import atomic_write
 from installer.models import ManagerError
-from installer.distribution import portable_bundle_name, setup_name, verify_portable
+from installer.distribution import portable_bundle_name, setup_name, uses_pre_17_installer, verify_portable
 from installer.bundle import BUNDLE_FILE, load as load_bundle, verify as verify_bundle, stage_support
 from installer.storage import ProcessLock, check_path, file_hash, private_directory
 from actilo.product import REPOSITORY_SLUG
@@ -58,7 +58,7 @@ class UpdateService:
                 progress(0.55, "稳定版本信息已核对")
             if Version(version) <= Version(self.version):
                 return {"available": False, "current": self.version, "latest": version}
-            if Version(self.version) < Version("1.7.0") and Version(version) >= Version("1.9.10"):
+            if uses_pre_17_installer(self.version) and Version(version) >= Version("1.9.10"):
                 from actilo.product import RELEASES, installer_name
                 return {"available": True, "current": self.version, "latest": version, "kind": "manual",
                         "url": RELEASES, "name": installer_name(version),

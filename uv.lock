@@ -15,7 +15,7 @@ constraints = [{ name = "pydantic-settings", specifier = ">=2.14.2" }]
 
 [[package]]
 name = "actilo"
-version = "1.9.14"
+version = "1.2.919"
 source = { editable = "." }
 dependencies = [
     { name = "click" },

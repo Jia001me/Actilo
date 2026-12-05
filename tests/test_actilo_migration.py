@@ -28,7 +28,7 @@ def fixture(tmp_path, old_version, keys=("codex", "claude")):
     return service, root, old
 
 
-@pytest.mark.parametrize("old_version", ["1.5.0", "1.6.0", "1.7.0", "1.8.0"])
+@pytest.mark.parametrize("old_version", ["1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.2.919"])
 def test_migration_is_atomic_version_consistent_and_keeps_unknown_files(tmp_path, old_version):
     service, payload, old = fixture(tmp_path, old_version)
     target = tmp_path / "Actilo 中文"
@@ -42,7 +42,7 @@ def test_migration_is_atomic_version_consistent_and_keeps_unknown_files(tmp_path
     from actilo.infrastructure.execution_security import require_runtime_available, InstallationInProgress
     with pytest.raises(InstallationInProgress):
         require_runtime_available(service.backend.home / ".actilo")
-    assert record["legacy"] == (["claude", "codex"] if old_version < "1.7.0" else [])
+    assert record["legacy"] == (["claude", "codex"] if old_version in {"1.5.0", "1.6.0"} else [])
     shutil.copytree(payload, target, dirs_exist_ok=True)
     result = commit(service, plan)
     require_runtime_available(service.backend.home / ".actilo")

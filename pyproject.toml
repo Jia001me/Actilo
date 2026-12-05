@@ -1,6 +1,6 @@
 [project]
 name = "actilo"
-version = "1.9.14"
+version = "1.2.919"
 description = "Actilo: MCP server that operates the real Windows desktop: genuine mouse/keyboard input and UI Automation actions, verified after every step."
 authors = [
     { name = "Jeomon George", email = "jeogeoalukka@gmail.com" }
@@ -16,6 +16,7 @@ classifiers = [
     "Operating System :: Microsoft :: Windows :: Windows 11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Desktop Environment",
     "Topic :: System :: Shells",
 ]

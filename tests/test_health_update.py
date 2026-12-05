@@ -105,6 +105,16 @@ def test_pre_17_major_upgrade_requires_manual_download_without_staging(tmp_path,
     assert result["url"] == "https://github.com/CyanQX/Actilo/releases/latest"
     with pytest.raises(ManagerError, match="MANUAL_UPGRADE_REQUIRED"):
         service.download(result)
+
+
+def test_local_12919_uses_the_current_installer_for_official_updates(tmp_path):
+    row = release(b"MZ" + b"x" * 2048)
+    row["tag_name"] = "v1.9.14"
+    asset = row["assets"][0]
+    asset["name"] = "Actilo_1.9.14_setup.exe"
+    asset["browser_download_url"] = "https://github.com/CyanQX/Actilo/releases/download/v1.9.14/" + asset["name"]
+    result = UpdateService(tmp_path, "1.2.919", Session(Response(row))).check()
+    assert result["available"] and result["kind"] == "installer"
     assert not (tmp_path / "updates").exists()
 
 
