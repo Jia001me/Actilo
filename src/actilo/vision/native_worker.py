@@ -113,8 +113,12 @@ def print_window(hwnd: int) -> Image.Image:
         bitmap = win32ui.CreateBitmap()
         bitmap.CreateCompatibleBitmap(source, width, height)
         previous = memory.SelectObject(bitmap)
+        # PrintWindow may leave parts of a non-client frame or custom control untouched.
+        # Reused bitmap storage must not leak into a frame or its change digest.
+        memory.FillSolidRect((0, 0, width, height), 0)
         if not ctypes.windll.user32.PrintWindow(hwnd, memory.GetSafeHdc(), 2):
             raise RuntimeError("PrintWindow did not render the window")
+        ctypes.windll.gdi32.GdiFlush()
         data = bitmap.GetBitmapBits(True)
         return Image.frombuffer("RGB", (width, height), data, "raw", "BGRX", 0, 1).copy()
     finally:

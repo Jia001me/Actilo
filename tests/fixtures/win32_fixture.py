@@ -113,8 +113,8 @@ def canvas_proc(hwnd, msg, wparam, lparam):
         return win32con.DLGC_WANTALLKEYS | win32con.DLGC_WANTCHARS
     if msg == win32con.WM_ERASEBKGND:
         return 1
-    if msg == win32con.WM_PAINT:
-        hdc, paint = win32gui.BeginPaint(hwnd)
+    if msg in (win32con.WM_PAINT, win32con.WM_PRINTCLIENT):
+        hdc, paint = (wparam, None) if msg == win32con.WM_PRINTCLIENT else win32gui.BeginPaint(hwnd)
         rect = win32gui.GetClientRect(hwnd)
         brush = win32gui.CreateSolidBrush(win32api.RGB(235, 245, 255))
         win32gui.FillRect(hdc, rect, brush)
@@ -122,7 +122,8 @@ def canvas_proc(hwnd, msg, wparam, lparam):
         win32gui.DrawText(
             hdc, "input canvas", -1, rect, win32con.DT_CENTER | win32con.DT_VCENTER | win32con.DT_SINGLELINE
         )
-        win32gui.EndPaint(hwnd, paint)
+        if paint is not None:
+            win32gui.EndPaint(hwnd, paint)
         return 0
     return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
 
@@ -242,7 +243,8 @@ def build() -> int:
 
     # Topmost, so injected test input can never land in the user's own windows.
     hwnd = win32gui.CreateWindowEx(
-        win32con.WS_EX_TOPMOST, "WmcpFixtureMain", TITLE, win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE,
+        win32con.WS_EX_TOPMOST, "WmcpFixtureMain", TITLE,
+        win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE | win32con.WS_CLIPCHILDREN,
         100, 100, 800, 640, 0, 0, instance, None,
     )  # fmt: skip
     _state["hwnd"] = hwnd
@@ -279,6 +281,7 @@ def build() -> int:
         400, 14, 360, 300, hwnd, 200, instance, None,
     )  # fmt: skip
     win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+    win32gui.RedrawWindow(hwnd, None, None, win32con.RDW_INVALIDATE | win32con.RDW_ALLCHILDREN | win32con.RDW_UPDATENOW)
     try:
         win32gui.SetForegroundWindow(hwnd)
     except win32gui.error:

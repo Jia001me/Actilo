@@ -16,6 +16,7 @@ from actilo.runtime import call_on_desktop
 from actilo.vision import adapter
 from actilo.vision.capture_worker import CaptureWorker
 from actilo.vision.grounding import ScreenshotSpace
+from tests.fixtures.process import fixture_owner, stop_fixture
 
 
 @pytest.fixture
@@ -80,17 +81,16 @@ def test_capture_response_is_bounded(data):
 def foreign_lease():
     from actilo.desktop import coordination
 
-    code = ("import sys; import actilo.desktop.coordination as c; c.NAME=sys.argv[1]; "
+    code = ("import os, sys; import actilo.desktop.coordination as c; c.NAME=sys.argv[1]; "
             "from actilo.desktop.coordination import desktop_lease; "
-            "lease=desktop_lease(); lease.__enter__(); print('ready',flush=True); sys.stdin.read(1)")
+            "lease=desktop_lease(); lease.__enter__(); print(os.getpid(),flush=True); sys.stdin.read(1)")
     process = subprocess.Popen([sys.executable, "-c", code, coordination.NAME], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    owner = None
     try:
-        assert process.stdout.readline().strip() == "ready"
-        yield process
+        owner = fixture_owner(process, int(process.stdout.readline()))
+        yield owner
     finally:
-        if process.poll() is None:
-            process.kill()
-        process.wait(timeout=5)
+        stop_fixture(process, owner)
         process.stdin.close()
         process.stdout.close()
 
@@ -104,9 +104,18 @@ def test_other_process_blocks_entire_desktop_job_before_side_effect(foreign_leas
 
 
 def test_abandoned_lease_does_not_leave_desktop_locked(foreign_lease):
-    foreign_lease.kill()
-    foreign_lease.wait(timeout=5)
-    assert call_on_desktop(lambda: "released") == "released"
+    import win32event
+    from actilo.desktop import coordination
+
+    # Keep the same kernel object alive after its owner dies, so this also tests WAIT_ABANDONED.
+    handle = win32event.CreateMutex(None, False, coordination.NAME)
+    try:
+        assert status()["busy"]
+        foreign_lease.kill()
+        foreign_lease.wait(timeout=5)
+        assert call_on_desktop(lambda: "released") == "released"
+    finally:
+        handle.Close()
 
 
 def test_nested_desktop_job_lease_is_reentrant_and_exception_releases():

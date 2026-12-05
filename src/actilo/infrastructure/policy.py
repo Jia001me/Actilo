@@ -1,6 +1,7 @@
 """Fail-closed policy shared by every registered MCP tool, including legacy tools."""
 
 from __future__ import annotations
+from actilo.profiling import action_stage
 
 from pathlib import Path
 import json
@@ -243,6 +244,7 @@ class PolicyGate:
             return 2
         raise PolicyBlocked(f"No policy is defined for tool {tool}")
 
+    @action_stage("authorization")
     def authorize(self, session_id: str, tool: str, args: dict, approval_id: str | None = None,
                   *, scope: dict | None = None) -> int:
         risk = self.risk(tool, args, scope)

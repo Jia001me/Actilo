@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 
 from tests.tool_helpers import FakeMCP
+from tests.fixtures.process import fixture_owner, stop_fixture
 
 ENABLED = os.getenv("ACTILO_DESKTOP_TESTS", "").strip().lower() in {"1", "true", "yes", "on"}
 
@@ -76,6 +77,7 @@ class FixtureApp:
     def __init__(self, directory: Path, title: str, lifetime: float = 120.0) -> None:
         self.title = title
         self.log = directory / f"{uuid.uuid4().hex}.jsonl"
+        self.owner = None
         self.proc = subprocess.Popen([sys.executable, str(FIXTURE_SCRIPT), str(self.log), title, str(lifetime)])
         deadline = time.monotonic() + 20
         ready = None
@@ -87,6 +89,7 @@ class FixtureApp:
             raise RuntimeError(f"fixture did not start (exit code {self.proc.poll()})")
         self.hwnd: int = ready["hwnd"]
         self.pid: int = ready["pid"]
+        self.owner = fixture_owner(self.proc, self.pid)
         self.window: list[int] = ready["window"]
         self.canvas: list[int] = ready["canvas"]
         self.controls: dict[str, list[int]] = ready["controls"]
@@ -118,12 +121,7 @@ class FixtureApp:
         return (left + right) // 2, (top + bottom) // 2
 
     def close(self) -> None:
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
+        stop_fixture(self.proc, self.owner)
 
 
 @pytest.fixture(scope="session", autouse=True)
