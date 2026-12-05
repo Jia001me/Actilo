@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import ctypes.wintypes as wt
 import importlib.util
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import threading
+from contextlib import ExitStack
 
 from PIL import Image
 
@@ -97,41 +100,61 @@ def wgc(hwnd: int) -> Image.Image:
         control.stop()
 
 
+def _render_frame(render, client: tuple[int, int, int, int]) -> Image.Image:
+    # Prefer the owner's synchronous WM_PRINT drawing. A compositor copy of a
+    # GDI window can contain its erased background while the children are painting.
+    standard = render(0)
+    if standard is not None and client[2] > client[0] and client[3] > client[1]:
+        if any(low != high for low, high in standard.crop(client).getextrema()):
+            return standard
+    # GPU surfaces may give WM_PRINT only a uniform client area, even if the
+    # title bar rendered correctly. Keep the existing full-content path for them.
+    composed = render(2)
+    if composed is not None:
+        return composed
+    if standard is not None:
+        return standard
+    raise RuntimeError("PrintWindow did not render the window")
+
+
 def print_window(hwnd: int) -> Image.Image:
     import win32gui
-    import win32ui
 
     rect = win32gui.GetWindowRect(hwnd)
     width, height = rect[2] - rect[0], rect[3] - rect[1]
     if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
         raise ValueError("Window image exceeds bounds")
-    window_dc = win32gui.GetWindowDC(hwnd)
-    source, memory, bitmap, previous = None, None, None, None
-    try:
-        source = win32ui.CreateDCFromHandle(window_dc)
-        memory = source.CreateCompatibleDC()
-        bitmap = win32ui.CreateBitmap()
-        bitmap.CreateCompatibleBitmap(source, width, height)
-        previous = memory.SelectObject(bitmap)
-        # PrintWindow may leave parts of a non-client frame or custom control untouched.
-        # Reused bitmap storage must not leak into a frame or its change digest.
-        memory.FillSolidRect((0, 0, width, height), 0)
-        if not ctypes.windll.user32.PrintWindow(hwnd, memory.GetSafeHdc(), 2):
-            raise RuntimeError("PrintWindow did not render the window")
-        ctypes.windll.gdi32.GdiFlush()
-        data = bitmap.GetBitmapBits(True)
-        return Image.frombuffer("RGB", (width, height), data, "raw", "BGRX", 0, 1).copy()
-    finally:
-        if memory is not None:
-            if previous is not None:
-                memory.SelectObject(previous)
-            memory.DeleteDC()
-        if source is not None:
-            source.DeleteDC()
-        if window_dc:
-            win32gui.ReleaseDC(hwnd, window_dc)
-        if bitmap is not None:
-            win32gui.DeleteObject(bitmap.GetHandle())
+    # A top-down, 32-bit BI_RGB DIB makes the stride and pixel format independent of
+    # the display driver. PrintWindow may leave unpainted pixels in the destination.
+    header = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+    create_dib = ctypes.windll.gdi32.CreateDIBSection
+    create_dib.argtypes = (wt.HDC, ctypes.c_void_p, wt.UINT, ctypes.POINTER(ctypes.c_void_p), wt.HANDLE, wt.DWORD)
+    create_dib.restype = wt.HBITMAP
+    pixels = ctypes.c_void_p()
+    size = width * height * 4
+    with ExitStack() as resources:
+        window_dc = win32gui.GetWindowDC(hwnd)
+        resources.callback(win32gui.ReleaseDC, hwnd, window_dc)
+        memory = win32gui.CreateCompatibleDC(window_dc)
+        resources.callback(win32gui.DeleteDC, memory)
+        bitmap = create_dib(window_dc, header, 0, ctypes.byref(pixels), None, 0)
+        if not bitmap:
+            raise OSError("Cannot allocate PrintWindow bitmap")
+        resources.callback(win32gui.DeleteObject, bitmap)
+        previous = win32gui.SelectObject(memory, bitmap)
+        resources.callback(win32gui.SelectObject, memory, previous)
+        def render(flags: int) -> Image.Image | None:
+            ctypes.memset(pixels, 0, size)
+            if not ctypes.windll.user32.PrintWindow(wt.HWND(hwnd), wt.HDC(memory), flags):
+                return None
+            ctypes.windll.gdi32.GdiFlush()
+            return Image.frombytes("RGB", (width, height), ctypes.string_at(pixels, size), "raw", "BGRX")
+
+        _, _, client_width, client_height = win32gui.GetClientRect(hwnd)
+        x, y = win32gui.ClientToScreen(hwnd, (0, 0))
+        x, y = x - rect[0], y - rect[1]
+        client = max(0, x), max(0, y), min(width, x + client_width), min(height, y + client_height)
+        return _render_frame(render, client)
 
 
 async def windows_ocr(image: Image.Image, language: str | None) -> dict:
