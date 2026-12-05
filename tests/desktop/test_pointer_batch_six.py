@@ -7,7 +7,8 @@ import win32gui
 from actilo.vision.capture_worker import worker
 
 
-def test_repeated_native_frames_share_one_process(app, call):
+def test_repeated_native_frames_share_one_process(make_app, call):
+    app = make_app(static_frame=True)
     first = json.loads(call("Visual", window=str(app.hwnd), fallback_reason="canvas", backend="printwindow")[0])
     initial = worker.status()
     second = json.loads(call("Visual", window=str(app.hwnd), fallback_reason="canvas", backend="printwindow",
@@ -16,6 +17,13 @@ def test_repeated_native_frames_share_one_process(app, call):
     assert final["pid"] == initial["pid"] and final["starts"] == initial["starts"]
     assert final["requests"] == initial["requests"] + 1
     assert not second["image_included"]
+    # A fresh render of the very same HWND must also detect a real pixel change.
+    win32gui.SetWindowText(app.hwnd, "Changed frame content")
+    win32gui.InvalidateRect(app.hwnd, None, True)
+    win32gui.UpdateWindow(app.hwnd)
+    changed = json.loads(call("Visual", window=str(app.hwnd), fallback_reason="canvas", backend="printwindow",
+                              previous_target=first["target"], only_if_changed=True)[0])
+    assert changed["image_included"] and changed["image_sha256"] != first["image_sha256"]
 
 
 def test_visual_point_changed_after_capture_is_not_clicked(app, call):

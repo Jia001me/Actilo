@@ -78,11 +78,12 @@ def fixture_cursor(instance, enabled):
 class FixtureApp:
     """One running instance of ``tests/fixtures/win32_fixture.py``."""
 
-    def __init__(self, directory: Path, title: str, lifetime: float = 120.0) -> None:
+    def __init__(self, directory: Path, title: str, lifetime: float = 120.0, *, static_frame: bool = False) -> None:
         self.title = title
         self.log = directory / f"{uuid.uuid4().hex}.jsonl"
         self.owner = None
-        self.proc = subprocess.Popen([sys.executable, str(FIXTURE_SCRIPT), str(self.log), title, str(lifetime)])
+        command = [sys.executable, str(FIXTURE_SCRIPT), str(self.log), title, str(lifetime)]
+        self.proc = subprocess.Popen(command + (["--static-frame"] if static_frame else []))
         deadline = time.monotonic() + 20
         ready = None
         while time.monotonic() < deadline and ready is None and self.proc.poll() is None:
@@ -134,6 +135,10 @@ def isolated_desktop_authority(tmp_path_factory, request):
     if not ENABLED:
         yield
         return
+    from tests.desktop.guard import on_input_desktop
+
+    if not on_input_desktop():
+        pytest.exit("The test process is not on the Windows input desktop. Open an interactive Windows session.", 4)
     from actilo.engine import sessions
     from actilo.infrastructure.policy import PolicyGate
     from actilo.infrastructure.approvals import ApprovalStore
@@ -224,8 +229,8 @@ def app(tmp_path, request):
 def make_app(tmp_path):
     started: list[FixtureApp] = []
 
-    def start(title: str | None = None) -> FixtureApp:
-        instance = FixtureApp(tmp_path, title or f"WMCP Fixture {uuid.uuid4().hex[:6]}")
+    def start(title: str | None = None, *, static_frame: bool = False) -> FixtureApp:
+        instance = FixtureApp(tmp_path, title or f"WMCP Fixture {uuid.uuid4().hex[:6]}", static_frame=static_frame)
         started.append(instance)
         return instance
 

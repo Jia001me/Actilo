@@ -27,6 +27,7 @@ LOG_PATH = sys.argv[1] if len(sys.argv) > 1 else "fixture-events.jsonl"
 TITLE = sys.argv[2] if len(sys.argv) > 2 else "WMCP Fixture"
 # Safety net: the fixture closes itself after this many seconds even if the test run dies.
 LIFETIME_SECONDS = float(sys.argv[3]) if len(sys.argv) > 3 else 300.0
+STATIC_FRAME = "--static-frame" in sys.argv[4:]
 LIFETIME_TIMER = 2
 
 ID_NAME, ID_NOTES, ID_SAVE, ID_ENABLE, ID_COMBO, ID_LIST = 101, 102, 103, 104, 105, 106
@@ -64,6 +65,13 @@ def _set_status(text: str) -> None:
 
 # --------------------------------------------------------------------------- canvas window ----
 def canvas_proc(hwnd, msg, wparam, lparam):
+    if STATIC_FRAME:
+        if msg == win32con.WM_TIMER and wparam == LIFETIME_TIMER:
+            win32gui.DestroyWindow(hwnd)
+            return 0
+        if msg == win32con.WM_DESTROY:
+            win32gui.PostQuitMessage(0)
+            return 0
     if msg == win32con.WM_MOUSEMOVE and wparam & win32con.MK_LBUTTON:
         cx, cy = _signed(lparam), _signed(lparam >> 16)
         sx, sy = win32gui.ClientToScreen(hwnd, (cx, cy))
@@ -113,15 +121,17 @@ def canvas_proc(hwnd, msg, wparam, lparam):
         return win32con.DLGC_WANTALLKEYS | win32con.DLGC_WANTCHARS
     if msg == win32con.WM_ERASEBKGND:
         return 1
-    if msg in (win32con.WM_PAINT, win32con.WM_PRINTCLIENT):
-        hdc, paint = (wparam, None) if msg == win32con.WM_PRINTCLIENT else win32gui.BeginPaint(hwnd)
+    if msg in (win32con.WM_PAINT, win32con.WM_PRINTCLIENT) or (STATIC_FRAME and msg == win32con.WM_PRINT):
+        hdc, paint = win32gui.BeginPaint(hwnd) if msg == win32con.WM_PAINT else (wparam, None)
         rect = win32gui.GetClientRect(hwnd)
         brush = win32gui.CreateSolidBrush(win32api.RGB(235, 245, 255))
         win32gui.FillRect(hdc, rect, brush)
         win32gui.DeleteObject(brush)
-        win32gui.DrawText(
-            hdc, "input canvas", -1, rect, win32con.DT_CENTER | win32con.DT_VCENTER | win32con.DT_SINGLELINE
-        )
+        label = win32gui.GetWindowText(hwnd) if STATIC_FRAME else "input canvas"
+        win32gui.DrawText(hdc, label, -1, rect, win32con.DT_CENTER | win32con.DT_VCENTER | win32con.DT_SINGLELINE)
+        # PrintWindow's consumer is a different process. Flush this GUI thread's
+        # GDI batch before returning the supplied DC to its caller.
+        ctypes.windll.gdi32.GdiFlush()
         if paint is not None:
             win32gui.EndPaint(hwnd, paint)
         return 0
@@ -234,6 +244,16 @@ def build() -> int:
     canvas_class.style = win32con.CS_DBLCLKS
     canvas_class.hCursor = win32gui.LoadCursor(0, win32con.IDC_ARROW)
     win32gui.RegisterClass(canvas_class)
+
+    if STATIC_FRAME:
+        # An exact whole-frame hash needs a surface without caret, hover or non-client animation.
+        hwnd = win32gui.CreateWindowEx(win32con.WS_EX_NOACTIVATE, canvas_class.lpszClassName, TITLE,
+                                       win32con.WS_POPUP | win32con.WS_VISIBLE, 100, 100, 480, 240,
+                                       0, 0, instance, None)
+        _state["canvas"] = _state["hwnd"] = hwnd
+        win32gui.UpdateWindow(hwnd)
+        _user32.SetTimer(hwnd, LIFETIME_TIMER, int(LIFETIME_SECONDS * 1000), None)
+        return hwnd
 
     main_class = win32gui.WNDCLASS()
     main_class.hInstance = instance

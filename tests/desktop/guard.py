@@ -24,6 +24,21 @@ class ForeignInputTarget(AssertionError):
     """Raised instead of sending input that could reach a non-fixture window."""
 
 
+def on_input_desktop() -> bool:
+    """Ask Windows whether this thread's desktop currently receives user input."""
+    _user32.GetThreadDesktop.argtypes = (wt.DWORD,)
+    _user32.GetThreadDesktop.restype = wt.HANDLE
+    _user32.GetUserObjectInformationW.argtypes = (wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD,
+                                                 ctypes.POINTER(wt.DWORD))
+    desktop = _user32.GetThreadDesktop(ctypes.windll.kernel32.GetCurrentThreadId())
+    receives_input, needed = wt.BOOL(), wt.DWORD()
+    # UOI_IO on the current desktop. Merely opening the input desktop can also
+    # succeed from an isolated desktop whose windows cannot receive SendInput.
+    ok = _user32.GetUserObjectInformationW(desktop, 6, ctypes.byref(receives_input),
+                                         ctypes.sizeof(receives_input), ctypes.byref(needed))
+    return bool(ok and receives_input.value)
+
+
 def pid_of(hwnd: int | None) -> int:
     if not hwnd:
         return 0
