@@ -97,6 +97,20 @@ def test_benchmark_fixture(app, call, benchmark_run, monkeypatch):
                   coordinate_click_hits=coordinate_hits, coordinate_click_attempts=options.samples,
                   coordinate_shadow=dict(session.click_outcomes - initial_counts),
                   pointer_check=displays)
+    save_node = state.tree_state.interactive_nodes[save]
+    offsets = []
+    for offset in (5, 8, 10, 15):
+        point = [save_node.center.x, save_node.bounding_box.top - offset]
+        assert_foreground_owned(pids)
+        assert_point_owned(*point, pids)
+        counts_before, mark = session.click_outcomes.copy(), app.mark()
+        result = call("Click", loc=point)
+        suggested = f'#{save} Button "Save"' in result
+        clicked = any(event.get("control") == "save" for event in app.events(mark))
+        offsets.append({"offset_px": offset, "suggested_save": suggested, "clicked_save": clicked,
+                        "shadow": dict(session.click_outcomes - counts_before)})
+        assert suggested and not clicked, (offset, result, app.events(mark))
+    report["nearby_offsets"] = offsets
     for name, samples in rows.items():
         times = sorted(row[0] for row in samples)
         report["tools"][name] = {
