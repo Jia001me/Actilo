@@ -11,6 +11,7 @@ Blackwell MCP security audit, June 2026).
 """
 
 import asyncio
+import json
 import pytest
 
 try:
@@ -63,6 +64,8 @@ def test_clipboard_tool_error_is_error_true(monkeypatch, mcp):
     def _raise(*args, **kwargs):
         raise RuntimeError(error_msg)
 
+    for name in ("OpenClipboard", "EmptyClipboard", "CloseClipboard"):
+        monkeypatch.setattr(win32clipboard, name, lambda: None)
     monkeypatch.setattr(win32clipboard, "SetClipboardText", _raise)
     with pytest.raises(ToolError) as exc_info:
         asyncio.run(mcp.call_tool("Clipboard", {"mode": "set", "text": "x"}))
@@ -85,3 +88,53 @@ def test_registry_tool_error_is_error_true(monkeypatch, mcp):
     with pytest.raises(ToolError) as exc_info:
         asyncio.run(mcp.call_tool("Registry", {"mode": "get", "path": "HKLM\\X", "name": "Nope"}))
     assert error_msg in str(exc_info.value)
+
+
+async def test_mcp_and_audit_distinguish_operation_failure_from_valid_text(tmp_path, monkeypatch):
+    from fastmcp import Client
+    from actilo.engine import sessions
+    from actilo.infrastructure.approvals import ApprovalStore
+    from actilo.infrastructure.audit import AuditLog
+    from actilo.infrastructure.policy import PolicyGate
+    from actilo.tools import register_all
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    runtime = sessions.EngineRuntime(PolicyGate(roots=[workspace], approvals=ApprovalStore(tmp_path / "authority")))
+    runtime.audit = AuditLog(tmp_path / "audit.jsonl")
+    monkeypatch.setattr(sessions, "_runtime", runtime)
+    server = FastMCP("error-contract")
+    register_all(server, get_desktop=lambda: None, get_analytics=lambda: None)
+    path = workspace / "message.txt"
+    async with Client(server) as client:
+        for tool, arguments in (
+            ("FileSystem", {"mode": "read", "path": str(path)}),
+            ("Registry", {"mode": "get", "path": "HKCU:\\Software"}),
+        ):
+            result = await client.call_tool(tool, arguments, raise_on_error=False)
+            assert result.is_error
+            row = json.loads(runtime.audit.path.read_text(encoding="utf-8").splitlines()[-1])
+            assert (row["tool"], row["status"]) == (tool, "FAILED")
+        path.write_text("Error: this is legitimate file content", encoding="utf-8")
+        result = await client.call_tool("FileSystem", {"mode": "read", "path": str(path)}, raise_on_error=False)
+        assert not result.is_error and "Error: this is legitimate" in result.content[0].text
+        row = json.loads(runtime.audit.path.read_text(encoding="utf-8").splitlines()[-1])
+        assert row["status"] == "RETURNED"
+
+
+@pytest.mark.parametrize(("tool", "arguments", "message"), [
+    ("Clipboard", {"mode": "set"}, "text parameter"),
+    ("Process", {"mode": "kill"}, "pid or name"),
+    ("Scroll", {"type": "horizontal", "direction": "up"}, "Invalid direction"),
+])
+async def test_invalid_operation_is_an_mcp_error_before_native_io(tool, arguments, message):
+    from fastmcp import Client
+    from actilo.tools import clipboard, process
+    from actilo.tools import input as input_tools
+
+    server = FastMCP("invalid-operation")
+    {"Clipboard": clipboard, "Process": process, "Scroll": input_tools}[tool].register(
+        server, get_desktop=lambda: None, get_analytics=lambda: None)
+    async with Client(server) as client:
+        result = await client.call_tool(tool, arguments, raise_on_error=False)
+    assert result.is_error and message in result.content[0].text

@@ -1,3 +1,4 @@
+import pytest
 
 
 from actilo.filesystem.service import (
@@ -28,12 +29,12 @@ class TestReadFile:
         assert "line4" not in result
 
     def test_read_nonexistent(self, tmp_path):
-        result = read_file(str(tmp_path / "nope.txt"))
-        assert "Error: File not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: File not found"):
+            read_file(str(tmp_path / "nope.txt"))
 
     def test_read_directory_path(self, tmp_path):
-        result = read_file(str(tmp_path))
-        assert "Error: Path is not a file" in result
+        with pytest.raises(IsADirectoryError, match="Error: Path is not a file"):
+            read_file(str(tmp_path))
 
 
 class TestWriteFile:
@@ -75,16 +76,16 @@ class TestCopyPath:
         assert (dst / "file.txt").read_text(encoding="utf-8") == "inside"
 
     def test_copy_source_not_found(self, tmp_path):
-        result = copy_path(str(tmp_path / "nope"), str(tmp_path / "dst"))
-        assert "Error: Source not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: Source not found"):
+            copy_path(str(tmp_path / "nope"), str(tmp_path / "dst"))
 
     def test_copy_destination_exists_no_overwrite(self, tmp_path):
         src = tmp_path / "src.txt"
         src.write_text("data", encoding="utf-8")
         dst = tmp_path / "dst.txt"
         dst.write_text("existing", encoding="utf-8")
-        result = copy_path(str(src), str(dst))
-        assert "Error: Destination already exists" in result
+        with pytest.raises(FileExistsError, match="Error: Destination already exists"):
+            copy_path(str(src), str(dst))
 
     def test_copy_destination_exists_overwrite(self, tmp_path):
         src = tmp_path / "src.txt"
@@ -107,16 +108,16 @@ class TestMovePath:
         assert dst.read_text(encoding="utf-8") == "data"
 
     def test_move_source_not_found(self, tmp_path):
-        result = move_path(str(tmp_path / "nope"), str(tmp_path / "dst"))
-        assert "Error: Source not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: Source not found"):
+            move_path(str(tmp_path / "nope"), str(tmp_path / "dst"))
 
     def test_move_destination_exists_no_overwrite(self, tmp_path):
         src = tmp_path / "src.txt"
         src.write_text("data", encoding="utf-8")
         dst = tmp_path / "dst.txt"
         dst.write_text("existing", encoding="utf-8")
-        result = move_path(str(src), str(dst))
-        assert "Error: Destination already exists" in result
+        with pytest.raises(FileExistsError, match="Error: Destination already exists"):
+            move_path(str(src), str(dst))
 
 
 class TestDeletePath:
@@ -138,8 +139,8 @@ class TestDeletePath:
         d = tmp_path / "fulldir"
         d.mkdir()
         (d / "file.txt").write_text("x", encoding="utf-8")
-        result = delete_path(str(d), recursive=False)
-        assert "Error: Directory is not empty" in result
+        with pytest.raises(ValueError, match="Error: Directory is not empty"):
+            delete_path(str(d), recursive=False)
         assert d.exists()
 
     def test_delete_nonempty_dir_recursive(self, tmp_path):
@@ -151,8 +152,8 @@ class TestDeletePath:
         assert not d.exists()
 
     def test_delete_not_found(self, tmp_path):
-        result = delete_path(str(tmp_path / "ghost"))
-        assert "Error: Path not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: Path not found"):
+            delete_path(str(tmp_path / "ghost"))
 
 
 class TestListDirectory:
@@ -187,8 +188,8 @@ class TestListDirectory:
         assert "empty" in result.lower()
 
     def test_list_not_found(self, tmp_path):
-        result = list_directory(str(tmp_path / "nope"))
-        assert "Error: Directory not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: Directory not found"):
+            list_directory(str(tmp_path / "nope"))
 
     def test_dirs_listed_before_files(self, tmp_path):
         (tmp_path / "z_file.txt").write_text("x", encoding="utf-8")
@@ -219,8 +220,8 @@ class TestSearchFiles:
         assert "No matches found" in result
 
     def test_search_path_not_found(self, tmp_path):
-        result = search_files(str(tmp_path / "nope"), "*.py")
-        assert "Error: Search path not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: Search path not found"):
+            search_files(str(tmp_path / "nope"), "*.py")
 
 
 class TestGetFileInfo:
@@ -241,5 +242,5 @@ class TestGetFileInfo:
         assert "1 files" in result
 
     def test_not_found(self, tmp_path):
-        result = get_file_info(str(tmp_path / "nope"))
-        assert "Error: Path not found" in result
+        with pytest.raises(FileNotFoundError, match="Error: Path not found"):
+            get_file_info(str(tmp_path / "nope"))

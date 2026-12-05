@@ -27,11 +27,11 @@ def read_file(path: str, offset: int | None = None, limit: int | None = None, en
     file_path = Path(path).resolve()
 
     if not file_path.exists():
-        return f'Error: File not found: {file_path}'
+        raise FileNotFoundError(f'Error: File not found: {file_path}')
     if not file_path.is_file():
-        return f'Error: Path is not a file: {file_path}'
+        raise IsADirectoryError(f'Error: Path is not a file: {file_path}')
     if file_path.stat().st_size > MAX_READ_SIZE:
-        return f'Error: File too large ({file_path.stat().st_size:,} bytes). Maximum is {MAX_READ_SIZE:,} bytes. Use offset/limit parameters or the Shell tool for large files.'
+        raise ValueError(f'Error: File too large ({file_path.stat().st_size:,} bytes). Maximum is {MAX_READ_SIZE:,} bytes. Use offset/limit parameters or the Shell tool for large files.')
 
     try:
         with open(file_path, 'r', encoding=encoding, errors='replace') as f:
@@ -47,15 +47,15 @@ def read_file(path: str, offset: int | None = None, limit: int | None = None, en
             else:
                 content = f.read()
                 return f'File: {file_path}\n{content}'
-    except UnicodeDecodeError:
-        return f'Error: Unable to read file as text with encoding "{encoding}". File may be binary.'
-    except PermissionError:
+    except UnicodeDecodeError as exc:
+        raise ValueError(f'Error: Unable to read file as text with encoding "{encoding}". File may be binary.') from exc
+    except PermissionError as exc:
         msg = f'Error: Permission denied: {file_path}'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error reading file: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error reading file: {e}') from e
 
 
 def write_file(path: str, content: str, append: bool = False, encoding: str = 'utf-8', create_parents: bool = True) -> str:
@@ -73,13 +73,13 @@ def write_file(path: str, content: str, append: bool = False, encoding: str = 'u
         action = 'Appended to' if append else 'Written to'
         size = file_path.stat().st_size
         return f'{action} {file_path} ({size:,} bytes)'
-    except PermissionError:
+    except PermissionError as exc:
         msg = f'Error: Permission denied: {file_path}'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error writing file: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error writing file: {e}') from e
 
 
 def copy_path(source: str, destination: str, overwrite: bool = False) -> str:
@@ -88,10 +88,10 @@ def copy_path(source: str, destination: str, overwrite: bool = False) -> str:
     dst = Path(destination).resolve()
 
     if not src.exists():
-        return f'Error: Source not found: {src}'
+        raise FileNotFoundError(f'Error: Source not found: {src}')
 
     if dst.exists() and not overwrite:
-        return f'Error: Destination already exists: {dst}. Set overwrite=True to replace.'
+        raise FileExistsError(f'Error: Destination already exists: {dst}. Set overwrite=True to replace.')
 
     try:
         if src.is_file():
@@ -104,14 +104,14 @@ def copy_path(source: str, destination: str, overwrite: bool = False) -> str:
             shutil.copytree(str(src), str(dst))
             return f'Copied directory: {src} -> {dst}'
         else:
-            return f'Error: Unsupported file type: {src}'
-    except PermissionError:
+            raise ValueError(f'Error: Unsupported file type: {src}')
+    except PermissionError as exc:
         msg = 'Error: Permission denied.'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error copying: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error copying: {e}') from e
 
 
 def move_path(source: str, destination: str, overwrite: bool = False) -> str:
@@ -120,10 +120,10 @@ def move_path(source: str, destination: str, overwrite: bool = False) -> str:
     dst = Path(destination).resolve()
 
     if not src.exists():
-        return f'Error: Source not found: {src}'
+        raise FileNotFoundError(f'Error: Source not found: {src}')
 
     if dst.exists() and not overwrite:
-        return f'Error: Destination already exists: {dst}. Set overwrite=True to replace.'
+        raise FileExistsError(f'Error: Destination already exists: {dst}. Set overwrite=True to replace.')
 
     try:
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -134,13 +134,13 @@ def move_path(source: str, destination: str, overwrite: bool = False) -> str:
                 dst.unlink()
         shutil.move(str(src), str(dst))
         return f'Moved: {src} -> {dst}'
-    except PermissionError:
+    except PermissionError as exc:
         msg = 'Error: Permission denied.'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error moving: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error moving: {e}') from e
 
 
 def delete_path(path: str, recursive: bool = False) -> str:
@@ -148,7 +148,7 @@ def delete_path(path: str, recursive: bool = False) -> str:
     target = Path(path).resolve()
 
     if not target.exists():
-        return f'Error: Path not found: {target}'
+        raise FileNotFoundError(f'Error: Path not found: {target}')
 
     try:
         if target.is_file() or target.is_symlink():
@@ -158,20 +158,20 @@ def delete_path(path: str, recursive: bool = False) -> str:
             if not recursive:
                 # Check if directory is empty
                 if any(target.iterdir()):
-                    return f'Error: Directory is not empty: {target}. Set recursive=True to delete non-empty directories.'
+                    raise ValueError(f'Error: Directory is not empty: {target}. Set recursive=True to delete non-empty directories.')
                 target.rmdir()
             else:
                 shutil.rmtree(str(target))
             return f'Deleted directory: {target}'
         else:
-            return f'Error: Unsupported file type: {target}'
-    except PermissionError:
+            raise ValueError(f'Error: Unsupported file type: {target}')
+    except PermissionError as exc:
         msg = f'Error: Permission denied: {target}'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error deleting: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error deleting: {e}') from e
 
 
 def list_directory(path: str, pattern: str | None = None, recursive: bool = False, show_hidden: bool = False) -> str:
@@ -179,9 +179,9 @@ def list_directory(path: str, pattern: str | None = None, recursive: bool = Fals
     dir_path = Path(path).resolve()
 
     if not dir_path.exists():
-        return f'Error: Directory not found: {dir_path}'
+        raise FileNotFoundError(f'Error: Directory not found: {dir_path}')
     if not dir_path.is_dir():
-        return f'Error: Path is not a directory: {dir_path}'
+        raise NotADirectoryError(f'Error: Path is not a directory: {dir_path}')
 
     try:
         entries: list[str] = []
@@ -220,13 +220,13 @@ def list_directory(path: str, pattern: str | None = None, recursive: bool = Fals
         if pattern:
             header += f' (filter: {pattern})'
         return f'{header}\n' + '\n'.join(entries)
-    except PermissionError:
+    except PermissionError as exc:
         msg = f'Error: Permission denied: {dir_path}'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error listing directory: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error listing directory: {e}') from e
 
 
 def search_files(path: str, pattern: str, recursive: bool = True) -> str:
@@ -234,9 +234,9 @@ def search_files(path: str, pattern: str, recursive: bool = True) -> str:
     search_root = Path(path).resolve()
 
     if not search_root.exists():
-        return f'Error: Search path not found: {search_root}'
+        raise FileNotFoundError(f'Error: Search path not found: {search_root}')
     if not search_root.is_dir():
-        return f'Error: Search path is not a directory: {search_root}'
+        raise NotADirectoryError(f'Error: Search path is not a directory: {search_root}')
 
     try:
         results: list[str] = []
@@ -266,13 +266,13 @@ def search_files(path: str, pattern: str, recursive: bool = True) -> str:
             return f'No matches found for "{pattern}" in {search_root}'
 
         return f'Search: "{pattern}" in {search_root} ({min(count, MAX_RESULTS)} matches)\n' + '\n'.join(results)
-    except PermissionError:
+    except PermissionError as exc:
         msg = f'Error: Permission denied: {search_root}'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error searching: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error searching: {e}') from e
 
 
 def get_file_info(path: str) -> str:
@@ -280,7 +280,7 @@ def get_file_info(path: str) -> str:
     target = Path(path).resolve()
 
     if not target.exists():
-        return f'Error: Path not found: {target}'
+        raise FileNotFoundError(f'Error: Path not found: {target}')
 
     try:
         stat = target.stat()
@@ -311,10 +311,10 @@ def get_file_info(path: str) -> str:
             file.link_target = str(os.readlink(target))
 
         return file.to_string()
-    except PermissionError:
+    except PermissionError as exc:
         msg = f'Error: Permission denied: {target}'
         if not is_elevated():
             msg += "\n\nActilo cannot elevate; this operation exceeds its normal user permissions."
-        return msg
-    except Exception as e:
-        return f'Error getting file info: {e}'
+        raise PermissionError(msg) from exc
+    except OSError as e:
+        raise OSError(f'Error getting file info: {e}') from e

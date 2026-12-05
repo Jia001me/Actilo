@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+import pytest
+
 from actilo import registry
 from actilo.powershell.utils import ps_quote
 
@@ -38,9 +40,8 @@ class TestRegistryGet:
 
     def test_failure(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("Property not found", 1)):
-            result = registry.get_value(path="HKCU:\\Software\\Test", name="Missing")
-        assert 'Error reading registry' in result
-        assert 'Property not found' in result
+            with pytest.raises(OSError, match="Error reading registry.*Property not found"):
+                registry.get_value(path="HKCU:\\Software\\Test", name="Missing")
 
     def test_command_uses_ps_quote(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("val", 0)) as mock_exec:
@@ -59,14 +60,13 @@ class TestRegistrySet:
 
     def test_failure(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("Access denied", 1)):
-            result = registry.set_value(path="HKLM:\\Software\\Test", name="Key", value="val")
-        assert 'Error writing registry' in result
+            with pytest.raises(OSError, match="Error writing registry"):
+                registry.set_value(path="HKLM:\\Software\\Test", name="Key", value="val")
 
     def test_invalid_type(self):
         with patch(EXECUTE_COMMAND_PATH) as mock_exec:
-            result = registry.set_value(path="HKCU:\\Test", name="Key", value="val", reg_type="Invalid")
-        assert 'Error: invalid registry type' in result
-        assert 'Invalid' in result
+            with pytest.raises(ValueError, match="Error: invalid registry type.*Invalid"):
+                registry.set_value(path="HKCU:\\Test", name="Key", value="val", reg_type="Invalid")
         mock_exec.assert_not_called()
 
     def test_all_valid_types(self):
@@ -103,13 +103,13 @@ class TestRegistryDelete:
 
     def test_delete_value_failure(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("Not found", 1)):
-            result = registry.delete_entry(path="HKCU:\\Software\\Test", name="Missing")
-        assert 'Error deleting registry value' in result
+            with pytest.raises(OSError, match="Error deleting registry value"):
+                registry.delete_entry(path="HKCU:\\Software\\Test", name="Missing")
 
     def test_delete_key_failure(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("Access denied", 1)):
-            result = registry.delete_entry(path="HKCU:\\Software\\Protected")
-        assert 'Error deleting registry key' in result
+            with pytest.raises(OSError, match="Error deleting registry key"):
+                registry.delete_entry(path="HKCU:\\Software\\Protected")
 
 
 class TestRegistryWildcards:
@@ -123,9 +123,12 @@ class TestRegistryWildcards:
 
     def test_wildcard_value_names_are_rejected(self):
         with patch(EXECUTE_COMMAND_PATH) as mock_exec:
-            assert "Error" in registry.delete_entry(path="HKCU:\\Software\\Test", name="*")
-            assert "Error" in registry.get_value(path="HKCU:\\Software\\Test", name="a?")
-            assert "Error" in registry.set_value(path="HKCU:\\Software\\T*", name="k", value="v")
+            with pytest.raises(ValueError, match="wildcard"):
+                registry.delete_entry(path="HKCU:\\Software\\Test", name="*")
+            with pytest.raises(ValueError, match="wildcard"):
+                registry.get_value(path="HKCU:\\Software\\Test", name="a?")
+            with pytest.raises(ValueError, match="wildcard"):
+                registry.set_value(path="HKCU:\\Software\\T*", name="k", value="v")
         mock_exec.assert_not_called()
 
 
@@ -139,8 +142,8 @@ class TestRegistryList:
 
     def test_failure(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("Path not found", 1)):
-            result = registry.list_key(path="HKCU:\\Software\\Missing")
-        assert 'Error listing registry' in result
+            with pytest.raises(OSError, match="Error listing registry"):
+                registry.list_key(path="HKCU:\\Software\\Missing")
 
     def test_empty(self):
         with patch(EXECUTE_COMMAND_PATH, return_value=("No values or sub-keys found.", 0)):

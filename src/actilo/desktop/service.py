@@ -526,7 +526,7 @@ class Desktop:
                 foreground_before = elements.foreground_root()
                 response, status, pid = self.launch_app(name)
                 if status != 0:
-                    return response
+                    raise RuntimeError(response)
                 window, reused = self._wait_for_app_window(before, foreground_before, pid, name)
                 if window is not None:
                     where = "an existing window came to the front" if reused else "new window"
@@ -543,12 +543,16 @@ class Desktop:
                 if handle is not None:
                     info = elements.window_info(handle)
                     if info is None:
-                        return f"No window with handle {handle}."
+                        raise ValueError(f"No window with handle {handle}.")
                     name = info.title
                 response, status = self.resize_app(name=name, size=size, loc=loc)
+                if status:
+                    raise RuntimeError(response)
                 return response
             case "switch":
                 response, status = self.switch_app(name, handle=handle)
+                if status:
+                    raise RuntimeError(response)
                 return response
 
     _LAUNCH_WAIT_SECONDS = 15.0
@@ -716,7 +720,7 @@ class Desktop:
             candidates = elements.resolve_windows(name)
             info = candidates[0] if candidates else None
         if info is None:
-            return f"No window matches {name or handle!r}. Open windows: {elements.describe_windows()}"
+            raise ValueError(f"No window matches {name or handle!r}. Open windows: {elements.describe_windows()}")
         hwnd = info.handle
         from actilo.infrastructure.authorization import check_window_dispatch
 
@@ -969,16 +973,10 @@ class Desktop:
         wheel_times: int = 1,
         *,
         before_wheel: Callable[[int, int], None] | None = None,
-    ) -> str | None:
-        if type == "vertical" and direction not in ("up", "down"):
-            return 'Invalid direction. Use "up" or "down".'
-        if type == "horizontal" and direction not in ("left", "right"):
-            return 'Invalid direction. Use "left" or "right".'
-        if type not in ("vertical", "horizontal"):
-            return 'Invalid type. Use "horizontal" or "vertical".'
+    ) -> None:
         from actilo.desktop import pointer_motion
 
-        notches = wheel_times if direction in ("up", "right") else -wheel_times
+        notches = native_input.scroll_notches(type, direction, wheel_times)
         with pointer_motion.gesture(before_wheel, budget=3 + wheel_times * .1) if pointer_motion.enabled() else nullcontext():
             if loc:
                 flash_overlay.cancel_active_flash()

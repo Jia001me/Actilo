@@ -404,8 +404,7 @@ def register(
     ) -> str:
         desktop = get_desktop()
         loc = json_list(loc)
-        if isinstance(wheel_times, bool) or not isinstance(wheel_times, int) or not 1 <= wheel_times <= 50:
-            raise ValueError("wheel_times must be an integer between 1 and 50")
+        native_input.scroll_notches(type, direction, wheel_times)
         options = {}
         if label is not None:
             node_point = _label_point(desktop, label)
@@ -418,7 +417,7 @@ def register(
         before = elements.scroll_state_at(*point)
         response = desktop.scroll(list(point) if loc else None, type, direction, wheel_times, **options)
         if response:
-            return response
+            raise RuntimeError(response)
         text = f"Scrolled {type} {direction} by {wheel_times} wheel notch(es) at ({point[0]},{point[1]})."
         after = elements.scroll_state_at(*point)
         if before and after and before[0] == after[0]:

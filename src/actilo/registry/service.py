@@ -24,57 +24,57 @@ def _has_wildcard(*values: str | None) -> bool:
 def get_value(path: str, name: str) -> str:
     """Read a registry value at *path* with the given *name*."""
     if _has_wildcard(name):
-        return "Error: wildcard characters (* ? [) are not allowed in registry value names."
+        raise ValueError("Error: wildcard characters (* ? [) are not allowed in registry value names.")
     q_path = ps_quote(path)
     q_name = ps_quote(name)
     command = (
-        f"Get-ItemProperty -LiteralPath {q_path} -Name {q_name} | "
+        f"Get-ItemProperty -LiteralPath {q_path} -Name {q_name} -ErrorAction Stop | "
         f"Select-Object -ExpandProperty {q_name}"
     )
     response, status = PowerShellExecutor.execute_command(command)
     if status != 0:
-        return f'Error reading registry: {response.strip()}'
+        raise OSError(f'Error reading registry: {response.strip()}')
     return f'Registry value [{path}] "{name}" = {response.strip()}'
 
 
 def set_value(path: str, name: str, value: str, reg_type: RegistryType = 'String') -> str:
     """Create or update a registry value, creating the key if it does not exist."""
     if reg_type not in ALLOWED_REGISTRY_TYPES:
-        return (
+        raise ValueError(
             f"Error: invalid registry type '{reg_type}'. "
             f"Allowed: {', '.join(sorted(ALLOWED_REGISTRY_TYPES))}"
         )
     if _has_wildcard(path, name):
-        return "Error: wildcard characters (* ? [) are not allowed in registry paths or value names."
+        raise ValueError("Error: wildcard characters (* ? [) are not allowed in registry paths or value names.")
     q_path = ps_quote(path)
     q_name = ps_quote(name)
     q_value = ps_quote(value)
     command = (
-        f"if (-not (Test-Path -LiteralPath {q_path})) {{ New-Item -Path {q_path} -Force | Out-Null }}; "
-        f"Set-ItemProperty -LiteralPath {q_path} -Name {q_name} -Value {q_value} -Type {reg_type} -Force"
+        f"if (-not (Test-Path -LiteralPath {q_path} -ErrorAction Stop)) {{ New-Item -Path {q_path} -Force -ErrorAction Stop | Out-Null }}; "
+        f"Set-ItemProperty -LiteralPath {q_path} -Name {q_name} -Value {q_value} -Type {reg_type} -Force -ErrorAction Stop"
     )
     response, status = PowerShellExecutor.execute_command(command)
     if status != 0:
-        return f'Error writing registry: {response.strip()}'
+        raise OSError(f'Error writing registry: {response.strip()}')
     return f'Registry value [{path}] "{name}" set to "{value}" (type: {reg_type}).'
 
 
 def delete_entry(path: str, name: str | None = None) -> str:
     """Delete a registry value when *name* is provided, otherwise remove the entire key."""
     if _has_wildcard(name):
-        return "Error: wildcard characters (* ? [) are not allowed in registry value names."
+        raise ValueError("Error: wildcard characters (* ? [) are not allowed in registry value names.")
     q_path = ps_quote(path)
     if name:
         q_name = ps_quote(name)
-        command = f"Remove-ItemProperty -LiteralPath {q_path} -Name {q_name} -Force"
+        command = f"Remove-ItemProperty -LiteralPath {q_path} -Name {q_name} -Force -ErrorAction Stop"
         response, status = PowerShellExecutor.execute_command(command)
         if status != 0:
-            return f'Error deleting registry value: {response.strip()}'
+            raise OSError(f'Error deleting registry value: {response.strip()}')
         return f'Registry value [{path}] "{name}" deleted.'
-    command = f"Remove-Item -LiteralPath {q_path} -Recurse -Force"
+    command = f"Remove-Item -LiteralPath {q_path} -Recurse -Force -ErrorAction Stop"
     response, status = PowerShellExecutor.execute_command(command)
     if status != 0:
-        return f'Error deleting registry key: {response.strip()}'
+        raise OSError(f'Error deleting registry key: {response.strip()}')
     return f'Registry key [{path}] deleted.'
 
 
@@ -84,7 +84,7 @@ def list_key(path: str) -> str:
     command = (
         f"$values = (Get-ItemProperty -LiteralPath {q_path} -ErrorAction Stop | "
         f"Select-Object * -ExcludeProperty PS* | Format-List | Out-String).Trim(); "
-        f"$subkeys = (Get-ChildItem -LiteralPath {q_path} -ErrorAction SilentlyContinue | "
+        f"$subkeys = (Get-ChildItem -LiteralPath {q_path} -ErrorAction Stop | "
         f"Select-Object -ExpandProperty PSChildName) -join \"`n\"; "
         f"if ($values) {{ Write-Output \"Values:`n$values\" }}; "
         f"if ($subkeys) {{ Write-Output \"`nSub-Keys:`n$subkeys\" }}; "
@@ -92,5 +92,5 @@ def list_key(path: str) -> str:
     )
     response, status = PowerShellExecutor.execute_command(command)
     if status != 0:
-        return f'Error listing registry: {response.strip()}'
+        raise OSError(f'Error listing registry: {response.strip()}')
     return f'Registry key [{path}]:\n{response.strip()}'

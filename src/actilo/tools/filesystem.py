@@ -35,44 +35,41 @@ def register(mcp, *, get_desktop, get_analytics):
         show_hidden: bool | str = False,
         ctx: Context = None,
     ) -> str:
-        try:
-            from platformdirs import user_desktop_dir
-            default_dir = user_desktop_dir()
-            if not os.path.isabs(path):
-                path = os.path.join(default_dir, path)
-            if destination and not os.path.isabs(destination):
-                destination = os.path.join(default_dir, destination)
+        from platformdirs import user_desktop_dir
+        default_dir = user_desktop_dir()
+        if not os.path.isabs(path):
+            path = os.path.join(default_dir, path)
+        if destination and not os.path.isabs(destination):
+            destination = os.path.join(default_dir, destination)
 
-            recursive, append, overwrite, show_hidden = (
-                truthy(flag) for flag in (recursive, append, overwrite, show_hidden)
-            )
+        recursive, append, overwrite, show_hidden = (
+            truthy(flag) for flag in (recursive, append, overwrite, show_hidden)
+        )
 
-            match mode:
-                case 'read':
-                    return filesystem.read_file(path, offset=offset, limit=limit, encoding=encoding)
-                case 'write':
-                    if content is None:
-                        return 'Error: content parameter is required for write mode.'
-                    return filesystem.write_file(path, content, append=append, encoding=encoding)
-                case 'copy':
-                    if destination is None:
-                        return 'Error: destination parameter is required for copy mode.'
-                    return filesystem.copy_path(path, destination, overwrite=overwrite)
-                case 'move':
-                    if destination is None:
-                        return 'Error: destination parameter is required for move mode.'
-                    return filesystem.move_path(path, destination, overwrite=overwrite)
-                case 'delete':
-                    return filesystem.delete_path(path, recursive=recursive)
-                case 'list':
-                    return filesystem.list_directory(path, pattern=pattern, recursive=recursive, show_hidden=show_hidden)
-                case 'search':
-                    if pattern is None:
-                        return 'Error: pattern parameter is required for search mode.'
-                    return filesystem.search_files(path, pattern, recursive=recursive)
-                case 'info':
-                    return filesystem.get_file_info(path)
-                case _:
-                    return f'Error: Unknown mode "{mode}". Use: read, write, copy, move, delete, list, search, info.'
-        except Exception:
-            raise
+        match mode:
+            case 'read':
+                return filesystem.read_file(path, offset=offset, limit=limit, encoding=encoding)
+            case 'write':
+                if content is None:
+                    raise ValueError('Error: content parameter is required for write mode.')
+                return filesystem.write_file(path, content, append=append, encoding=encoding)
+            case 'copy':
+                if destination is None:
+                    raise ValueError('Error: destination parameter is required for copy mode.')
+                return filesystem.copy_path(path, destination, overwrite=overwrite)
+            case 'move':
+                if destination is None:
+                    raise ValueError('Error: destination parameter is required for move mode.')
+                return filesystem.move_path(path, destination, overwrite=overwrite)
+            case 'delete':
+                return filesystem.delete_path(path, recursive=recursive)
+            case 'list':
+                return filesystem.list_directory(path, pattern=pattern, recursive=recursive, show_hidden=show_hidden)
+            case 'search':
+                if pattern is None:
+                    raise ValueError('Error: pattern parameter is required for search mode.')
+                return filesystem.search_files(path, pattern, recursive=recursive)
+            case 'info':
+                return filesystem.get_file_info(path)
+            case _:
+                raise ValueError(f'Error: Unknown mode "{mode}". Use: read, write, copy, move, delete, list, search, info.')
