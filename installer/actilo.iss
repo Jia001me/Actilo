@@ -6,9 +6,9 @@ AppName={#ProductName}
 AppVerName={#ProductName} {#AppVersion}
 SetupMutex=Actilo.Setup
 AppVersion={#AppVersion}
-AppPublisher=Jia001me
-AppPublisherURL=https://github.com/Jia001me/Actilo
-AppSupportURL=https://github.com/Jia001me/Actilo/issues
+AppPublisher={#PublisherName}
+AppPublisherURL={#RepositoryURL}
+AppSupportURL={#RepositoryURL}/issues
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoProductName={#ProductName}
@@ -160,7 +160,7 @@ begin
     if MsgBox(CustomMessage('ActiloLegacyTitle') + #13#10 +
         CustomMessage('ActiloLegacyBody') + #13#10 +
         CustomMessage('ActiloLegacyChoices'), mbInformation, MB_YESNO) = IDYES then
-      ShellExec('open', 'https://github.com/Jia001me/Actilo/releases/latest', '', '', SW_SHOWNORMAL, ewNoWait, BrowserCode);
+      ShellExec('open', '{#RepositoryURL}/releases/latest', '', '', SW_SHOWNORMAL, ewNoWait, BrowserCode);
     Result := False;
     Exit;
   end;

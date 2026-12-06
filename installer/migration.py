@@ -21,7 +21,7 @@ from installer.models import ManagerError, IntegrationStatus
 from installer.storage import Journal, check_path, file_hash, private_directory
 from actilo.infrastructure.approvals import sign_record, read_signed_record
 from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME, relocate_directory
-from actilo.product import APP_ID, CURRENT, EXECUTABLE, LEGACY, layout_of_receipt
+from actilo.product import APP_ID, CURRENT, EXECUTABLE, LEGACY, LEGACY_SETUP_PUBLISHER, MAINTAINER, NAME, layout_of_receipt
 
 UNINSTALL_KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{{{APP_ID}}}_is1"
 
@@ -128,8 +128,11 @@ def registered_install(*, allow_missing=False):
         return None
     def value(name):
         return values.get(name, {}).get("value", "")
-    if not (str(value("DisplayName")).startswith(("Windows-MCP", "Windows MCP", "Actilo"))
-            and value("Publisher") == "CyanQX"):
+    publisher = value("Publisher")
+    display_name = str(value("DisplayName"))
+    current_owner = publisher == MAINTAINER and display_name.startswith(NAME)
+    legacy_owner = publisher == LEGACY_SETUP_PUBLISHER and display_name.startswith(("Windows-MCP", "Windows MCP", NAME))
+    if not (current_owner or legacy_owner):
         raise ManagerError("INSTALL_OWNER_UNCONFIRMED", tr("Ownership of the old installation is unclear. No files were removed.", "旧インストールの所有者を確認できません。ファイルは削除していません。"))
     location = Path(value("InstallLocation"))
     if not location.is_absolute():
