@@ -130,12 +130,14 @@ def main():
         report = Path(temporary) / "installed-validation.json"
         subprocess.run([sys.executable, str(ROOT / "scripts/smoke_setup.py"), str(executable), "--output", str(report)], check=True, timeout=420, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         validation = json.loads(report.read_text(encoding="utf-8"))
-        # Emulate the old manager's unqualified setup launch. The existing
-        # registered installation must skip the guide and retain its path.
+        # Supply the choice from the public language selector. An interactive
+        # update must then skip the directory and license pages and retain its path.
         executable.write_bytes(b"MZ isolated previous manager")
         update_log = Path(temporary) / "update-install.log"
         launch_started = time.time()
-        bootstrap = subprocess.Popen([str(args.installer.resolve()), f"/LOG={update_log}"], env=isolated_env)
+        bootstrap = subprocess.Popen(
+            [str(args.installer.resolve()), "/LANG=english", f"/LOG={update_log}"], env=isolated_env,
+        )
         update_started = time.monotonic()
         try:
             # Includes verified backups of both full bundles and a real MCP
