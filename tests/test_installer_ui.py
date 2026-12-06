@@ -144,14 +144,16 @@ def test_japanese_manager_actions_fit_after_resizing(tmp_path, monkeypatch):
     controls = (manager.install_button, manager.uninstall_button, *manager.action_buttons)
     try:
         assert manager.install_button.text() == "Skill + MCP をインストール"
-        for width in (1300, 1120, 900, 760, 680, 1300):
-            manager.resize(width, 730)
+        for width, height in ((1300, 730), (1120, 640), (900, 520), (760, 730), (680, 520), (1300, 520)):
+            manager.resize(width, height)
             QTest.qWait(50)
             assert manager.workspace_scroll.horizontalScrollBar().maximum() == 0
             for control in controls:
+                corner = control.mapTo(manager, control.rect().bottomRight())
+                assert corner.x() < manager.width(), control.text()
+            for control in (manager.install_button, manager.uninstall_button):
+                assert manager.footer_host.isAncestorOf(control)
                 assert manager.rect().contains(control.mapTo(manager, control.rect().bottomRight())), control.text()
-            if width < 900:
-                assert manager.footer_host.isAncestorOf(manager.install_button)
     finally:
         manager.close()
         app.processEvents()

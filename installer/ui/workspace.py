@@ -77,7 +77,8 @@ class Workspace(QWidget):
         elif key == "actions":
             panel = FixedPanel(self, key, title, content, heading=False, **options)
             panel.setMinimumHeight(ACTION_HEIGHT)
-            self.grid.addWidget(panel, 1, 1)
+            self.owner.footer_host.layout().addWidget(panel)
+            self.owner.footer_host.show()
         else:
             raise ValueError("Unknown workspace panel")
         self.panels[key] = panel
@@ -108,29 +109,26 @@ class Workspace(QWidget):
         targets, maintenance, actions = (self.panels[key] for key in ("targets", "maintenance", "actions"))
         margins = self.grid.contentsMargins()
         inner_width = width - margins.left() - margins.right()
+        left_column = LIST_WIDTH + self.grid.horizontalSpacing()
         right_width = max(maintenance.minimumSizeHint().width(), actions.content.wide_width())
-        compact = width < 900 or inner_width < LIST_WIDTH + self.grid.horizontalSpacing() + right_width
-        actions.content.fit(inner_width, compact)
+        compact = width < 900 or inner_width < left_column + right_width
+        inset = 0 if compact else left_column
+        actions.content.fit(inner_width - inset, compact)
         if self.compact == compact:
             return
         self.compact = compact
-        for panel in self.panels.values():
-            self.grid.removeWidget(panel)
+        self.owner.footer_host.layout().setContentsMargins(margins.left() + inset, 0, margins.right(), 14)
+        self.grid.removeWidget(targets)
+        self.grid.removeWidget(maintenance)
         targets.setMinimumWidth(0 if compact else LIST_WIDTH)
         targets.setMaximumWidth(16777215 if compact else LIST_WIDTH)
         targets.setFixedHeight(236) if compact else (targets.setMinimumHeight(0), targets.setMaximumHeight(16777215))
-        host = self.owner.footer_host
         if compact:
-            host.layout().addWidget(actions)
-            host.show()
             self.grid.addWidget(targets, 0, 0, 1, 2)
             self.grid.addWidget(maintenance, 1, 0, 1, 2)
         else:
-            host.layout().removeWidget(actions)
-            host.hide()
-            self.grid.addWidget(targets, 0, 0, 2, 1)
+            self.grid.addWidget(targets, 0, 0)
             self.grid.addWidget(maintenance, 0, 1)
-            self.grid.addWidget(actions, 1, 1)
         self.grid.setRowStretch(0, 0 if compact else 1)
         self.grid.setRowStretch(1, 1 if compact else 0)
         maintenance.content.setMinimumHeight(maintenance.content.layout().minimumSize().height())
