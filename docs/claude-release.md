@@ -47,11 +47,13 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 | 两份产物的 Windows 功能 | Windows 11 x64，普通权限，实验目录和目标窗口包含中日文及空格。均通过实时初始化和 12 项工具对照、UI Automation 读写与独立复读、PrintWindow 和 WGC 截图、受保护审批窗口、关闭拒绝、会话取消后废止批准和拒绝重放。自动化验收在临时配置内走签名存储的正向决策路径。OCR 可用性探测明确返回缺依赖。 |
 | 进程与数据隔离 | 独立 Actilo 和插件并发连接，验证双方看到同一桌面协调锁。预置的独立版 full access 对插件无效，原授权记录哈希一致。移至新路径后启动、移除测试文件后，插件授权存储仍在原位置。退出时捕获子进程已回收。 |
 | Directory 客户端 | Claude Code 2.1.337，临时配置，`plugin validate --strict` 通过。用 `--plugin-dir` 加载后，`mcp list` 显示已连接到包内解释器。报告保留 CLI 输出和平台建议。 |
+| Claude Desktop 侧载 | 18.35363.2 的扩展管理器读入最终 MCPB，并显示 Actilo for Windows 安装确认。等待操作员在本机确认安装。普通聊天中实际列出工具、操作员点击批准和记事本端到端验收仍待执行。 |
+| 无开发工具的启动命令 | PowerShell 7 按只提供系统目录的 PATH 启动两个归档运行时，均通过 12 工具和 native probe。宿主预装工具仍然存在，独立干净 Windows 镜像待测。宿主 Windows PowerShell 5.1 的执行策略阻止运行脚本。 |
 | 源码回归 | Ruff 通过。非桌面 pytest 1,326 通过，1 跳过。Balanced 真实桌面回归 47 通过，1 跳过，因为没有排除测试窗口的既有光标限制。测试观察到外部鼠标输入时，前两轮按接管规则取消，保留首次和重跑的 XML。独立的拖动中断回归通过。 |
 | 独立 Actilo | 原 Manager 构建的冻结校验通过，核对 173 个模块和 12 个政策页面。32 工具 stdio、普通权限的 PowerShell、CMD、pwsh、进程超时清理和提权拒绝通过。与桌面功能测试串行复验，排除了同机并行时出现的 `DESKTOP_BUSY`。 |
 | Portal | Developer Portal 的重新验证、安全扫描、人工审核和发布均待执行。截图来自旧基线，仅显示折叠后的 finding 分类。 |
 
-机器可读证据在 `dist/claude`。重点文件为 `mcpb-windows-test.json`、`source-prototype-windows.json`、`directory-windows-test.json`、`standalone-interop.json`、`unit.xml` 和 `desktop-regression-uninterrupted.xml`。
+机器可读证据在 `dist/claude`。重点文件为 `mcpb-windows-test.json`、`source-prototype-windows.json`、`directory-windows-test.json`、`standalone-interop.json`、`unit.xml` 和 `desktop-regression-uninterrupted.xml`。两份产物的共同源码提交为 `bfc5fc0d71f654142dbd6833da4de2676a3ff9e9`，本地候选分支为 `codex/claude-release-1.3.920`。便携 ZIP 解压后提交的插件路径仍为 `plugins/claude-directory`，归档的 4,722 个文件已逐一与工作目录核对字节。
 
 ## 截图 finding 对照
 
