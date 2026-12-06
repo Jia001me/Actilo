@@ -25,6 +25,7 @@ on:
       - 'tests/fixtures/**'
       - 'scripts/verify_setup_source.py'
       - 'manifest.json'
+      - 'tests/test_actilo_migration.py'
       - 'tests/test_generation_migration.py'
       - 'pyproject.toml'
       - 'uv.lock'
