@@ -3,18 +3,20 @@
   <p>让已连接的 AI 观察、操作并核对真实 Windows 应用</p>
 </div>
 
-[![Tests](https://github.com/CyanQX/Actilo/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/CyanQX/Actilo/actions/workflows/test.yml)
-[![Windows EXE setup](https://github.com/CyanQX/Actilo/actions/workflows/setup.yml/badge.svg?branch=main)](https://github.com/CyanQX/Actilo/actions/workflows/setup.yml)
-[![Release](https://img.shields.io/github/v/release/CyanQX/Actilo)](https://github.com/CyanQX/Actilo/releases/latest)
+[![Tests](https://github.com/Jia001me/Actilo/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Jia001me/Actilo/actions/workflows/test.yml)
+[![Windows EXE setup](https://github.com/Jia001me/Actilo/actions/workflows/setup.yml/badge.svg?branch=main)](https://github.com/Jia001me/Actilo/actions/workflows/setup.yml)
+[![Release](https://img.shields.io/github/v/release/Jia001me/Actilo)](https://github.com/Jia001me/Actilo/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 
-[用途](#工具用途) · [功能与边界](#功能简介) · [下载安装](#安装指南) · [工具清单](#工具一览) · [更新记录](CHANGELOG.md) · [参数参考](skills/actilo/references/advanced.md)
+**下载 1.2.919（Windows x64）**　[安装包][setup] · [便携包][portable] · [SHA-256 校验][sha256] · [发行页](https://github.com/Jia001me/Actilo/releases/latest)
+
+[用途](#工具用途) · [功能与边界](#功能简介) · [安装指南](#安装指南) · [工具清单](#工具一览) · [更新记录](CHANGELOG.md) · [参数参考](skills/actilo/references/advanced.md)
 
 ## 工具用途
 
 Actilo 是运行在本机的 Windows 自动化 MCP 服务。连接 Claude Code、Codex 桌面端、DeepSeek Harness、Gemini CLI、Zcode 或 Trae 后，AI 可以读取真实窗口和控件、操作应用和网页，并通过状态或文件结果核对任务。模型与 AI 客户端由你选择，本项目不提供模型账号或云端算力。
 
-**Actilo 1.2.919** 是本地构建版。可选择四种交互速度，按标签滚动会复核目标，裸坐标点偏时会列出附近可操作的控件。MCP 客户端可通过 `isError` 识别文件等工具的执行错误。[完整更新日志](CHANGELOG.md)
+Actilo 1.2.919 提供四档交互速度。按标签滚动会复核目标，坐标点偏时会列出附近可操作的控件。MCP 客户端可通过 `isError` 识别工具的执行错误。[完整更新日志](CHANGELOG.md)
 
 | 组成 | 负责什么 |
 |---|---|
@@ -24,84 +26,22 @@ Actilo 是运行在本机的 Windows 自动化 MCP 服务。连接 Claude Code�
 
 适合窗口控件操作、表单填写、应用内文本编辑、重复桌面流程和结果检查。网页聊天或云端模型需要能够连接本机 MCP 的客户端，打开本仓库网页不会自动获得桌面控制能力。
 
-![Actilo 1.9.10 管理面板隔离验收截图](assets/actilo-v1.9.10.png)
+![Actilo 1.2.919 安装与维护管理器](assets/manager.png)
 
-以上为 Actilo 1.9.10 的真实 Qt 界面验收截图；客户端检测状态来自隔离测试夹具，展示不代表你的本机安装状态。窄窗口采用上下布局和固定底部操作区，短屏内容可滚动。
+截图来自 1.2.919 安装与维护管理器，客户端状态来自独立测试目录。
 
-遵循 [MIT 许可证](LICENSE.md)，保留上游及第三方组件的许可声明。
+遵循 MIT 许可证，保留上游及第三方组件的许可声明。[许可证](LICENSE.md) · [上游仓库](https://github.com/CyanQX/Actilo)
 
 ## 功能简介
 
-### 第四批：统一鼠标输入（1.6.0）
+### 鼠标、键盘与截图
 
-1.6.0 整合第四至第六批：第四批统一输入、目标复核和执行记录；第五批提供自然移动、动态目标和人工接管；第六批完成视觉局部复核、捕获进程复用和跨进程桌面协调。
+- **目标复核**　按标签点击、输入和滚动时，Actilo 会重新定位目标。鼠标按下前会检查目标、前台窗口和遮挡。裸坐标点击偏离控件时可返回附近候选，点击仍落在指定坐标。拖拽在结束或取消时会清理本次按下的按钮。
+- **速度与接管**　默认 balanced，另有 careful、fast、turbo。自然移动会跟踪有控件身份的目标。用户操作鼠标或键盘时，当前手势停止，核对结果后可明确恢复会话。
+- **视觉复核**　窗口捕获可使用 WGC 或 PrintWindow。视觉点击前会重新核对落点附近的画面。界面变化时先重新观察，未变化的图像可省略传输。
+- **执行证据**　Execute 记录输入派发、UIA 调用和动作结果。用 expected 或 Verify 核对应用最终状态。
 
-| 能力 | 当前行为 |
-|---|---|
-| 鼠标优先策略 | `Execute(mode="auto")` 可按服务配置，对 click、double_click、right_click、hover 使用真实鼠标。显式 `mode="physical"` / `"semantic"` 优先于服务配置；其他动作保持原策略 |
-| 统一拖拽 | 公开 `Move(drag=True)` 与点击、悬停共用 SendInput 后端；保留 from_loc / duration 参数，确认起点到达后才按下，结束或失败均执行必要释放 |
-| 按下前复核 | Execute/Act，以及 Click/Type 的控件引用路径，在移动完成后、每次按下前重新核对身份、可见性、启用状态、边界和命中对象。目标变化时停止；裸坐标、无独立控件的词框及旧 MultiSelect/MultiEdit 的批量坐标路径无法提供同等的控件身份保证 |
-| 取消与清理 | 移动和拖拽的等待分段检查取消、授权撤销；停止后的清理释放仍可执行。Windows 仅接受部分输入时，释放已接受且仍按下的本次按钮/按键；系统拒绝清理时仍会报告错误 |
-| 派发证据 | 桌面 Execute 的 `dispatch` 返回已接受的 native_events、pointer_moves、button_downs、button_ups、keyboard_events、uia_calls 与 partial_native。`input_dispatched` 根据实际边界记录，已满足条件的无动作不会冒称输入；这些记录不等于应用收到事件或业务结果完成 |
-
-开启鼠标优先，可在**当前使用的服务配置文件**中加入：
-
-```toml
-[interaction]
-mode = "pointer"
-```
-
-也可用控制台参数启动：`actilo serve --interaction-mode pointer`，或设置环境变量 `ACTILO_INTERACTION_MODE=pointer`。优先级为命令行 > 环境变量 > 配置文件；未设置时仍为 `semantic`，保持既有自动路由。保存配置后重启 MCP 服务并重连客户端，用 `Session(operation="status").interaction_mode` 核对实际模式。模式只选择执行方式，沿用现有操作授权。
-
-已有接口也支持单次指定真实鼠标：`Observe(window="目标窗口")` → `Execute(target="返回的目标 ID", action="click", mode="physical")`。按下前检查与输入发送之间仍可能发生界面变化，失败或未验证时应先重新观察结果；取消无法撤销已送到应用的操作。
-
-### 第五批：自然移动与动态目标（1.6.0）
-
-物理鼠标默认采用 `natural` 控制器。默认 `balanced` 档根据距离和目标大小选择 0.04–0.28 秒的计划移动时间，使用五次平滑曲线在接近目标时减速。控制器以 90 Hz 为调度目标，实际频率取决于 Windows、UIA provider 和机器负载。显式拖拽时长由 `duration` 控制。
-
-- **本地反馈与目标跟踪**：读取实际光标位置，容许输入队列的短暂投递延迟，再对残余误差进行有限修正。有控件身份的目标使用 UIA/窗口变化事件唤醒刷新，并以约 100 毫秒的定向回读兜底；移动后再强制复核。目标移动会调整路径，替换、隐藏、禁用或持续不稳定时停止，最多三次重新规划。此过程不请求截图，也不需要模型逐帧指挥。
-- **悬停与按压**　悬停默认停留 400 毫秒。普通点击在 `balanced` 档到达后停留 15 毫秒，按住 25 毫秒。每次按下前复核已指定的控件目标。
-- **外部输入接管**：鼠标手势期间，通过独立消息线程监听外部鼠标/键盘输入，保留用户输入，停止本次后续输入并清理本次按住的按钮。当前客户端会话暂停，Session.pointer_interruption 返回原因。核对已经发生的结果，等待用户明确继续后再调用 `Session(operation="resume")`；客户端不应自行抢回控制。输入标记用于区分本服务事件，不是安全边界，也不把其他软件注入误称为硬件操作。
-- **可核对的运行记录**：桌面 Execute.dispatch.motion 返回 style、elapsed_ms、samples、replans、max_feedback_error_px、stop_reason、human_takeover、window_events；Session.last_pointer_motion 也提供最近一次记录。max_feedback_error_px 是命令与回读之间的最大差异，包含投递延迟，不等于最终点击误差；业务结果仍需要 expected / Verify。
-
-推荐配置：
-
-```toml
-[interaction]
-mode = "pointer"
-pointer_motion = "natural"
-hover_ms = 400
-human_takeover = true
-```
-
-控制台可用 `actilo serve --interaction-mode pointer --pointer-motion natural`；`ACTILO_POINTER_MOTION` 对应移动策略。`pointer_motion="legacy"` 保留第四批固定时序，不启用新的悬停停留和接管监测；`hover_ms` 为 0–2000 的整数。`human_takeover=false` 关闭自然手势期间的外部输入监测，协作取消仍保留；Session.human_takeover 显示实际是否启用。两种移动策略均沿用相同授权边界；Win32 原生下拉列表必须通过 GetComboBoxInfo 证明归属，不能只凭进程或窗口类名放行。
-
-控件身份跟踪不适用于裸坐标、视觉图内坐标或旧批量坐标路径。接管只暂停当前会话的鼠标手势；跨进程桌面工作互斥见第六批。UIA provider 读取如果阻塞，Python 无法强制中断，停止和释放可能延迟；这些机制不提供硬实时或操作系统沙箱保证。
-
-### 第六批：视觉复核、进程复用与桌面协调（1.6.0）
-
-- **捕获进程复用**：WGC / PrintWindow 按需请求共用一个串行原生辅助进程，复用解释器和组件导入；每次仍重新取帧，WGC 会话仍逐次创建，不返回历史帧，也不在后台持续录像。OCR 和依赖探测继续使用独立的一次性进程。
-- **明确的故障边界**：单次原生请求默认 12 秒，超时结束整个 Job Object 并回收进程；失败请求不自动重发。下一次明确请求再创建进程，读取器校验响应长度及请求编号；服务关闭时回收辅助进程。
-- **视觉点击前局部核对**：保存有界的本地参考图，鼠标到达后、按下前，仅在本地重新取帧并比较落点周围最多 33×33 个图像像素。考虑 ROI、缩放和负屏坐标；局部内容变化返回 TARGET_STALE，要求重新观察。再次核对窗口生存期、几何、前台和遮挡后才允许按下；没有自动追图、换点或失败重点击。像素相同不能证明控件身份，动画、悬停样式或文本变化可能要求重新观察。
-- **跨进程桌面工作互斥**：同一 Windows 登录会话中的新版服务共用命名互斥量，覆盖每段桌面线程工作，包括鼠标手势与同步 UIA。被占用时以 DESKTOP_BUSY 拒绝尚未开始的工作，不排队补点；UIA 超时仍执行时继续持有，直到实际结束；进程退出后由 Windows 释放。其他自动化软件不参与，已有旧版本服务也不参与；这不是系统级输入隔离。多段工具调用不构成一个跨步骤事务。
-- **节省重复输出**：only_if_changed 在图像未变且不需要 OCR 时跳过 PNG 编码与图片传输，仍读取新帧。每会话最多保留 8 张参考图、合计 1600 万像素；视觉引用保留 60 秒有效期，可能因容量提前失效。
-- **可测量状态**：Session.capture_worker 提供进程、请求、启动、超时和最近耗时；Session.desktop_coordination 提供当前占用状态。Visual.capture_elapsed_ms 是捕获/准备图片的耗时，不包含后续 OCR；可用 `uv run python scripts/benchmark_capture.py --hwnd <窗口句柄> --backend printwindow --count 6` 测量冷启动和后续请求，数据随应用与机器变化，不承诺固定提速倍数。
-
-语义控件仍优先使用 Observe/Execute；无控件画布再显式使用 Visual。自然鼠标移动和控件跟随无需截图；只有视觉坐标点击增加一次本地图片复核，不将图片发给模型。UIA provider 阻塞、受保护画面、最小化窗口、不同权限级别和安全桌面仍可能不可用。
-
-### 1.5.0 的三批升级
-
-| 升级方向 | 现在可以做什么 | 使用时的边界 |
-|---|---|---|
-| 等待与超时 | Wait 异步等待 1–60 秒，支持取消；WaitFor 在查询间释放桌面线程；跟踪超时后仍执行的 UIA 动作 | 超时不代表动作撤回；未决动作完成后须独立核对，再由原会话 acknowledge |
-| 文件与授权 | 原子覆盖文本文件；物理输入和 UIA 统一派发检查；保留旧会话范围授权 | 1.7.0 的持续全自动见下方授权说明；文件范围和本机能力开关仍有效 |
-| 文本范围 | 读取 TextPattern 文本/选区，按准确文本及 occurrence 或 unit/index/count 选择、替换、删除、追加 | 依控件能力；密码、只读、不支持 TextPattern 的控件明确拒绝；局部编辑先核对选区和原文，再读回 |
-| 观察与性能 | 控件子树观察、已有目标批量刷新、事件触发 Watch、每个 frame 批量浏览器元数据 | 已有目标刷新不检查新增/移除控件；事件仅唤醒回读；UIA 缓存策略需按应用测量 |
-| 窗口视觉 | HWND WGC、PrintWindow 与前台桌面裁剪；ROI、缩小图片、变化比较和未变图片省略 | 后台可观察不等于后台可点击；最小化、受保护画面和特殊 provider 不保证可用 |
-| OCR 与组件 | Windows OCR/Tesseract 适配、词框、语言与依赖诊断；WinGet MCP 配套发现 | OCR 仍需包标识或本地引擎及语言；微软 File Explorer/Settings 未完成原生连接验收 |
-| 部署与诊断 | full/ui-core/browser profile，doctor、connectors、完整静态清单；安装后校验模式及 Session 结果 | 静态清单按 SDK/profile 生成；不代表已注册 ODR、具备 MSIX 或 Agent Workspace |
-
-本版保留全部兼容工具。64 项升级候选并未全部实施；尚未交付完整任务队列治理、全引擎 DPI/坐标统一、OmniParser、ODR 宿主适配、Agent Workspace 等工作，不将候选能力算作现成功能。
+按次选择真实鼠标可用 `Execute(mode="physical")`。想让兼容的自动动作默认优先使用真实鼠标，可运行 `actilo serve --interaction-mode pointer`。完整控制选项见 [按需参考](skills/actilo/references/advanced.md)。
 
 ### 观察、操作、核对
 
@@ -146,7 +86,7 @@ profile 只决定公布哪些工具，不授予额外权限。精简 profile 的
 
 ### 操作授权与升级迁移
 
-**1.9.10：一个“持续全自动 · 完全访问”开关，点击即生效。** 打开“设置 → 操作审批”并点击开关，无需额外保存、二次授权或待审请求。开启后 AI 可在当前 Windows 账户权限内访问本机文件与 HTTP(S) 互联网，并使用 PowerShell、注册表修改、进程管理等高风险操作；不再受项目工作目录和 `allow_r3` 开关限制。覆盖此安装实例所有连接客户端与应用，跨重连、重启持续生效，直到再次点击关闭。Windows 账户权限、UAC、操作员审批窗口保护、输入接管和取消机制仍有效；MCP 文件工具不能直接篡改签名审批存储。
+在“设置 → 操作审批”可切换**持续全自动 · 完全访问**。开启后，AI 可在当前 Windows 账户权限内访问本机文件和 HTTP(S) 网络，并执行 PowerShell、注册表修改等高风险操作。授权覆盖当前安装实例及所有已连接客户端，跨重连和重启持续生效，直到手动关闭。Windows 普通用户权限上限、审批窗口保护、输入接管和取消机制继续生效。
 
 关闭时，待审请求显示操作摘要，具体参数可以展开，点击“批准一次”只放行精确的一次操作；高风险请求也可逐次批准。旧版 schema 2/3 授权不会在更新时自动变成完全访问，操作员需在新版点击一次新开关。旧 schema 3 和 CLI `trust --mode automatic` 仍保留原有能力与文件范围限制。`Session.full_access` 和 `trust_scope` 可检查实际授权。
 
@@ -179,23 +119,18 @@ OCR 实际识别尚未在当前验收机通过：该机无包标识、无 Tesser
 
 ## 安装指南
 
-**从 1.9.13 或更早版本升级**。仓库改名后，请到新发行页手动下载并运行一次 `Actilo_1.9.14_setup.exe`。安装器会识别已有安装，迁移受管接入和设置。此后的版本会通过新的仓库地址检查更新。[GitHub Releases](https://github.com/CyanQX/Actilo/releases/latest)
-
-安装器只处理同一项目 AppId、有效收据及确定目标的旧快捷方式和启动项，逐文件备份并校验；未知或已被个人修改的接入会中止迁移。MCP、Skill 和启动器随新版统一同步，失败不标记成功。恢复资料保存在管理器数据目录 `setup/transactions`，与原有配置/接入事务备份分开保留。
-
-安装完成默认勾选“安装完成后启动 Actilo”和“创建桌面快捷方式”。首次成功显示管理面板后自动打开“本次重大更新”；按 Windows 用户和版本记录可见结果，之后不会再自动出现，“关于”仍可手动查看。
-
-程序名为 `Actilo.exe`，MCP 名称、Skill 目录和命令为 `actilo`，环境变量使用 `ACTILO_` 前缀。手动维护的脚本和客户端配置请使用这些名称。安装器会将以往受管的 MCP、Skill 和状态迁移到 `~/.actilo` 对应的新版接入。升级使用已配置的数据目录，新安装默认使用 `%LOCALAPPDATA%\Actilo`。
-
-
 ### Windows x64 安装版与便携版
 
-本地构建 1.2.919 的文件位于仓库的 `dist/local/1.2.919/`，同目录的 `SHA256SUMS.txt` 可用于校验下载或复制后的文件。安装版和便携版均包含管理器、Skill、MCP 服务、Python 运行时及依赖。公开发布的版本可在发行页查看。[GitHub Releases](https://github.com/CyanQX/Actilo/releases/latest)
+两个发行包均自带管理器、Skill、MCP 服务和 Python 运行时。选择一种下载后，按下方步骤接入客户端。
 
 | 格式 | 文件与使用方法 | 数据位置 |
 |---|---|---|
-| 安装版 | 运行 `Actilo_1.2.919_setup.exe`，在首次安装向导中选择位置 | 新安装的服务数据位于 `%LOCALAPPDATA%\Actilo`，已有安装沿用原数据目录，管理器设置位于 `~/.actilo` |
-| 便携版 | 完整解压 `Actilo-PortableBundle-v1.2.919-x64.zip` 后运行 Actilo.exe | 程序旁的 data 目录保存配置、日志、备份、收据、运行时与审批数据 |
+| 安装版 | 下载并运行安装向导，选择安装位置。[Actilo_1.2.919_setup.exe][setup] | 新安装的服务数据位于 `%LOCALAPPDATA%\Actilo`，已有安装沿用原数据目录，管理器设置位于 `~/.actilo` |
+| 便携版 | 完整解压 ZIP 后运行 `Actilo.exe`。[Actilo-PortableBundle-v1.2.919-x64.zip][portable] | 程序旁的 `data` 目录保存配置、日志、备份、收据、运行时与审批数据 |
+
+下载完成后，可用 PowerShell 的 `Get-FileHash 文件路径 -Algorithm SHA256` 核对文件。[SHA256SUMS.txt][sha256]
+
+按版本号排序，`1.2.919` 低于上游此前发布的 `1.9.14`。已安装上游版本的用户可手动使用本页的安装向导，或将便携包解压到独立目录后预览接入目标。
 
 **安装与接入同步：** 安装新版时会自动同步此实例已经管理的 Skill、MCP 配置与共享服务，并验证真实 stdio 连接；直接打开新版管理器也会检查并补齐版本同步。首次接入新的编程端仍在主界面选择安装。自行修改过的 Skill、外部 MCP 条目或无法确认的引用会保留，并提示使用“智能修复”核对；失败的接入更新按事务快照回滚。正在运行的旧 MCP 连接请重启对应客户端以加载新版。
 
@@ -242,7 +177,7 @@ Codex 的目标是 **Codex 桌面端**，管理器不安装或调用 Codex CLI�
 需要 Windows、Python 3.12+、Git 和 [uv](https://docs.astral.sh/uv/)。在项目目录执行：
 
 ```powershell
-git clone https://github.com/CyanQX/Actilo.git
+git clone https://github.com/Jia001me/Actilo.git
 cd Actilo
 uv sync --frozen --extra browser --extra capture --extra ocr
 uv run --frozen --extra browser --extra capture --extra ocr actilo doctor
@@ -251,7 +186,7 @@ uv run --frozen --extra browser --extra capture --extra ocr actilo serve
 
 `serve` 默认使用 stdio，终端等待客户端连接属于正常行为。WGC 可选依赖当前限 Windows x64，OCR 不会自动安装外部引擎和语言。
 
-将上面同步完成的项目 `.venv\Scripts\actilo.exe` 作为自定义客户端的 command，参数为 `["serve"]`；精简接入改为 `["serve","--profile","ui-core"]`。Skill 可从仓库 skills/actilo 复制到客户端 Skill 目录。通过管理器安装的用户无需自行编辑配置。
+在自定义客户端中，将 `.venv\Scripts\actilo.exe` 的绝对路径设为 command，参数设为 `["serve"]`。可用 `["serve","--profile","fast"]` 启用 13 个常用工具，或用 `["serve","--profile","ui-core"]` 启用语义桌面工具。Skill 来自仓库的 `skills/actilo`。
 
 ### 多个 Codex 会话共用后台服务
 
@@ -305,9 +240,9 @@ allowed_network_origins = ['https://github.com']
 | 现象 | 检查和处理 |
 |---|---|
 | 安装后客户端没有工具 | 重启客户端/新会话；管理器验证接入版本与 READY；确认客户端实际读取的用户配置 |
-| 更新后 Python DLL 无法加载 | 下载 1.9.10 或更新版安装包覆盖安装，保留完整运行目录；新版更新、审批与原生辅助进程均隔离旧打包器环境 |
+| 更新后 Python DLL 无法加载 | 重新下载本页安装包，或完整解压便携包，并保留程序和配套运行目录 |
 | 已安装接入显示版本不同 | 安装新版或重新打开新版管理器会自动同步；如提示冲突，查看安装日志并用智能修复核对个人改动 |
-| 已勾选仍反复弹审批 | 更新到 1.7.0 后，在设置中点击“持续全自动 · 完全访问”，确认 Session 的 automatic/installation 状态；旧 EXE 和旧范围授权仍有会话/时限约束 |
+| 已勾选仍反复弹审批 | 打开设置复核“持续全自动 · 完全访问”，用 Session 核对当前连接的版本和 automatic/installation 状态 |
 | 返回 TARGET_STALE / FOCUS_MISMATCH | 重新观察准确窗口；确认前台、窗口位置、进程及控件仍对应目标，避免重放旧坐标 |
 | 返回 ACTION_IN_PROGRESS | 先查询 Session.pending_action，等待完成并独立核对，再由原会话 acknowledge |
 | 网页子资源或跳转被拒绝 | 核对实际 origin 与独立网络授权；表单/子资源 HTTP 重定向目前受限，不自动重放 POST |
@@ -317,7 +252,7 @@ allowed_network_origins = ['https://github.com']
 
 Windows 11 是当前本地验收平台。Win32 与 WPF 专用夹具、浏览器协议和两代 SDK 已有回归；Windows 10、物理混合 DPI 多屏、所有输入法及第三方客户端/Office 组合没有完整验收承诺。性能基准按应用测量，缓存减少往返不一定降低总耗时。
 
-反馈问题时附程序版本、工具、状态码和复现步骤，先去除凭证、输入正文、业务文件和个人信息。GitHub 发布页提供校验值及构建验证记录；完整日志可能含本机路径，请核对后再共享。政策与联系信息见管理器“关于”，联系邮箱为 jingyanx2@gmail.com。
+反馈问题时附程序版本、工具、状态码和复现步骤。共享日志前先去除凭证、正文和个人信息。[提交问题](https://github.com/Jia001me/Actilo/issues)
 
 ## 工具一览
 
@@ -373,3 +308,7 @@ Windows 11 是当前本地验收平台。Win32 与 WPF 专用夹具、浏览器�
 本地启动对比使用 `scripts/benchmark_manager.py <候选 EXE> --baseline <旧 EXE> --output <报告.json>`，每版三次，记录可见 HWND、两秒空闲 CPU/RSS 和连续八次启动；不会改真实用户配置，也不清空 Windows 缓存。重启后的测试可在重启后再次执行该脚本；当前会话不通过重启电脑或改变系统内存限制制造测量结果。实际结果以 Release 所附报告为准。
 
 旧版本自动安装若被识别为低于 1.7.0 会中止并提供 GitHub 引导。经明确授权的部署／CI 可直接运行手动下载的新安装包并传入 `/ACTILOMANUALMIGRATION=1` 进行无界面迁移；这不是旧更新器的新权限，也不提供系统提升。
+
+[setup]: https://github.com/Jia001me/Actilo/releases/download/v1.2.919/Actilo_1.2.919_setup.exe
+[portable]: https://github.com/Jia001me/Actilo/releases/download/v1.2.919/Actilo-PortableBundle-v1.2.919-x64.zip
+[sha256]: https://github.com/Jia001me/Actilo/releases/download/v1.2.919/SHA256SUMS.txt

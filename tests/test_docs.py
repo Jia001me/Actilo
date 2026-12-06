@@ -67,6 +67,19 @@ def test_internal_links_point_to_existing_headings():
     assert broken == []
 
 
+def test_download_links_match_the_repo_and_package_version():
+    from actilo.product import installer_name
+    from installer.distribution import portable_bundle_name
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    clone = re.search(r"^git clone (https://github\.com/[^/]+/Actilo)\.git$", README, flags=re.M)
+    assert clone, "the README must show where to clone this repository"
+    version = project["version"]
+    downloads = f"{clone[1]}/releases/download/v{version}/"
+    for artifact in (installer_name(version), portable_bundle_name(version), "SHA256SUMS.txt"):
+        assert downloads + artifact in README
+
+
 def test_readme_is_the_only_user_document():
     markdown = sorted(
         str(p.relative_to(ROOT)).replace("\\", "/")
