@@ -21,7 +21,7 @@ from installer.ui.controls import NavigationButton
 from installer.ui.client_list import ClientList
 from installer.ui.overview import MetricTile
 from installer.ui.theme import Card, Theme, backdrop, button, column, divider, label, notice, pill, row
-from installer.ui.workspace import Workspace
+from installer.ui.workspace import ActionBar, Workspace
 from installer.ui.task_strip import TaskStrip
 from actilo.product import NAME
 
@@ -144,10 +144,6 @@ class MainWindow(QMainWindow):
         right_body.addWidget(log_card, 1)
         self.workspace.add("maintenance", tr("Setup and maintenance", "セットアップとメンテナンス"), right)
 
-        footer = QWidget()
-        footer.setMinimumWidth(510)
-        footer_body = column(footer, 0, 0)
-        footer_body.setContentsMargins(18, 0, 14, 0)
         self.selection_title = label(tr("No clients selected", "クライアントが選択されていません"), "strong", selectable=False)
         self.selection_detail = label(tr("Select clients to install", "インストールするクライアントを選択してください"), "caption", role="secondary", selectable=False)
         summary = QWidget()
@@ -158,12 +154,11 @@ class MainWindow(QMainWindow):
         summary_body.addStretch()
         self.install_button = button(tr("Install Skill + MCP", "Skill + MCP をインストール"), self.install, primary=True)
         self.uninstall_button = button(tr("Uninstall Skill + MCP", "Skill + MCP をアンインストール"), lambda: Targets(self, "uninstall"))
-        footer_row = row(summary, None, self.uninstall_button, self.install_button, spacing=8)
-        footer_body.addWidget(footer_row, 1)
         for control in (self.uninstall_button, self.install_button):
             control.ensurePolished()
-        footer.setMinimumWidth(max(510, footer_row.sizeHint().width() + 32))
+        footer = ActionBar(summary, self.uninstall_button, self.install_button)
         self.workspace.add("actions", tr("Installation actions", "インストール操作"), footer)
+        self.workspace.follow_viewport(self.workspace_scroll.viewport())
         self.progress_animation = QVariantAnimation(self)
         self.progress_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.progress_animation.valueChanged.connect(self._animate_progress)

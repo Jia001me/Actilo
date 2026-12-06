@@ -90,8 +90,13 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                     if control.isVisible():
                         require(control.height() >= 30, "Primary control squeezed: " + control.text())
                         if control.window() is window:
-                            require(window.rect().contains(control.mapTo(window, control.rect().bottomRight())) or
-                                    window.workspace_scroll.verticalScrollBar().maximum() > 0, "Primary control clipped")
+                            top_left = control.mapTo(window, control.rect().topLeft())
+                            bottom_right = control.mapTo(window, control.rect().bottomRight())
+                            can_scroll = (window.workspace.isAncestorOf(control)
+                                          and window.workspace_scroll.verticalScrollBar().maximum() > 0)
+                            require(0 <= top_left.x() <= bottom_right.x() < window.width()
+                                    and (can_scroll or 0 <= top_left.y() <= bottom_right.y() < window.height()),
+                                    "Primary control clipped: " + control.text())
                 if case == "progress-hidden":
                     require(window.task_strip.content.isHidden(), "Successful task did not fade after eight seconds")
                     require(window.logs.geometry() == log_geometry, "Hiding the strip shifted the log layout")

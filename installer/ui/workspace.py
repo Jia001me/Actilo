@@ -1,15 +1,38 @@
-"""Fixed manager panels; window resizing never changes their placement.
-
-Wide: the client list fills the left column; overview and log fill the right
-column above a slim action bar. Narrow (< 900px): everything stacks and the
-action bar docks to the bottom of the window.
-"""
-from PySide6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
+"""Keep the manager panels and the docked actions usable as the viewport changes."""
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QBoxLayout, QGridLayout, QVBoxLayout, QWidget
 
 from installer.ui.theme import Card, label, row
 
 LIST_WIDTH = 300
 ACTION_HEIGHT = 68
+
+
+class ActionBar(QWidget):
+    def __init__(self, summary, uninstall, install):
+        super().__init__()
+        self.summary = summary
+        self.buttons = (uninstall, install)
+        self.button_row = row(None, *self.buttons, spacing=8)
+        self.body = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self.body.setContentsMargins(18, 8, 14, 8)
+        self.body.setSpacing(8)
+        self.body.addWidget(summary)
+        self.body.addWidget(self.button_row, 1)
+
+    def _button_width(self):
+        return sum(button.sizeHint().width() for button in self.buttons) + self.button_row.layout().spacing()
+
+    def wide_width(self):
+        margins = self.body.contentsMargins()
+        return self.summary.sizeHint().width() + self.body.spacing() + self._button_width() + margins.left() + margins.right()
+
+    def fit(self, width, compact):
+        margins = self.body.contentsMargins()
+        stack = width - margins.left() - margins.right() < self._button_width()
+        horizontal, vertical = QBoxLayout.Direction.LeftToRight, QBoxLayout.Direction.TopToBottom
+        self.body.setDirection(vertical if compact else horizontal)
+        self.button_row.layout().setDirection(vertical if stack else horizontal)
 
 
 class FixedPanel(Card):
@@ -53,7 +76,7 @@ class Workspace(QWidget):
             self.grid.addWidget(panel, 0, 1)
         elif key == "actions":
             panel = FixedPanel(self, key, title, content, heading=False, **options)
-            panel.setFixedHeight(ACTION_HEIGHT)
+            panel.setMinimumHeight(ACTION_HEIGHT)
             self.grid.addWidget(panel, 1, 1)
         else:
             raise ValueError("Unknown workspace panel")
@@ -72,15 +95,25 @@ class Workspace(QWidget):
     def snapshot(self):
         return {"schema": 2, "mode": "fixed"}
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if len(self.panels) != 3:
-            return
-        compact = self.width() < 900
+    def follow_viewport(self, viewport):
+        viewport.installEventFilter(self)
+        self.fit(viewport.width())
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize:
+            self.fit(event.size().width())
+        return super().eventFilter(watched, event)
+
+    def fit(self, width):
+        targets, maintenance, actions = (self.panels[key] for key in ("targets", "maintenance", "actions"))
+        margins = self.grid.contentsMargins()
+        inner_width = width - margins.left() - margins.right()
+        right_width = max(maintenance.minimumSizeHint().width(), actions.content.wide_width())
+        compact = width < 900 or inner_width < LIST_WIDTH + self.grid.horizontalSpacing() + right_width
+        actions.content.fit(inner_width, compact)
         if self.compact == compact:
             return
         self.compact = compact
-        targets, maintenance, actions = (self.panels[key] for key in ("targets", "maintenance", "actions"))
         for panel in self.panels.values():
             self.grid.removeWidget(panel)
         targets.setMinimumWidth(0 if compact else LIST_WIDTH)

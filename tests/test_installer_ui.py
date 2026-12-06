@@ -133,6 +133,30 @@ def test_client_list_is_visible_without_a_popup_scrolls_when_compact_and_marks_i
     assert not window.workspace.compact and window.workspace.panels["actions"].isAncestorOf(window.install_button)
 
 
+def test_japanese_manager_actions_fit_after_resizing(tmp_path, monkeypatch):
+    from installer import i18n
+    monkeypatch.setattr(i18n, "language", lambda: "ja")
+    app = application()
+    service = make_service(tmp_path)
+    settings = SettingsService(tmp_path / "ui-home", env={"LOCALAPPDATA": str(tmp_path / "ui-home/appdata")})
+    manager = MainWindow(ROOT, settings, service.backend.source_executable, service=service, auto_scan=False)
+    manager.show()
+    controls = (manager.install_button, manager.uninstall_button, *manager.action_buttons)
+    try:
+        assert manager.install_button.text() == "Skill + MCP をインストール"
+        for width in (1300, 1120, 900, 760, 680, 1300):
+            manager.resize(width, 730)
+            QTest.qWait(50)
+            assert manager.workspace_scroll.horizontalScrollBar().maximum() == 0
+            for control in controls:
+                assert manager.rect().contains(control.mapTo(manager, control.rect().bottomRight())), control.text()
+            if width < 900:
+                assert manager.footer_host.isAncestorOf(manager.install_button)
+    finally:
+        manager.close()
+        app.processEvents()
+
+
 def test_details_fit_short_content_and_keep_wheel_inside_the_detail(window):
     from installer.ui.dialogs import Preview
     from PySide6.QtWidgets import QScrollArea
