@@ -6,9 +6,9 @@ AppName={#ProductName}
 AppVerName={#ProductName} {#AppVersion}
 SetupMutex=Actilo.Setup
 AppVersion={#AppVersion}
-AppPublisher=CyanQX
-AppPublisherURL=https://github.com/CyanQX/Actilo
-AppSupportURL=https://github.com/CyanQX/Actilo/issues
+AppPublisher=Jia001me
+AppPublisherURL=https://github.com/Jia001me/Actilo
+AppSupportURL=https://github.com/Jia001me/Actilo/issues
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoProductName={#ProductName}
@@ -29,7 +29,7 @@ OutputBaseFilename={#SetupBase}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ShowLanguageDialog=no
+ShowLanguageDialog=yes
 UninstallDisplayIcon={app}\Actilo.exe
 UninstallDisplayName={#ProductName} {#AppVersion}
 CloseApplications=yes
@@ -39,15 +39,43 @@ SetupLogging=yes
 SetupIconFile={#RepositoryRoot}\installer\resources\actilo.ico
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "{#RepositoryRoot}\installer\resources\inno-languages\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Messages]
-SetupAppTitle=Actilo Setup
-SetupWindowTitle=Actilo Setup
+english.SetupAppTitle=Actilo Setup
+english.SetupWindowTitle=Actilo Setup
+japanese.SetupAppTitle=Actilo セットアップ
+japanese.SetupWindowTitle=Actilo セットアップ
+
+[CustomMessages]
+english.ActiloShortcut=Create a desktop shortcut
+japanese.ActiloShortcut=デスクトップにショートカットを作成
+english.ActiloUninstall=Uninstall Actilo
+japanese.ActiloUninstall=Actilo のアンインストール
+english.ActiloLaunch=Launch Actilo after installation
+japanese.ActiloLaunch=インストール後に Actilo を起動
+english.ActiloLegacyTitle=Major update available for Actilo v{#AppVersion}
+japanese.ActiloLegacyTitle=Actilo v{#AppVersion} へのメジャーアップデート
+english.ActiloLegacyBody=Versions below 1.7.0 require a manual installation. Download Actilo_{#AppVersion}_setup.exe from GitHub.
+japanese.ActiloLegacyBody=1.7.0 より前のバージョンは手動で更新してください。GitHub から Actilo_{#AppVersion}_setup.exe をダウンロードします。
+english.ActiloLegacyChoices=Choose Yes to open GitHub, or No to update later.
+japanese.ActiloLegacyChoices=GitHub を開くには「はい」、後で更新するには「いいえ」を選択してください。
+english.ActiloUpdate=Actilo Update
+japanese.ActiloUpdate=Actilo の更新
+english.ActiloPreflight=Backing up and checking the previous installation…
+japanese.ActiloPreflight=以前のインストールをバックアップして確認しています…
+english.ActiloPreflightFailed=The pre-installation check failed. Setup stopped and kept the original files and backup. See the installation log.
+japanese.ActiloPreflightFailed=事前確認に失敗したためインストールを中止しました。元のファイルとバックアップは保持されています。インストールログを確認してください。
+english.ActiloTransactionUnreadable=Setup stopped because it could not read the backup transaction.
+japanese.ActiloTransactionUnreadable=バックアップの処理記録を読み取れなかったため、インストールを中止しました。
+english.ActiloSync=Synchronizing and verifying the Skill, MCP, and Actilo…
+japanese.ActiloSync=Skill、MCP、Actilo を同期して検証しています…
+english.ActiloVerifyFailed=Actilo verification failed. Setup is restoring managed files and has kept the backup.
+japanese.ActiloVerifyFailed=Actilo の検証に失敗しました。管理対象ファイルを復元しています。バックアップは保持されています。
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"
+Name: "desktopicon"; Description: "{cm:ActiloShortcut}"
 
 [Files]
 #if FileExists(ExtractFileDir(PayloadPath) + "\Actilo.bundle.json")
@@ -60,11 +88,11 @@ Source: "{#RepositoryRoot}\installer\resources\third-party-licenses.txt"; DestDi
 
 [Icons]
 Name: "{group}\Actilo"; Filename: "{app}\Actilo.exe"
-Name: "{group}\卸载 Actilo"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:ActiloUninstall}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Actilo"; Filename: "{app}\Actilo.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Actilo.exe"; Description: "安装完成后启动 Actilo"; Flags: nowait postinstall runasoriginaluser skipifsilent; Check: ShouldOfferLaunch
+Filename: "{app}\Actilo.exe"; Description: "{cm:ActiloLaunch}"; Flags: nowait postinstall runasoriginaluser skipifsilent; Check: ShouldOfferLaunch
 
 [Code]
 function SetEnvironmentVariable(lpName, lpValue: String): Boolean;
@@ -129,10 +157,10 @@ begin
   if LegacyInstallation and (ManagerUpdate or WizardSilent) and
      (ExpandConstant('{param:ACTILOMANUALMIGRATION|0}') <> '1') then
   begin
-    if MsgBox('发现重大版本更新：Actilo v{#AppVersion}' + #13#10 +
-        '当前版本低于 v1.7.0，不能静默原地升级。请从 GitHub 下载 Actilo_{#AppVersion}_setup.exe 并手动安装。' + #13#10 +
-        '选择“是”前往 GitHub 下载；选择“否”稍后再说。', mbInformation, MB_YESNO) = IDYES then
-      ShellExec('open', 'https://github.com/CyanQX/Actilo/releases/latest', '', '', SW_SHOWNORMAL, ewNoWait, BrowserCode);
+    if MsgBox(CustomMessage('ActiloLegacyTitle') + #13#10 +
+        CustomMessage('ActiloLegacyBody') + #13#10 +
+        CustomMessage('ActiloLegacyChoices'), mbInformation, MB_YESNO) = IDYES then
+      ShellExec('open', 'https://github.com/Jia001me/Actilo/releases/latest', '', '', SW_SHOWNORMAL, ewNoWait, BrowserCode);
     Result := False;
     Exit;
   end;
@@ -155,7 +183,7 @@ procedure InitializeWizard;
 begin
   if ManagerUpdate then
   begin
-    WizardForm.Caption := 'Actilo 更新';
+    WizardForm.Caption := CustomMessage('ActiloUpdate');
     if PreviousDirectory <> '' then
       WizardForm.DirEdit.Text := RemoveBackslashUnlessRoot(PreviousDirectory);
   end;
@@ -208,7 +236,7 @@ begin
   if TransactionPath <> '' then
     Exit;
   try
-    WizardForm.StatusLabel.Caption := '正在备份并检查旧安装…';
+    WizardForm.StatusLabel.Caption := CustomMessage('ActiloPreflight');
     ExtractTemporaryFiles('{app}\*');
     PreflightExecutable := ExpandConstant('{tmp}') + '\{app}\Actilo.exe';
     ResultFile := ExpandConstant('{tmp}\actilo-transaction.txt');
@@ -218,12 +246,12 @@ begin
       Log('ACTILO_PREFLIGHT_EXIT=' + IntToStr(Code));
       if LoadStringFromFile(ResultFile + '.error.json', Raw) then
         Log('ACTILO_PREFLIGHT_ERROR=' + UTF8Decode(Raw));
-      Result := 'Actilo 安装预检查失败，未继续安装。原文件与可恢复备份已保留。请查看安装日志。';
+      Result := CustomMessage('ActiloPreflightFailed');
       Exit;
     end;
     if not LoadStringFromFile(ResultFile, Raw) then
     begin
-      Result := '无法读取安装备份事务，已中止。';
+      Result := CustomMessage('ActiloTransactionUnreadable');
       Exit;
     end;
     TransactionPath := Trim(UTF8Decode(Raw));
@@ -240,10 +268,10 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    WizardForm.StatusLabel.Caption := '正在同步并验证 Skill、MCP 与 Actilo…';
+    WizardForm.StatusLabel.Caption := CustomMessage('ActiloSync');
     if (TransactionPath = '') or (not Exec(PreflightExecutable,
         '--installer-commit="' + TransactionPath + '"', '', SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then
-      RaiseException('Actilo 验证未完成，安装没有标记为成功；受管文件正在恢复，备份已保留。');
+      RaiseException(CustomMessage('ActiloVerifyFailed'));
     InstallationVerified := True;
     Log('WMCP_INSTALLED_INTEGRATIONS_SYNC=PASS');
     Log('ACTILO_INSTALL_VERIFIED=PASS');

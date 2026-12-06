@@ -27,7 +27,8 @@ PACKAGE = CURRENT.server
 PROTOCOL = CURRENT.server
 EXECUTABLE = CURRENT.executable
 APP_ID = "B52D94AA-CB15-4BC1-BE81-8AD6A19A0C99"  # Unchanged: it is the identity of the installed program
-REPOSITORY_SLUG = "CyanQX/Actilo"
+MAINTAINER = "Jia001me"
+REPOSITORY_SLUG = f"{MAINTAINER}/Actilo"
 REPOSITORY = f"https://github.com/{REPOSITORY_SLUG}"
 RELEASES = REPOSITORY + "/releases/latest"
 

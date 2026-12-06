@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def documented_tools(readme: str) -> set[str]:
-    heading = re.search(r"^## 工具一览\n", readme, re.M)
+    heading = re.search(r"^## (?:Tools|ツール一覧)\n", readme, re.M)
     if heading is None:
         raise AssertionError("README tool catalog is missing")
     body = readme[heading.end():]
@@ -41,6 +41,9 @@ def verify(dist: Path, tag: str | None = None) -> dict:
     tools = [tool["name"] for tool in manifest["tools"]]
     documented = documented_tools(readme)
     assert len(tools) == len(set(tools)) and set(tools) == documented, "Tool catalog disagrees"
+    japanese_readme = (ROOT / "README.ja.md").read_text(encoding="utf-8")
+    assert f"<h1>Actilo {version}</h1>" in japanese_readme, "Japanese README version disagrees"
+    assert documented_tools(japanese_readme) == documented, "Japanese tool catalog disagrees"
 
     wheel_paths = sorted(dist.glob("*.whl"))
     sdist_paths = sorted(dist.glob("*.tar.gz"))
@@ -71,7 +74,8 @@ def verify(dist: Path, tag: str | None = None) -> dict:
             assert path in members, f"Source distribution is missing: {path}"
             assert archive.extractfile(members[path]).read() == content, f"Source distribution differs: {path}"
         required = [
-            "README.md", "CHANGELOG.md", "LICENSE.md", "pyproject.toml", "manifest.json", "uv.lock", "MANIFEST.in",
+            "README.md", "README.ja.md", "CHANGELOG.md", "CHANGELOG.ja.md", "LICENSE.md", "pyproject.toml",
+            "manifest.json", ".claude-plugin/plugin.json", "uv.lock", "MANIFEST.in",
             "scripts/release_gate.ps1", "scripts/desktop_pytest.py",
         ]
         required.extend(path.relative_to(ROOT).as_posix() for folder in ("assets", "tests", "scripts", ".github", "installer", "skills") for path in (ROOT / folder).rglob("*") if path.is_file() and path.suffix in {".py", ".png", ".svg", ".ico", ".txt", ".json", ".yml", ".md", ".iss", ".isl", ".html", ".cs", ".manifest"} and "__pycache__" not in path.parts)

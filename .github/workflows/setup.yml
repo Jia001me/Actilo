@@ -120,7 +120,13 @@ jobs:
           $wizardPackage = Get-ChildItem -LiteralPath dist/setup -Filter 'Actilo_*_setup.exe' | Select-Object -First 1
           uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_legacy_installer.py $wizardPackage.FullName --payload build/payload/Actilo/Actilo.exe --output dist/setup/legacy-installer-validation.json
       - name: Verify real Qt pages in isolated temporary homes
+        env:
+          ACTILO_UI_LANGUAGE: en
         run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_gui.py build/payload/Actilo/Actilo.exe --out build/visual
+      - name: Verify Japanese manager pages in isolated temporary homes
+        env:
+          ACTILO_UI_LANGUAGE: ja
+        run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/smoke_gui.py build/payload/Actilo/Actilo.exe --out build/visual/ja --cases ready about approval appearance
       - name: Measure visible startup and rapid-click single-instance behavior
         run: uv run --frozen --extra dev --extra browser --extra installer --extra capture --extra ocr --group build python scripts/benchmark_manager.py build/payload/Actilo/Actilo.exe --output dist/setup/startup-validation.json
       - name: Save native visual acceptance

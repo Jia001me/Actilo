@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QWidget
 
+from installer.i18n import tr
 from installer.models import IntegrationStatus
 from installer.ui.controls import CheckBox
 from installer.ui.theme import CONTROL_RADIUS, button, column, label, paint_surface, pill, row, set_pill
@@ -68,11 +69,11 @@ class ClientList(QWidget):
         self.model, self.on_change = model, on_change
         self.checks, self.entries, self.statuses = {}, {}, {}
         body = column(self, 0, 0)
-        self.select_all_button = button("全选", self.select_all, compact=True, subtle=True)
+        self.select_all_button = button(tr("Select all", "すべて選択"), self.select_all, compact=True, subtle=True)
         self.select_all_button.setProperty("accent", True)
-        self.select_all_button.setAccessibleName("全选可安装项")
-        self.clear_button = button("清除", self.clear_selection, compact=True, subtle=True)
-        self.clear_button.setAccessibleName("清除所选")
+        self.select_all_button.setAccessibleName(tr("Select all available clients", "インストール可能なクライアントをすべて選択"))
+        self.clear_button = button(tr("Clear", "解除"), self.clear_selection, compact=True, subtle=True)
+        self.clear_button.setAccessibleName(tr("Clear selection", "選択を解除"))
         self.tools = row(self.select_all_button, self.clear_button, spacing=2)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -80,13 +81,13 @@ class ClientList(QWidget):
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.content = QWidget()
         self.items = column(self.content, 0, 2)
-        self.placeholder = label("正在检测编程端…", "caption", role="secondary", selectable=False)
+        self.placeholder = label(tr("Detecting clients…", "クライアントを検出しています…"), "caption", role="secondary", selectable=False)
         self.placeholder.setContentsMargins(10, 10, 10, 10)
         self.items.addWidget(self.placeholder)
         self.items.addStretch()
         self.scroll.setWidget(self.content)
         body.addWidget(self.scroll, 1)
-        self.setAccessibleName("选择可安装的编程端，可多选")
+        self.setAccessibleName(tr("Select one or more available clients", "インストール可能なクライアントを選択してください"))
 
     def visible_keys(self):
         return [key for key in self.model.states if key not in HIDDEN]
@@ -119,7 +120,7 @@ class ClientList(QWidget):
             checkbox.setChecked(key in self.model.selected)
             checkbox.setEnabled(bool(state and state.install_eligible))
             checkbox.setProperty("installed", bool(state and state.receipt_valid))
-            checkbox.setAccessibleDescription("已安装" if state and state.receipt_valid else state.label if state else "")
+            checkbox.setAccessibleDescription(tr("Installed", "インストール済み") if state and state.receipt_valid else state.label if state else "")
             checkbox.update()
             checkbox.blockSignals(False)
             entry = self.entries[key]

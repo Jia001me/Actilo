@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from installer.i18n import tr
 
 
 def check(output: Path):
@@ -25,7 +26,7 @@ def check(output: Path):
     clients = settings.path_details()
     assert clients["codex"]["skill"] == str(Path.home() / ".agents/skills/actilo")
     log = EventLog(data, Path.home(), "portable-acceptance")
-    log.emit("acceptance", "便携数据目录验证")
+    log.emit("acceptance", tr("Portable data directory check", "ポータブル版のデータフォルダーの確認"))
     original = data / "acceptance-example.txt"
     original.write_bytes(b"before")
     journal = Journal(data, "acceptance", "verify-rollback", [original])

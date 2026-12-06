@@ -29,18 +29,26 @@ def package(executable: Path, output: Path, version: str):
     marker = PORTABLE_MARKER if bundle else LEGACY_PORTABLE_MARKER
     target = output / (portable_bundle_name(version) if bundle else portable_name(version))
     root = portable_root(version, legacy=not bundle)
-    readme = f"""Actilo {version} x64 便携版
+    readme = f"""Actilo {version} x64 Portable
 
-解压整个文件夹后，双击 {layout.executable} 打开安装与维护管理器。
-无需安装管理器、无需另装 Python。不要在 ZIP 内直接运行。
-请保留 {marker}。设置、日志、备份、收据、运行时和审批数据位于旁边的 data 文件夹。
-Skill 与 MCP 接入仍写入 Codex 桌面端等编程工具的官方用户目录，需在页面中预览并确认安装。
-接入后请保持解压目录的位置；移动或删除便携目录前，先从管理器卸载对应接入。
-未接入时可整体移动文件夹。审批凭证由 Windows 当前用户加密，不跨用户或电脑迁移。
-维护编程工具配置时，会使用用户目录中的全局维护锁协调安装版与便携版。
-安装版与便携版管理器请分别使用各自的受管收据；既有外部接入不会自动覆盖。
+Extract the entire ZIP, then run {layout.executable}. Keep {marker} and the adjacent
+runtime files. Settings, logs, backups, receipts and approvals live under data.
+Review installation paths before connecting a client. Remove managed integrations
+in the manager before moving the folder. Windows encrypts approvals for the current
+user. A shared maintenance lock coordinates installed and portable copies.
 
-项目与完整工具说明 {REPOSITORY}
+Actilo {version} x64 ポータブル版
+
+ZIP をすべて展開してから {layout.executable} を実行します。
+{marker} と隣のランタイムファイルを保持してください。設定、ログ、バックアップ、
+連携記録、承認は data フォルダーに保存されます。接続先の設定を確認してから
+連携してください。フォルダーの移動前には管理対象の連携を解除してください。
+承認データは現在の Windows ユーザー用に暗号化されます。
+インストール版とポータブル版の同時メンテナンスは共有ロックで管理されます。
+
+Documentation / ドキュメント
+{REPOSITORY}
+{REPOSITORY}/blob/main/README.ja.md
 """
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         archive.write(executable, f"{root}/{layout.executable}")

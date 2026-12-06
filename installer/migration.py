@@ -13,6 +13,7 @@ import time
 import uuid
 
 from packaging.version import Version
+from installer.i18n import tr
 from installer.distribution import uses_pre_17_installer
 
 from installer.backend import atomic_write, digest
@@ -35,7 +36,7 @@ def active(service):
         return None
     row = read_signed_record(service.backend.home / CONFIG_DIRNAME / "approvals", path)
     if row is None:
-        raise ManagerError("INVALID_SETUP_PLAN", "安装事务标记无效，原文件已保留")
+        raise ManagerError("INVALID_SETUP_PLAN", tr("The installation transaction marker is invalid. Original files were kept.", "インストール処理のマーカーが無効です。元のファイルは保持されています。"))
     return row
 
 
@@ -58,7 +59,7 @@ def assert_available(service):
     if owner_alive(row) and row["pid"] in {os.getpid(), *(proc.pid for proc in psutil.Process().parents())}:
         return
     raise ManagerError("INSTALLER_BUSY" if owner_alive(row) else "SETUP_RECOVERY_REQUIRED",
-                       "安装事务尚未结束，请完成或重新运行 Actilo 安装器恢复；备份：" + row["plan"])
+                       tr("An installation is still pending. Finish it or rerun Actilo Setup to recover. Backup: ", "インストール処理が未完了です。完了するか、Actilo セットアップを再実行してください。バックアップ: ") + row["plan"])
 
 
 def directory_layout(directory):
@@ -93,7 +94,7 @@ def relocate_legacy_state(service, registered, stop):
     if not pairs:
         return []
     if (home / LEGACY.config_dirname / "setup-active.json").exists():
-        raise ManagerError("SETUP_RECOVERY_REQUIRED", "旧版安装事务尚未结束，请先用旧版安装器完成或恢复，未移动任何数据")
+        raise ManagerError("SETUP_RECOVERY_REQUIRED", tr("An older installation is still pending. Complete or recover it with its installer. No data was moved.", "旧版のインストール処理が未完了です。旧版のインストーラーで完了または復元してください。データは移動していません。"))
     running = [data / LEGACY.executable]
     if registered:
         running.append(Path(registered["root"]) / LEGACY.executable)
@@ -103,7 +104,7 @@ def relocate_legacy_state(service, registered, stop):
         for old, new in pairs:
             status = relocate_directory(old, new)
             if status == "conflict":
-                raise ManagerError("STATE_RELOCATION_CONFLICT", f"新旧数据目录同时存在内容，未移动任何文件：{old} 与 {new}")
+                raise ManagerError("STATE_RELOCATION_CONFLICT", tr("Both the old and new data directories contain files. Nothing was moved: {0} and {1}", "旧版と新版のデータフォルダーの両方にファイルがあります。移動していません: {0} と {1}", old, new))
             if status == "moved":
                 moved.append({"from": str(old), "to": str(new)})
     except ManagerError:
@@ -111,7 +112,7 @@ def relocate_legacy_state(service, registered, stop):
         raise
     except OSError as exc:
         undo_relocation(moved)
-        raise ManagerError("STATE_RELOCATION_FAILED", "旧数据目录被占用或无权限，未做任何改动；请关闭相关程序后重试") from exc
+        raise ManagerError("STATE_RELOCATION_FAILED", tr("The old data directory is in use or inaccessible. Close related programs and retry. No files changed.", "旧データフォルダーは使用中かアクセスできません。関連プログラムを閉じて再試行してください。ファイルは変更していません。")) from exc
     return moved
 
 
@@ -129,13 +130,13 @@ def registered_install(*, allow_missing=False):
         return values.get(name, {}).get("value", "")
     if not (str(value("DisplayName")).startswith(("Windows-MCP", "Windows MCP", "Actilo"))
             and value("Publisher") == "CyanQX"):
-        raise ManagerError("INSTALL_OWNER_UNCONFIRMED", "旧安装记录归属不明确，未清理任何文件")
+        raise ManagerError("INSTALL_OWNER_UNCONFIRMED", tr("Ownership of the old installation is unclear. No files were removed.", "旧インストールの所有者を確認できません。ファイルは削除していません。"))
     location = Path(value("InstallLocation"))
     if not location.is_absolute():
-        raise ManagerError("INVALID_PREVIOUS_INSTALL", "旧安装目录不是绝对路径")
+        raise ManagerError("INVALID_PREVIOUS_INSTALL", tr("The previous installation directory is not an absolute path", "旧インストール先のパスが絶対パスではありません"))
     root = check_path(location)
     if root == Path(root.anchor) or (not allow_missing and not root.is_dir()):
-        raise ManagerError("INVALID_PREVIOUS_INSTALL", "旧安装目录无效，原记录已保留")
+        raise ManagerError("INVALID_PREVIOUS_INSTALL", tr("The previous installation directory is invalid. Its record was kept.", "旧インストール先が無効です。記録は保持されています。"))
     Version(value("DisplayVersion"))
     return {"root": str(root), "version": value("DisplayVersion"), "registry": values}
 
@@ -204,7 +205,7 @@ def remove_registry(values):
     for item in values:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, item["key"], access=winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
             if winreg.QueryValueEx(key, item["name"]) != (item["value"], item["type"]):
-                raise ManagerError("REGISTRY_CHANGED", "旧启动项在备份后变化，安装已中止")
+                raise ManagerError("REGISTRY_CHANGED", tr("A startup shortcut changed after backup. Setup stopped.", "バックアップ後にスタートアップのショートカットが変更されたため、セットアップを中止しました。"))
             winreg.DeleteValue(key, item["name"])
 
 
@@ -261,17 +262,17 @@ class SetupJournal(Journal):
     def open(cls, service, path):
         path = check_path(path, service.backend.data / "setup/transactions")
         if path.name != "manifest.json" or len(path.parent.name) != 32:
-            raise ManagerError("INVALID_SETUP_PLAN", "安装事务路径无效")
+            raise ManagerError("INVALID_SETUP_PLAN", tr("Invalid installation transaction path", "インストール処理のパスが無効です"))
         obj = cls.__new__(cls)
         obj.authority = service.backend.home / CONFIG_DIRNAME / "approvals"
         obj.record = read_signed_record(obj.authority, path)
         if not obj.record or obj.record.get("id") != path.parent.name or obj.record.get("profile_id") != "installer":
-            raise ManagerError("INVALID_SETUP_PLAN", "安装事务签名无效，未恢复或删除任何文件")
+            raise ManagerError("INVALID_SETUP_PLAN", tr("Invalid transaction signature. No files were restored or removed.", "処理記録の署名が無効です。ファイルの復元や削除を行っていません。"))
         obj.id, obj.root = path.parent.name, path.parent
         for item in obj.record["files"]:
             check_path(Path(item["path"]))
             if not item["slot"].isdigit():
-                raise ManagerError("INVALID_SETUP_PLAN", "备份槽位无效")
+                raise ManagerError("INVALID_SETUP_PLAN", tr("Invalid backup slot", "バックアップの保存スロットが無効です"))
         return obj
 
 
@@ -286,7 +287,7 @@ def stop_owned(executables):
             continue
         try:
             if token_status(proc.pid)["user_sid"] != current:
-                raise ManagerError("OTHER_USER_PROCESS", "旧程序属于另一个 Windows 用户，请该用户先退出")
+                raise ManagerError("OTHER_USER_PROCESS", tr("Another Windows user owns the previous process. Ask that user to close it.", "旧プロセスは別の Windows ユーザーのものです。そのユーザーに終了してもらってください。"))
             # Only exact owned executable paths, never name matching or a client tree.
             stamp = proc.create_time()
             if stamp != proc.info["create_time"]:
@@ -297,14 +298,14 @@ def stop_owned(executables):
         except psutil.NoSuchProcess:
             continue
         except (psutil.AccessDenied, psutil.TimeoutExpired) as exc:
-            raise ManagerError("OWNED_PROCESS_BUSY", "旧程序无法安全停止，安装已中止；请关闭本项目程序后重试") from exc
+            raise ManagerError("OWNED_PROCESS_BUSY", tr("Setup could not safely stop the old program. Close it and run Setup again.", "旧プログラムを安全に終了できませんでした。閉じてからセットアップを再実行してください。")) from exc
     return stopped
 
 
 def prepare(service, target, payload, *, registered=None, stop=stop_owned):
     target = check_path(target)
     if target == Path(target.anchor):
-        raise ManagerError("INVALID_DIRECTORY", "不能安装到磁盘根目录")
+        raise ManagerError("INVALID_DIRECTORY", tr("Actilo cannot be installed at the root of a drive", "ドライブのルートにはインストールできません"))
     # An interrupted uninstall can leave our valid AppId with no program folder.
     # Keep the ownership metadata for backup/repair; do not make reinstall impossible.
     registered = registered_install(allow_missing=True) if registered is None else registered
@@ -326,7 +327,7 @@ def _prepare(service, target, payload, registered, stop, relocated):
         service._setup_recovery = True
         try:
             if rollback(service, Path(previous["plan"])):
-                raise ManagerError("RECOVERY_REQUIRED", "上次安装备份与当前文件冲突，未继续安装")
+                raise ManagerError("RECOVERY_REQUIRED", tr("The last installation backup conflicts with current files. Setup stopped.", "前回のインストールのバックアップが現行ファイルと競合するため、セットアップを中止しました。"))
             active_path(service).unlink()
         finally:
             service._setup_recovery = False
@@ -335,7 +336,7 @@ def _prepare(service, target, payload, registered, stop, relocated):
         for key in managed:
             state = service.detector.inspect(key)
             if state.status != IntegrationStatus.INSTALLED_MANAGED:
-                raise ManagerError("MIGRATION_CONFLICT", "受管接入已被修改，原文件已保留，请先修复：" + state.display_name)
+                raise ManagerError("MIGRATION_CONFLICT", tr("Managed configuration was changed. Its original files were kept. Repair this integration first: ", "管理対象の設定が変更されています。元のファイルは保持されています。先に修復してください: ") + state.display_name)
         if managed:
             service.upgrade_targets()  # Unknown shared-runtime references must be reviewed.
         paths = {path for key in managed for path in service.paths(key)} | set(files)
@@ -363,7 +364,7 @@ def _prepare(service, target, payload, registered, stop, relocated):
                              if any(directory == root or directory.is_relative_to(root) for root in runtime_roots)}
         for path in files:
             if path.exists() and (old != target and path != service.backend.executable):
-                raise ManagerError("UNOWNED_DESTINATION_FILE", "目标文件已存在且无本项目安装归属，未覆盖：" + path.name)
+                raise ManagerError("UNOWNED_DESTINATION_FILE", tr("The destination exists and is not owned by this installer. It was kept: ", "インストーラーの管理対象外のファイルが既にあります。そのまま保持しました: ") + path.name)
         journal = SetupJournal(service, sorted(paths))
         # Receipts of the previous product generation (no layout field) and of pre-1.7 installs are migrated,
         # never upgraded in place: their entries use other names than the ones installed from now on.
@@ -386,7 +387,7 @@ def _prepare(service, target, payload, registered, stop, relocated):
             for key in legacy:
                 result = service.backend.uninstall(service.backend.clients[key])
                 if result["retained"]:
-                    raise ManagerError("MIGRATION_CONFLICT", "旧组件清理存在冲突，已回滚")
+                    raise ManagerError("MIGRATION_CONFLICT", tr("Cleanup of legacy components conflicted with existing files and was rolled back", "旧コンポーネントの整理が競合したため、元に戻しました"))
             remove_registry(old_values)
             rows = {item["path"]: item for item in journal.record["files"]}
             candidates = ([service.backend.executable, service.backend.data / LEGACY.executable] if managed else [])
@@ -401,7 +402,7 @@ def _prepare(service, target, payload, registered, stop, relocated):
                 if not path.exists():
                     continue
                 if file_hash(path) != rows[str(path.absolute())]["before"]:
-                    raise ManagerError("INSTALL_PLAN_CHANGED", "旧程序在备份后发生变化，未继续迁移")
+                    raise ManagerError("INSTALL_PLAN_CHANGED", tr("The previous executable changed after backup. Migration stopped.", "バックアップ後に以前の実行ファイルが変更されたため、移行を中止しました。"))
                 destination = check_path(journal.root / ("retired-" + uuid.uuid4().hex + ".exe"), journal.root)
                 try:
                     os.replace(path, destination)
@@ -458,17 +459,17 @@ def commit(service, path):
     from installer.backend import Configuration, read_file
     journal = SetupJournal.open(service, path)
     if journal.record.get("phase") != "prepared" or journal.record["version"] != service.manifest["version"]:
-        raise ManagerError("INVALID_SETUP_STATE", "安装事务版本或阶段不一致")
+        raise ManagerError("INVALID_SETUP_STATE", tr("Installation transaction version or phase mismatch", "インストール処理のバージョンまたは段階が一致しません"))
     with service.lock():
         target = Path(journal.record["target"])
         verify(target)
         if file_hash(target / EXECUTABLE) != journal.record["payload_sha256"]:
-            raise ManagerError("INSTALL_VERIFY_FAILED", "主程序校验失败")
+            raise ManagerError("INSTALL_VERIFY_FAILED", tr("Application executable verification failed", "アプリの実行ファイルを検証できませんでした"))
         service.backend.on_write = journal.wrote
         try:
             for item in journal.record["files"]:
                 if file_hash(Path(item["path"])) != item["after"]:
-                    raise ManagerError("INSTALL_PLAN_CHANGED", "备份后文件发生变化，未覆盖用户修改：" + Path(item["path"]).name)
+                    raise ManagerError("INSTALL_PLAN_CHANGED", tr("A file changed after backup. The user's changes were kept: ", "バックアップ後にファイルが変更されました。ユーザーの変更は保持しました: ") + Path(item["path"]).name)
             for key in journal.record["legacy"]:
                 service.backend.install(service.backend.clients[key])
             # One owned transaction updates all remaining clients too; using
@@ -487,17 +488,17 @@ def commit(service, path):
                     continue
                 original = check_path(journal.root / item["slot"], journal.root).read_bytes()
                 if digest(original) != item["before"]:
-                    raise ManagerError("BACKUP_CORRUPT", "客户端配置备份校验失败")
+                    raise ManagerError("BACKUP_CORRUPT", tr("Client configuration backup verification failed", "クライアント設定のバックアップを検証できませんでした"))
                 current = read_file(profile.config)
                 if current is None or digest(current) != item["after"]:
-                    raise ManagerError("INSTALL_PLAN_CHANGED", "客户端配置在同步期间发生变化，未覆盖")
+                    raise ManagerError("INSTALL_PLAN_CHANGED", tr("Client configuration changed during synchronization and was kept", "同期中にクライアント設定が変わったため、変更を保持しました"))
                 previous_config, updated_config = Configuration(profile, original), Configuration(profile, current)
                 same_entry = previous_config.get() == updated_config.get()
                 previous_config.set(None)
                 updated_config.set(None)
                 if original != current and same_entry and previous_config.document == updated_config.document:
                     if read_file(profile.config) != current:
-                        raise ManagerError("INSTALL_PLAN_CHANGED", "客户端配置在同步期间发生变化，未覆盖")
+                        raise ManagerError("INSTALL_PLAN_CHANGED", tr("Client configuration changed during synchronization and was kept", "同期中にクライアント設定が変わったため、変更を保持しました"))
                     service.backend._write(profile.config, original)
             if journal.record["managed"]:
                 result = service._probe()
@@ -506,14 +507,14 @@ def commit(service, path):
             for key in journal.record["managed"]:
                 state = service.detector.inspect(key)
                 if state.status != IntegrationStatus.INSTALLED_MANAGED or state.detected_version != service.manifest["version"]:
-                    raise ManagerError("COMPONENT_SYNC_FAILED", "组件未完成一致性验证：" + key)
+                    raise ManagerError("COMPONENT_SYNC_FAILED", tr("Component consistency verification is incomplete: ", "コンポーネントの整合性の確認が完了していません: ") + key)
             journal.record.update(phase="verified", verified_at=time.time())
             journal.commit()
             active_path(service).unlink(missing_ok=True)
             return {"version": service.manifest["version"], "phase": "committed", "managed": journal.record["managed"], "legacy_cleaned": journal.record["legacy"], "backup": str(journal.root)}
         except Exception:
             conflicts = journal.rollback()
-            raise ManagerError("RECOVERY_REQUIRED" if conflicts else "INSTALL_ROLLED_BACK", "安装验证失败；备份保留在 " + str(journal.root))
+            raise ManagerError("RECOVERY_REQUIRED" if conflicts else "INSTALL_ROLLED_BACK", tr("Installation verification failed. Backup: ", "インストールを検証できませんでした。バックアップ: ") + str(journal.root))
         finally:
             service.backend.on_write = None
 

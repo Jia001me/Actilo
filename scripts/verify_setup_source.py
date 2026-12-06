@@ -67,10 +67,10 @@ def verify(executable: Path):
     support = executable.parent / bundle["contents"] if bundle else None
     if bundle:
         verify_bundle(executable.parent, bundle)
-    legal = list((ROOT / "installer/resources/legal").glob("*.html"))
+    legal = list((ROOT / "installer/resources/legal").rglob("*.html"))
     required = [ROOT / "manifest.json", ROOT / "LICENSE.md", ROOT / "installer/resources/Qt-LICENSES.txt", ROOT / "installer/resources/third-party-licenses.txt", *legal]
     expected_legal = {path.relative_to(ROOT).as_posix() for path in legal}
-    bundled_legal = ({path.relative_to(support).as_posix() for path in (support / "installer/resources/legal").glob("*.html")}
+    bundled_legal = ({path.relative_to(support).as_posix() for path in (support / "installer/resources/legal").rglob("*.html")}
                      if support else {name for name in entries if name.startswith("installer/resources/legal/") and name.endswith(".html")})
     if bundled_legal != expected_legal:
         raise AssertionError("Bundled policy page list differs from current source")

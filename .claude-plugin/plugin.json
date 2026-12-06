@@ -1,0 +1,32 @@
+{
+  "name": "actilo",
+  "displayName": "Actilo",
+  "version": "1.2.919",
+  "description": "Operate Windows apps and verify results through MCP. / MCP で Windows アプリを操作し、結果を確認します。",
+  "author": {
+    "name": "Jia001me",
+    "url": "https://github.com/Jia001me"
+  },
+  "homepage": "https://github.com/Jia001me/Actilo#readme",
+  "repository": "https://github.com/Jia001me/Actilo",
+  "license": "MIT",
+  "keywords": ["windows", "desktop", "accessibility", "mcp"],
+  "userConfig": {
+    "actilo_executable": {
+      "type": "file",
+      "title": "Actilo.exe path / Actilo.exe のパス",
+      "description": "Select Actilo.exe in your installed or extracted Actilo folder. / インストール先または展開先の Actilo.exe を選択してください。",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "actilo": {
+      "type": "stdio",
+      "command": "${user_config.actilo_executable}",
+      "args": ["--serve", "--profile", "ui-core"],
+      "env": {
+        "ANONYMIZED_TELEMETRY": "0"
+      }
+    }
+  }
+}

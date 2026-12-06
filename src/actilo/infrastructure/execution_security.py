@@ -24,11 +24,11 @@ def require_runtime_available(directory=None):
         return
     from actilo.infrastructure.approvals import read_signed_record
     if marker.stat().st_size > 65536:
-        raise InstallationInProgress("安装事务标记无效，请重新运行 Actilo 安装器恢复。")
+        raise InstallationInProgress("The installation marker is invalid. Rerun Actilo Setup to recover.")
     row = read_signed_record(directory / "approvals", marker)
     if not row:
-        raise InstallationInProgress("安装事务无法验证，已暂停 AI 操作；请重新运行安装器恢复。")
-    raise InstallationInProgress("Actilo 安装／恢复尚未完成，AI 操作已暂停；请等待安装结束，若安装已退出请重新运行安装器恢复。")
+        raise InstallationInProgress("AI actions are paused because the installation could not be verified. Rerun Setup to recover.")
+    raise InstallationInProgress("AI actions are paused until Actilo finishes installation or recovery. If Setup has exited, rerun it to recover.")
 
 
 def token_status(pid=None):
@@ -70,11 +70,11 @@ def require_standard(pid=None):
     except ExecutionDenied:
         raise
     except Exception as exc:
-        raise ExecutionDenied("无法验证进程权限，已禁用 AI 执行") from exc
+        raise ExecutionDenied("AI execution is disabled because process permissions could not be verified") from exc
     if (state["elevated"] or state["integrity"] > 0x2000 or state["ui_access"]
             or state.get("session_id") == 0 or state.get("privileged_rights")
             or state["user_sid"] in {"S-1-5-18", "S-1-5-19", "S-1-5-20"}):
-        raise ExecutionDenied("AI 仅允许普通用户权限。请关闭以管理员身份启动的客户端和 Actilo，再正常启动；完全访问不会改变此限制。")
+        raise ExecutionDenied("AI execution requires an ordinary Windows user. Restart the client and Actilo without elevation. Full access retains this restriction.")
     return state
 
 
@@ -93,4 +93,4 @@ def runtime_status():
         return {"allowed": False, "ceiling": "non-elevated user", "code": exc.code, "guidance": str(exc)}
     except ExecutionDenied as exc:
         return {"allowed": False, "ceiling": "non-elevated user", "code": exc.code,
-                "guidance": "正常重新启动客户端与 Actilo；一次性批准或完全访问都不能覆盖进程权限上限。"}
+                "guidance": "Restart the client and Actilo without elevation. Single-use approval and full access retain the Windows process permission limit."}

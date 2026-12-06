@@ -5,6 +5,7 @@ from datetime import datetime
 
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt
 from PySide6.QtWidgets import QGraphicsOpacityEffect
+from installer.i18n import tr
 from installer.ui.controls import ChoiceBox as QComboBox
 from installer.ui.controls import Switch
 from installer.ui.dialogs import Detail, text_box
@@ -15,14 +16,17 @@ from actilo.infrastructure.trust import TrustStore
 
 class OperatorCenter(Detail):
     def __init__(self, owner, store, request_id=None):
-        super().__init__(owner, "本机操作审批", (700, 470), show=False)
+        super().__init__(owner, tr("Local operation approval", "ローカル操作の承認"), (700, 470), show=False)
         self.store, self.request_id, self.rows = store, request_id, {}
         self.trust = TrustStore(store.directory)
         card = Card()
         content = column(card, 0, 2)
         content.setContentsMargins(16, 10, 14, 12)
-        self.auto_approve = Switch("持续全自动 · 完全访问")
-        self.auto_approve.setAccessibleDescription("点击立即保存。在当前用户非提升权限内访问文件、网络和已开放操作，直到手动关闭；不能提权。")
+        self.auto_approve = Switch(tr("Always automatic · Full access", "常時自動 · フルアクセス"))
+        self.auto_approve.setAccessibleDescription(tr(
+            "Applies immediately. Allows file, network and available operations under your ordinary Windows permissions until switched off. It cannot elevate permissions.",
+            "すぐに反映されます。解除するまで、通常の Windows 権限で許されたファイル、ネットワーク、操作にアクセスします。 権限の昇格はできません。",
+        ))
         content.addWidget(row(IconChip("shield", 32), self.auto_approve, spacing=12))
         self.trust_hint = label("", "caption", role="secondary", wrap=True)
         self.trust_hint.setContentsMargins(44, 0, 0, 0)
@@ -39,7 +43,7 @@ class OperatorCenter(Detail):
         self.summary = label("", role="secondary", wrap=True)
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.body.addWidget(self.summary)
-        self.detail_button = button("查看请求详情", self.toggle_details, compact=True, subtle=True)
+        self.detail_button = button(tr("Show request details", "リクエストの詳細を表示"), self.toggle_details, compact=True, subtle=True)
         self.detail_button.setProperty("accent", True)
         self.body.addWidget(row(self.detail_button, None))
         self.details = text_box(self.body, "")
@@ -48,9 +52,9 @@ class OperatorCenter(Detail):
         self.expiry = label("", "caption", role="warning")
         self.body.addWidget(self.expiry)
         self.body.addStretch()
-        self.reject_button = button("拒绝本次操作", lambda: self.decide(False))
-        self.approve_button = button("批准一次", lambda: self.decide(True), primary=True)
-        self.actions(self.reject_button, None, button("关闭", self.close), self.approve_button)
+        self.reject_button = button(tr("Deny request", "拒否する"), lambda: self.decide(False))
+        self.approve_button = button(tr("Approve once", "1 回だけ承認"), lambda: self.decide(True), primary=True)
+        self.actions(self.reject_button, None, button(tr("Close", "閉じる"), self.close), self.approve_button)
         self.effect = QGraphicsOpacityEffect(self.state)
         self.state.setGraphicsEffect(self.effect)
         self.animation = QPropertyAnimation(self.effect, b"opacity", self)
@@ -79,22 +83,25 @@ class OperatorCenter(Detail):
         self.selector.blockSignals(True)
         self.selector.clear()
         for key, record in self.rows.items():
-            self.selector.addItem(f"{record['tool']} · {'已批准待使用' if record['approved'] else '等待批准'}", key)
+            self.selector.addItem(f"{record['tool']} · {tr("Approved and ready", "承認済み") if record['approved'] else tr("Awaiting approval", "承認待ち")}", key)
         if self.request_id is None:
             self.request_id = next(iter(self.rows), None)
         index = self.selector.findData(self.request_id)
         if index < 0 and self.request_id:
-            self.selector.addItem("指定请求已失效", self.request_id)
+            self.selector.addItem(tr("The selected request has expired", "選択したリクエストの期限が切れました"), self.request_id)
             index = self.selector.count() - 1
         if index >= 0:
             self.selector.setCurrentIndex(index)
         self.selector.blockSignals(False)
         full = self.trust.full_access()
         self.auto_approve.setChecked(full)
-        self.trust_hint.setText("允许 AI 在普通用户权限内持续访问文件、网络与已开放操作。点击即生效，重连、重启后仍有效；不能提权。")
-        self.state.setText("完全访问已开启" if full else "等待你批准" if self.rows else "暂无待审请求")
+        self.trust_hint.setText(tr(
+            "Allows ongoing file, network and available operations with ordinary Windows permissions. Applies immediately and persists across restarts and reconnects. It cannot elevate permissions.",
+            "通常の Windows 権限でファイル、ネットワーク、利用可能な操作への継続アクセスを許可します。すぐに反映され、再起動や再接続後も有効です。 権限の昇格はできません。",
+        ))
+        self.state.setText(tr("Full access is enabled", "フルアクセスは有効です") if full else tr("Waiting for your decision", "承認をお待ちしています") if self.rows else tr("No pending requests", "承認待ちのリクエストはありません"))
         if not full and self.trust.automatic():
-            self.state.setText("旧版自动审批已保留 · 开启上方开关可切换为完全访问")
+            self.state.setText(tr("Legacy automatic approval is active. Use the switch above to enable full access.", "旧版の自動承認が有効です。上のスイッチでフルアクセスに切り替えられます。"))
         self.render()
         self.update_review_pause()
 
@@ -124,7 +131,7 @@ class OperatorCenter(Detail):
                 self.effect.setOpacity(1.0)
         except (OSError, ValueError) as exc:
             self.auto_approve.setChecked(self.trust.full_access())
-            self.default_notice.setText(f"设置未保存：{exc}")
+            self.default_notice.setText(tr("Settings were not saved: {0}", "設定を保存できませんでした: {0}", exc))
             self.default_notice.show()
 
     def select(self, index):
@@ -133,7 +140,7 @@ class OperatorCenter(Detail):
 
     def toggle_details(self):
         self.details.setVisible(not self.details.isVisible())
-        self.detail_button.setText("收起请求详情" if self.details.isVisible() else "查看请求详情")
+        self.detail_button.setText(tr("Hide request details", "リクエストの詳細を閉じる") if self.details.isVisible() else tr("Show request details", "リクエストの詳細を表示"))
 
     def render(self):
         record = self.rows.get(self.request_id)
@@ -152,10 +159,10 @@ class OperatorCenter(Detail):
         if record:
             exact = " · ".join(f"{name}: {arguments[name]}" for name in ("operation", "action", "mode", "path", "destination", "url", "command", "text", "loc") if arguments is not None and name in arguments)
             self.summary.setText(f"{record['tool']} · {record['description']}\n{exact[:240]}")
-            self.details.setPlainText(json.dumps({"工具": record["tool"], "原因": record["description"], "风险等级": record["risk"], "会话": record["session_id"], "应用范围": record.get("authorization_scope"), "出网站点": record.get("network_origins", []), "截止时间": datetime.fromtimestamp(record["expires_at"]).astimezone().isoformat(timespec="seconds"), "具体参数": arguments, "精确操作 SHA-256": record["action_hash"]}, ensure_ascii=False, indent=2))
-            self.expiry.setText(f"剩余 {max(0, int(record['expires_at'] - time.time()))} 秒")
+            self.details.setPlainText(json.dumps({tr("Tool", "ツール"): record["tool"], tr("Reason", "理由"): record["description"], tr("Risk level", "リスクレベル"): record["risk"], tr("Session", "セッション"): record["session_id"], tr("Application scope", "アプリの対象範囲"): record.get("authorization_scope"), tr("Network destination", "ネットワークの接続先"): record.get("network_origins", []), tr("Expires at", "有効期限"): datetime.fromtimestamp(record["expires_at"]).astimezone().isoformat(timespec="seconds"), tr("Arguments", "引数"): arguments, tr("Exact-operation SHA-256", "対象操作の SHA-256"): record["action_hash"]}, ensure_ascii=False, indent=2))
+            self.expiry.setText(tr("Time remaining: {0} s", "残り {0} 秒", max(0, int(record['expires_at'] - time.time()))))
         else:
-            self.summary.setText("AI 将自主执行任务。可随时关闭持续全自动。" if self.trust.full_access() else "需要权限时，请求会显示在这里。你可以批准一次，或开启持续全自动。")
+            self.summary.setText(tr("AI can run tasks automatically. You can switch off automatic approval at any time.", "AI がタスクを自動で実行できます。常時自動はいつでも解除できます。") if self.trust.full_access() else tr("Requests appear here when approval is needed. Approve once or enable automatic approval.", "承認が必要なリクエストはここに表示されます。1 回だけ承認するか、常時自動を有効にできます。"))
             self.details.clear()
             self.details.hide()
             self.expiry.clear()
@@ -174,5 +181,5 @@ class OperatorCenter(Detail):
                 self.store.reject(self.request_id)
             self.close()
         except Exception as exc:
-            self.owner.error("请求已变化", f"未授予新权限：{exc}")
+            self.owner.error(tr("The request changed", "リクエストが変わりました"), tr("No new permission was granted: {0}", "新しい権限は付与されませんでした: {0}", exc))
             self.refresh()

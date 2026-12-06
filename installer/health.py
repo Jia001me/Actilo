@@ -8,6 +8,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
+from installer.i18n import tr
 
 
 @dataclass(frozen=True)
@@ -59,7 +60,7 @@ class HealthChecker:
             return HealthResult(ok, code, message, now, int((time.monotonic() - started) * 1000), **data)
 
         if not executable.is_file():
-            return result(False, "RUNTIME_MISSING", "MCP 服务程序不存在")
+            return result(False, "RUNTIME_MISSING", tr("The MCP service executable is missing", "MCP サービスの実行ファイルがありません"))
         from fastmcp import Client
         from fastmcp.client.transports import StdioTransport
         from actilo.infrastructure.catalog import initialize_client_options
@@ -77,18 +78,18 @@ class HealthChecker:
                 transport = StdioTransport(command=str(executable), args=self.arguments, env=env)
                 async with Client(transport, timeout=self.timeout, **initialize_client_options()) as client:
                     if progress:
-                        progress(0.3, "MCP stdio 初始化握手已完成")
+                        progress(0.3, tr("MCP stdio handshake completed", "MCP stdio のハンドシェイクが完了しました"))
                     tools = await client.list_tools()
                     expected = {item["name"] for item in self.manifest["tools"]}
                     if {tool.name for tool in tools} != expected:
-                        return result(False, "TOOL_LIST_MISMATCH", "实际工具清单与当前版本不一致", tool_count=len(tools))
+                        return result(False, "TOOL_LIST_MISMATCH", tr("The live tool list differs from the current release", "実際のツール一覧が現行リリースと異なります"), tool_count=len(tools))
                     static = self.manifest.get("_meta", {}).get("com.microsoft.windows", {}).get("static_responses")
                     if static:
                         from jsonschema import Draft202012Validator
                         from actilo.infrastructure.catalog import wire_model
 
                         if wire_model(client.initialize_result) != static.get("initialize"):
-                            return result(False, "INITIALIZE_MISMATCH", "初始化能力或协议响应与发行清单不一致", tool_count=len(tools))
+                            return result(False, "INITIALIZE_MISMATCH", tr("Handshake capabilities or protocol data differ from the release manifest", "初期化機能またはプロトコル情報がリリースマニフェストと異なります"), tool_count=len(tools))
                         actual = [wire_model(tool) for tool in tools]
                         try:
                             for tool in actual:
@@ -96,15 +97,15 @@ class HealthChecker:
                                 if tool.get("outputSchema"):
                                     Draft202012Validator.check_schema(tool["outputSchema"])
                         except Exception:
-                            return result(False, "TOOL_SCHEMA_INVALID", "服务返回了无效的工具模式", tool_count=len(tools))
+                            return result(False, "TOOL_SCHEMA_INVALID", tr("The service returned an invalid tool schema", "サービスが無効なツールスキーマを返しました"), tool_count=len(tools))
                         if actual != static.get("tools/list", {}).get("tools"):
-                            return result(False, "TOOL_SCHEMA_MISMATCH", "工具参数、结果模式或说明与发行清单不一致", tool_count=len(tools))
+                            return result(False, "TOOL_SCHEMA_MISMATCH", tr("Tool parameters, result schemas, or descriptions differ from the release manifest", "ツールの引数、結果スキーマ、説明のいずれかがリリースマニフェストと異なります"), tool_count=len(tools))
                     if progress:
-                        progress(0.6, "实际工具清单已逐项核对")
+                        progress(0.6, tr("Verified every entry in the live tool list", "実際のツール一覧を 1 件ずつ検証しました"))
                     response = await client.call_tool("Session", {"operation": "status"})
                     state = session_data(response)
                     if response.is_error or state.get("status") != "READY":
-                        return result(False, "SESSION_NOT_READY", "MCP 会话未就绪", tool_count=len(tools), session_status=state.get("status"))
+                        return result(False, "SESSION_NOT_READY", tr("The MCP session is not ready", "MCP セッションの準備ができていません"), tool_count=len(tools), session_status=state.get("status"))
                     if static:
                         schema = next(item.get("outputSchema") for item in actual if item["name"] == "Session")
                         try:
@@ -113,24 +114,24 @@ class HealthChecker:
                             if not isinstance(state.get("session_id"), str) or not state["session_id"].startswith("sess_"):
                                 raise ValueError("Invalid session identity")
                         except Exception:
-                            return result(False, "SESSION_RESULT_INVALID", "Session 结果未通过模式与身份核对", schema_checked=True)
+                            return result(False, "SESSION_RESULT_INVALID", tr("The Session result failed profile and identity verification", "Session の結果でプロファイルと識別情報を確認できませんでした"), schema_checked=True)
                     if progress:
-                        progress(0.85, "Session READY 已确认，正在核对服务版本")
+                        progress(0.85, tr("Session READY confirmed. Checking the service version", "Session が READY です。サービスのバージョンを確認しています"))
                     info = getattr(client.initialize_result, "server_info", None) or client.initialize_result.serverInfo
                     version = info.version
                     if version != self.manifest["version"]:
-                        return result(False, "VERSION_MISMATCH", "服务版本与安装助手期望版本不一致，请通过版本与升级处理", tool_count=len(tools), server_version=version, session_status="READY")
+                        return result(False, "VERSION_MISMATCH", tr("The service version differs from the manager. Check Version and updates.", "サービスと管理画面のバージョンが異なります。「バージョンと更新」で確認してください。"), tool_count=len(tools), server_version=version, session_status="READY")
                     if progress:
-                        progress(1, "MCP 版本、工具清单与会话状态均已核验")
+                        progress(1, tr("Verified the MCP version, tool list and session state", "MCP のバージョン、ツール一覧、セッション状態を検証しました"))
                     native = state.get("native_components")
                     warnings = []
                     if native and not (native.get("windows_ocr", {}).get("available") or native.get("tesseract", {}).get("available")):
-                        warnings.append("可选本地 OCR 不可用；基础桌面操作仍可使用，详细条件见 doctor")
-                    return result(True, "VERIFIED", "最近一次 MCP 连接验证通过", tool_count=len(tools), server_version=version,
+                        warnings.append(tr("Optional local OCR is unavailable. Basic desktop operations still work. See doctor for details.", "オプションのローカル OCR は使用できません。基本のデスクトップ操作は使用できます。詳細は doctor で確認してください。"))
+                    return result(True, "VERIFIED", tr("Last MCP connection check passed", "前回の MCP 接続確認に成功しました"), tool_count=len(tools), server_version=version,
                                   session_status="READY", schema_checked=bool(static), result_checked=bool(static),
                                   native_components=native, warnings=warnings)
         except TimeoutError:
-            return result(False, "MCP_TIMEOUT", "连接验证超时，检查进程已关闭")
+            return result(False, "MCP_TIMEOUT", tr("The connection check timed out and its process was closed", "接続確認がタイムアウトし、確認プロセスを終了しました"))
         except Exception as exc:
             # Details can be added to a private redacted report, not dumped on MCP stdout.
-            return result(False, "MCP_CONNECTION_FAILED", f"无法完成 MCP 连接验证（{type(exc).__name__}）")
+            return result(False, "MCP_CONNECTION_FAILED", tr("Could not verify the MCP connection ({0})", "MCP 接続を検証できませんでした ({0})", type(exc).__name__))

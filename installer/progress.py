@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from installer.i18n import tr
 
 
 @dataclass
 class TaskProgress:
     fraction: float = 0.0
-    message: str = "准备开始"
+    message: str = tr("Preparing", "準備中")
     finished: bool = False
     failed: bool = False
 
@@ -24,7 +25,7 @@ class TaskProgress:
         self.finished, self.failed = True, not ok
         if ok:
             self.fraction = 1.0
-        self.message = "操作完成" if ok else "操作未完成，请查看诊断"
+        self.message = tr("Operation complete", "操作が完了しました") if ok else tr("Operation incomplete. Check diagnostics.", "操作が完了していません。診断を確認してください。")
 
 
 def segment(callback, start, end):

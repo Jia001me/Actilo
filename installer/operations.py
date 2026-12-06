@@ -9,6 +9,7 @@ import shutil
 from contextlib import contextmanager
 from pathlib import Path
 
+from installer.i18n import tr
 from installer.backend import Configuration, Installer, atomic_write, digest as content_digest, read_file
 from actilo.product import CURRENT, layout_of_receipt
 from installer.detection import TargetDetector
@@ -38,7 +39,7 @@ class InstallerService:
 
     def _check_install_cancel(self):
         if self._install_cancel is not None and self._install_cancel.is_set():
-            raise ManagerError("INSTALL_CANCELLED", "已请求撤销安装")
+            raise ManagerError("INSTALL_CANCELLED", tr("Installation rollback requested", "インストールの取り消しを要求しました"))
 
     def _rollback_install(self, journal):
         from installer.bundle import BUNDLE_FILE
@@ -93,7 +94,7 @@ class InstallerService:
         with hash_snapshot():
             for index, key in enumerate(self.backend.clients):
                 states[key] = self.detector.inspect(key)
-                self.report((index + 1) / len(self.backend.clients), f"已检查 {states[key].display_name}")
+                self.report((index + 1) / len(self.backend.clients), tr("Checked {0}", "{0} を確認しました", states[key].display_name))
         return states
 
     def synchronize_installed(self):
@@ -113,31 +114,31 @@ class InstallerService:
                 return []
             changed = [state.display_name for state in states.values() if state.status != Status.INSTALLED_MANAGED]
             if changed:
-                raise ManagerError("AUTO_SYNC_CONFLICT", "已保留发生变化的接入，请通过智能修复核对：" + "、".join(changed))
-            self.report(0.05, "正在随程序同步已安装的 Skill 和 MCP")
+                raise ManagerError("AUTO_SYNC_CONFLICT", tr("Kept changed integrations. Review them in Smart repair: ", "変更済みの連携を保持しました。スマート修復で確認してください: ") + "、".join(changed))
+            self.report(0.05, tr("Synchronizing the installed Skill and MCP with the application", "インストール済みの Skill と MCP をアプリと同期しています"))
             return self._upgrade(self.upgrade_targets())
 
     def _guard(self, key: str, operation: str):
         state = self.detector.inspect(key)
         if operation == "install" and not state.install_eligible:
-            raise ManagerError("INSTALL_REJECTED", f"{state.display_name}：{state.label}，不能重复或覆盖安装")
+            raise ManagerError("INSTALL_REJECTED", tr("{0}: {1}. Duplicate installs and overwrites are blocked.", "{0}: {1}。再インストールや上書きはできません。", state.display_name, state.label))
         if operation in {"repair", "uninstall", "upgrade"} and not state.receipt_valid:
-            raise ManagerError("NOT_MANAGED", "没有有效受管收据，不能自动修改")
+            raise ManagerError("NOT_MANAGED", tr("Automatic changes require a valid managed receipt", "自動変更には有効な連携記録が必要です"))
         if operation == "adopt" and state.status != Status.EXTERNAL:
-            raise ManagerError("ADOPTION_REJECTED", "目标已变化，请重新查看接管预览")
+            raise ManagerError("ADOPTION_REJECTED", tr("The target changed. Preview adoption again.", "対象が変わりました。引き継ぎのプレビューを確認し直してください。"))
         if state.status == Status.UNKNOWN:
-            raise ManagerError("STATE_UNKNOWN", "无法确认状态，未开始修改")
+            raise ManagerError("STATE_UNKNOWN", tr("The target state could not be verified. No changes were made.", "対象の状態を確認できなかったため、変更を行いませんでした。"))
         # Validate all paths and backup pointers before preparing any mutation.
         self.paths(key)
         if operation in {"install", "repair", "adopt"} and self.backend.executable.exists() and file_hash(self.backend.executable) != file_hash(self.backend.source_executable):
             references, unknown = self._references()
             if set(references) - {key} or unknown:
-                raise ManagerError("SHARED_UPGRADE_REQUIRED", "共享运行时需要先随当前程序同步，请重新打开管理器完成自动同步")
+                raise ManagerError("SHARED_UPGRADE_REQUIRED", tr("The shared runtime needs to synchronize first. Reopen the manager to complete the sync.", "共有ランタイムの同期が必要です。管理画面を開き直して同期を完了してください。"))
         return state
 
     def preview(self, operation: str, ids: list[str]) -> dict:
         if not ids or len(ids) != len(set(ids)) or any(key not in self.backend.clients for key in ids):
-            raise ManagerError("INVALID_TARGETS", "请选择有效且不重复的目标")
+            raise ManagerError("INVALID_TARGETS", tr("Select valid, distinct targets", "有効な対象を重複なく選択してください"))
         rows = []
         for key in ids:
             state = self.detector.inspect(key)
@@ -145,15 +146,15 @@ class InstallerService:
             config = Configuration(profile, read_file(profile.config))
             paths = self.paths(key)
             rows.append({"id": key, "name": state.display_name, "status": state.status.value, "receipt_valid": state.receipt_valid, "config": str(profile.config), "skill": str(state.skill_path), "entry": self.log.redactor.clean(config.get()), "fingerprints": {str(path): file_hash(path) for path in paths}})
-            self.report(len(rows) / len(ids), f"已核对 {state.display_name} 的预览指纹")
-        plan = {"operation": operation, "targets": rows, "runtime": str(self.backend.executable), "runtime_retention": "存在其他或未知引用时保留；仅无引用且可安全处理时清理", "version": self.manifest["version"]}
+            self.report(len(rows) / len(ids), tr("Verified the preview fingerprint for {0}", "{0} のプレビューのハッシュを検証しました", state.display_name))
+        plan = {"operation": operation, "targets": rows, "runtime": str(self.backend.executable), "runtime_retention": tr("Keep files with existing or unknown references. Clean up only unreferenced files that can be safely removed.", "既存または不明な参照があるファイルを保持します。参照がなく、安全に削除できるファイルだけを整理します。"), "version": self.manifest["version"]}
         plan["digest"] = plan_hash(plan)
         return plan
 
     def _confirm_plan(self, operation, ids, digest):
         plan = self.preview(operation, ids)
         if not digest or plan["digest"] != digest:
-            raise ManagerError("PLAN_CHANGED", "预览后目标内容有变化，请重新预览并确认")
+            raise ManagerError("PLAN_CHANGED", tr("The target changed after preview. Preview it again and confirm.", "プレビュー後に対象が変わりました。プレビューし直してから確認してください。"))
         return plan
 
     def _probe(self, progress=None):
@@ -176,8 +177,8 @@ class InstallerService:
     def verify(self, key: str, *, progress=None):
         state = self.detector.inspect(key)
         if not state.receipt_valid or not state.runtime_present or state.status != Status.INSTALLED_MANAGED:
-            raise ManagerError("UNTRUSTED_RUNTIME", "请先检查或修复受管运行时，未启动外部程序")
-        self.log.emit("verify", "正在执行真实 MCP stdio 握手", target_id=key)
+            raise ManagerError("UNTRUSTED_RUNTIME", tr("Check or repair the managed runtime first. No external executable was started.", "管理対象ランタイムを確認または修復してください。外部の実行ファイルは起動していません。"))
+        self.log.emit("verify", tr("Performing the MCP stdio handshake", "MCP stdio のハンドシェイクを実行しています"), target_id=key)
         result = self._probe(progress or self.report)
         self.health_results[key] = result.to_dict()
         self.log.emit("verify", result.message, level="SUCCESS" if result.ok else "ERROR", error_code=None if result.ok else result.code, target_id=key, tool_count=result.tool_count, checked_at=result.checked_at, server_version=result.server_version)
@@ -187,12 +188,12 @@ class InstallerService:
         references, unknown = self._references()
         managed = [key for key in self.backend.clients if self.detector.inspect(key).receipt_valid]
         if unknown or set(references) - set(managed):
-            raise ManagerError("EXTERNAL_RUNTIME_REFERENCE", "共享运行时存在外部或未知引用，请先确认外部配置后再统一升级")
+            raise ManagerError("EXTERNAL_RUNTIME_REFERENCE", tr("The shared runtime has external or unknown references. Review the external configurations before upgrading.", "共有ランタイムに外部または不明な参照があります。更新する前に外部の設定を確認してください。"))
         return managed
 
     def _upgrade(self, ids):
         if set(ids) != set(self.upgrade_targets()):
-            raise ManagerError("SHARED_UPGRADE_REQUIRED", "必须同时升级引用共享运行时的全部受管接入")
+            raise ManagerError("SHARED_UPGRADE_REQUIRED", tr("Upgrade all managed integrations that use this shared runtime together", "共有ランタイムを使うすべての管理対象の連携をまとめて更新してください"))
         paths = set()
         for key in ids:
             self._guard(key, "upgrade")
@@ -204,7 +205,7 @@ class InstallerService:
         self.backend.emit = lambda phase, message: self.log.emit(phase, message, transaction_id=journal.id)
         self.health_results.clear()
         try:
-            self.report(0.15, "升级快照已创建")
+            self.report(0.15, tr("Upgrade snapshot created", "更新用のスナップショットを作成しました"))
             for index, key in enumerate(ids):
                 profile = self.backend.clients[key]
                 receipt = self.detector.receipt(profile)
@@ -212,19 +213,19 @@ class InstallerService:
                     # Entries of the previous product generation (before 1.9.14) are removed by their own
                     # names first; installing over them would leave a duplicate server entry behind.
                     if self.backend.uninstall(profile)["retained"]:
-                        raise ManagerError("MIGRATION_CONFLICT", "旧组件清理存在冲突，已回滚")
+                        raise ManagerError("MIGRATION_CONFLICT", tr("Cleanup of legacy components conflicted with existing files and was rolled back", "旧コンポーネントの整理が競合したため、元に戻しました"))
                 self.backend.install(profile)
-                self.report(0.15 + 0.55 * (index + 1) / len(ids), "受管文件已更新，等待真实连接核验")
+                self.report(0.15 + 0.55 * (index + 1) / len(ids), tr("Managed files updated. Verifying the live connection.", "管理対象ファイルを更新しました。実際の接続を検証しています。"))
             checked = self._probe(lambda fraction, message: self.report(0.7 + 0.2 * fraction, message))
             if not checked.ok:
                 raise ManagerError(checked.code, checked.message)
             for key in ids:
                 if self.detector.inspect(key).status != Status.INSTALLED_MANAGED:
-                    raise ManagerError("POSTCONDITION_FAILED", "升级后的完整性检查失败")
+                    raise ManagerError("POSTCONDITION_FAILED", tr("Post-upgrade integrity check failed", "更新後の整合性チェックに失敗しました"))
                 self.health_results[key] = checked.to_dict()
             journal.commit()
-            self.report(1, "共享服务升级已提交")
-            self.log.emit("upgrade", "共享运行时及全部受管接入已统一升级，真实连接验证通过", level="SUCCESS", transaction_id=journal.id)
+            self.report(1, tr("Shared service upgrade committed", "共有サービスの更新を確定しました"))
+            self.log.emit("upgrade", tr("The shared runtime and all managed integrations were upgraded. The live connection passed verification.", "共有ランタイムと管理対象の連携をまとめて更新し、実際の接続を検証しました。"), level="SUCCESS", transaction_id=journal.id)
             return [{"id": key, "ok": True, "transaction_id": journal.id} for key in ids]
         except Exception as exc:
             self.health_results.clear()
@@ -237,19 +238,19 @@ class InstallerService:
         def progress(fraction, message):
             self.report((index + fraction) / total, message)
         state = self._guard(key, operation)
-        progress(0.08, f"{state.display_name}：预检查通过")
+        progress(0.08, tr("{0}: preflight passed", "{0}: 事前確認に成功しました", state.display_name))
         profile = self.backend.clients[key]
-        self.log.emit("preflight", f"开始{operation}：{state.display_name}", target_id=key)
+        self.log.emit("preflight", tr("Starting {0} for {1}", "{1} の処理を開始します ({0})", operation, state.display_name), target_id=key)
         free = shutil.disk_usage(self.backend.data).free
         if free < self.backend.source_executable.stat().st_size * 3 + 10 * 1024 * 1024:
-            raise ManagerError("INSUFFICIENT_DISK", "可用空间不足以完成暂存、备份与回滚")
+            raise ManagerError("INSUFFICIENT_DISK", tr("Insufficient space for staging, backup and rollback", "一時ファイル、バックアップ、復元に必要な空き容量が不足しています"))
         journal = Journal(self.backend.data, key, operation, self.paths(key))
         batch = self._install_batch
         if batch is not None:
             journal.record["batch_id"] = batch.id
             journal.save()
-        progress(0.2, "完整快照已保存并校验")
-        self.log.emit("backup", "完整快照已保存并校验", level="SUCCESS", target_id=key, transaction_id=journal.id)
+        progress(0.2, tr("Saved and verified a complete snapshot", "完全なスナップショットを保存して検証しました"))
+        self.log.emit("backup", tr("Saved and verified a complete snapshot", "完全なスナップショットを保存して検証しました"), level="SUCCESS", target_id=key, transaction_id=journal.id)
         def wrote(path, expected_hash):
             journal.wrote(path, expected_hash)
             if batch is not None:
@@ -264,39 +265,39 @@ class InstallerService:
             self._check_install_cancel()
             if operation == "uninstall":
                 result = self.backend.uninstall(profile)
-                progress(0.7, "受管接入已处理，正在检查共享引用")
+                progress(0.7, tr("Managed integrations updated. Checking shared references.", "管理対象の連携を処理しました。共有参照を確認しています。"))
                 for message in result["retained"]:
                     self.log.emit("uninstall", message, level="WARNING", target_id=key, transaction_id=journal.id)
                 self._cleanup_runtime(journal)
             else:
                 result = self.backend.install(profile)
-                progress(0.7, "文件已写入并校验，等待 MCP 握手")
+                progress(0.7, tr("Files written and verified. Waiting for the MCP handshake.", "ファイルの書き込みと検証が完了しました。MCP のハンドシェイクを待っています。"))
                 checked = self._probe(lambda fraction, message: progress(0.7 + 0.2 * fraction, message))
-                progress(0.9, "MCP 握手已返回，正在核对安装结果")
+                progress(0.9, tr("MCP handshake received. Checking the installation result.", "MCP ハンドシェイクを受信しました。インストール結果を確認しています。"))
                 self.health_results[key] = checked.to_dict()
                 self.log.emit("verify", checked.message, level="SUCCESS" if checked.ok else "ERROR", target_id=key, transaction_id=journal.id, error_code=None if checked.ok else checked.code, tool_count=checked.tool_count)
                 if not checked.ok:
                     raise ManagerError(checked.code, checked.message)
                 installed = self.detector.inspect(key)
                 if installed.status != Status.INSTALLED_MANAGED:
-                    raise ManagerError("POSTCONDITION_FAILED", "安装后静态完整性检查未通过")
+                    raise ManagerError("POSTCONDITION_FAILED", tr("The post-installation integrity check failed", "インストール後の整合性チェックに失敗しました"))
             self._check_install_cancel()
             journal.commit()
-            progress(1, "事务已提交")
-            self.log.emit("commit", "操作提交完成" if not result.get("retained") else "部分卸载完成，用户修改已保留", level="SUCCESS" if not result.get("retained") else "WARNING", target_id=key, transaction_id=journal.id)
+            progress(1, tr("Transaction committed", "処理を確定しました"))
+            self.log.emit("commit", tr("Operation committed", "操作を確定しました") if not result.get("retained") else tr("Partial uninstall complete. User changes were kept.", "一部の連携を解除しました。ユーザーの変更は保持されています。"), level="SUCCESS" if not result.get("retained") else "WARNING", target_id=key, transaction_id=journal.id)
             return {"id": key, "ok": not result.get("retained"), "transaction_id": journal.id, **result}
         except Exception as exc:
             self.health_results.clear()
             conflicts = self._rollback_install(journal) if batch is not None else journal.rollback()
             code = "RECOVERY_REQUIRED" if conflicts else getattr(exc, "code", "OPERATION_FAILED")
-            self.log.emit("rollback", "回滚需要人工处理" if conflicts else "操作失败，已恢复本次受管改动", level="ERROR", error_code=code, target_id=key, transaction_id=journal.id, detail=str(exc), conflicts=conflicts)
+            self.log.emit("rollback", tr("Rollback needs manual attention", "手動での復元が必要です") if conflicts else tr("The operation failed. Managed changes were rolled back.", "操作が失敗したため、管理対象の変更を元に戻しました。"), level="ERROR", error_code=code, target_id=key, transaction_id=journal.id, detail=str(exc), conflicts=conflicts)
             raise ManagerError(code, str(exc)) from exc
         finally:
             self.backend.on_write = self.backend.emit = None
 
     def install_targets(self, ids: list[str], emit=None, *, digest=None, cancel=None):
         if not ids or len(ids) != len(set(ids)):
-            raise ManagerError("INVALID_TARGETS", "请选择有效且不重复的目标")
+            raise ManagerError("INVALID_TARGETS", tr("Select valid, distinct targets", "有効な対象を重複なく選択してください"))
         results = []
         with self.lock():
             if hasattr(self.detector.discovery, "refresh"):
@@ -306,7 +307,7 @@ class InstallerService:
             # No writes if any requested target is already installed/ineligible.
             for key in ids:
                 if key not in self.backend.clients:
-                    raise ManagerError("INVALID_TARGETS", "目标不存在")
+                    raise ManagerError("INVALID_TARGETS", tr("The target does not exist", "対象がありません"))
                 self._guard(key, "install")
             batch = Journal(self.backend.data, ids[0], "install_batch", list(dict.fromkeys(path for key in ids for path in self.paths(key))))
             batch.record["profiles"] = list(ids)
@@ -329,8 +330,8 @@ class InstallerService:
                 self.health_results.clear()
                 conflicts = self._rollback_install(batch)
                 code = "RECOVERY_REQUIRED" if conflicts else getattr(exc, "code", "INSTALL_ROLLED_BACK")
-                self.log.emit("undo", "安装已完整撤回" if not conflicts else "部分内容无法恢复，已保留现场", level="SUCCESS" if not conflicts else "ERROR", error_code=code, transaction_id=batch.id, conflicts=conflicts)
-                results = [{"id": key, "ok": False, "cancelled": code == "INSTALL_CANCELLED", "error_code": code, "message": "已撤销，恢复到安装前" if not conflicts else "撤销未完成，请查看配置与恢复", "conflicts": conflicts} for key in ids]
+                self.log.emit("undo", tr("Installation fully undone", "インストールを完全に取り消しました") if not conflicts else tr("Some items could not be restored. The remaining files were kept.", "一部の項目を復元できませんでした。残りのファイルは保持しています。"), level="SUCCESS" if not conflicts else "ERROR", error_code=code, transaction_id=batch.id, conflicts=conflicts)
+                results = [{"id": key, "ok": False, "cancelled": code == "INSTALL_CANCELLED", "error_code": code, "message": tr("Undone. The original state was restored.", "取り消してインストール前の状態に戻しました。") if not conflicts else tr("Undo is incomplete. See Configuration and recovery.", "取り消しが完了していません。「設定と復元」で確認してください。"), "conflicts": conflicts} for key in ids]
             finally:
                 self._install_cancel = self._install_batch = None
             for row in results:
@@ -341,7 +342,7 @@ class InstallerService:
 
     def apply_plan(self, operation: str, ids: list[str], digest: str):
         if operation not in {"uninstall", "repair", "adopt", "upgrade"}:
-            raise ManagerError("INVALID_OPERATION", "未知维护操作")
+            raise ManagerError("INVALID_OPERATION", tr("Unknown maintenance operation", "不明なメンテナンス操作です"))
         results = []
         with self.lock():
             self._confirm_plan(operation, ids, digest)
@@ -379,7 +380,7 @@ class InstallerService:
         from installer.bundle import BUNDLE_FILE
         references, unknown = self._references()
         if references or unknown:
-            self.log.emit("cleanup", "共享运行时仍有引用或存在未知状态，已保留", level="INFO", references=references, unknown=unknown)
+            self.log.emit("cleanup", tr("Kept the shared runtime because it still has references or its state is unknown", "参照が残っているか状態が不明なため、共有ランタイムを保持しました"), level="INFO", references=references, unknown=unknown)
             return
         if self.backend.executable.exists():
             journal.wrote(self.backend.executable, None)
@@ -388,10 +389,10 @@ class InstallerService:
                 if (self.backend.data / BUNDLE_FILE).exists():
                     journal.wrote(self.backend.data / BUNDLE_FILE, None)
                     (self.backend.data / BUNDLE_FILE).unlink()
-                self.log.emit("cleanup", "无已知引用的共享运行时已清理", level="SUCCESS")
+                self.log.emit("cleanup", tr("Removed the shared runtime with no known references", "参照のない共有ランタイムを整理しました"), level="SUCCESS")
             except PermissionError:
                 atomic_write(self.backend.data / "cleanup-pending.json", json.dumps({"path": str(self.backend.executable), "hash": file_hash(self.backend.executable)}).encode())
-                self.log.emit("cleanup", "运行时正在使用，已登记延迟清理", level="WARNING")
+                self.log.emit("cleanup", tr("The runtime is in use. Cleanup was deferred.", "ランタイムは使用中です。後で整理します。"), level="WARNING")
 
     def backup(self, ids: list[str]):
         snapshots = []
@@ -400,8 +401,8 @@ class InstallerService:
                 journal = Journal(self.backend.data, key, "backup", self.paths(key))
                 journal.commit()
                 snapshots.append(journal.id)
-                self.report(len(snapshots) / len(ids), "备份已创建并提交")
-                self.log.emit("backup", "配置与受管理文件快照已创建", level="SUCCESS", target_id=key, transaction_id=journal.id)
+                self.report(len(snapshots) / len(ids), tr("Backup created and committed", "バックアップを作成して確定しました"))
+                self.log.emit("backup", tr("Configuration and managed files were snapshotted", "設定と管理対象ファイルのスナップショットを作成しました"), level="SUCCESS", target_id=key, transaction_id=journal.id)
         return snapshots
 
     def backups(self):
@@ -420,10 +421,10 @@ class InstallerService:
     def _install_journal(self, transaction_id):
         raw = next((row for row in self.backups() if row["id"] == transaction_id), None)
         if not raw or raw["operation"] != "install_batch" or raw["state"] != "committed":
-            raise ManagerError("NO_INSTALL_TO_UNDO", "这次安装已撤销，或没有可撤销的安装记录")
+            raise ManagerError("NO_INSTALL_TO_UNDO", tr("The installation was already undone or has no receipt to undo", "取り消し済みか、取り消し可能な連携記録がありません"))
         keys = raw.get("profiles") or [raw["profile_id"]]
         if any(key not in self.backend.clients for key in keys):
-            raise ManagerError("INVALID_TARGETS", "安装记录中的目标无效")
+            raise ManagerError("INVALID_TARGETS", tr("The installation receipt contains an invalid target", "インストール記録の対象が無効です"))
         allowed = {path for key in keys for path in self.paths(key)}
         return Journal.load(self.backend.data, transaction_id, allowed), keys
 
@@ -437,11 +438,11 @@ class InstallerService:
             if actual not in {item["before"], item["after"]}:
                 conflicts.append(str(path))
             if item["before"] is not None and file_hash(journal.root / item["slot"]) != item["before"]:
-                raise ManagerError("BACKUP_CORRUPT", "安装前备份校验失败，未执行撤销")
+                raise ManagerError("BACKUP_CORRUPT", tr("The pre-installation backup failed verification. Undo was skipped.", "インストール前のバックアップを検証できなかったため、取り消しを行いませんでした。"))
             if path == self.backend.executable and actual != item["before"]:
                 references, unknown = self._references()
                 if set(references) - set(keys) or unknown:
-                    conflicts.append("共享服务已被其他接入使用")
+                    conflicts.append(tr("Other integrations use the shared service", "共有サービスは他の連携でも使用されています"))
         plan = {"operation": "undo_install", "id": transaction_id, "profiles": keys, "files": files, "conflicts": conflicts}
         plan["digest"] = plan_hash(plan)
         return plan
@@ -450,35 +451,35 @@ class InstallerService:
         with self.lock():
             plan = self.preview_undo_install(transaction_id)
             if plan["digest"] != digest:
-                raise ManagerError("PLAN_CHANGED", "撤销预览后内容发生变化，请重新预览")
+                raise ManagerError("PLAN_CHANGED", tr("Files changed after the undo preview. Preview again.", "取り消しのプレビュー後にファイルが変わりました。プレビューし直してください。"))
             if plan["conflicts"]:
-                raise ManagerError("UNDO_CONFLICT", "安装后内容已变化，未执行撤销；请查看变化的文件")
+                raise ManagerError("UNDO_CONFLICT", tr("Files changed after installation. Undo was skipped. Review the changed files.", "インストール後にファイルが変更されました。取り消しを行わなかったため、変更したファイルを確認してください。"))
             journal, keys = self._install_journal(transaction_id)
-            self.report(0.3, "已核对安装前快照，正在撤回安装")
+            self.report(0.3, tr("Verified the pre-installation snapshot. Undoing the installation.", "インストール前のスナップショットを検証し、取り消しています。"))
             conflicts = self._rollback_install(journal)
             self.health_results.clear()
-            self.report(1, "安装已撤回" if not conflicts else "部分文件仍需恢复")
-            self.log.emit("undo", "安装已完整撤回" if not conflicts else "文件占用或内容变化，撤销未完成", level="SUCCESS" if not conflicts else "ERROR", transaction_id=transaction_id, conflicts=conflicts)
-            return [{"id": key, "ok": not conflicts, "message": "已恢复到安装前" if not conflicts else "撤销未完成，请查看配置与恢复", "conflicts": conflicts} for key in keys]
+            self.report(1, tr("Installation undone", "インストールを取り消しました") if not conflicts else tr("Some files still need restoration", "一部のファイルは復元が必要です"))
+            self.log.emit("undo", tr("Installation fully undone", "インストールを完全に取り消しました") if not conflicts else tr("Undo is incomplete because files are in use or have changed", "ファイルが使用中か変更済みのため、取り消しが完了していません"), level="SUCCESS" if not conflicts else "ERROR", transaction_id=transaction_id, conflicts=conflicts)
+            return [{"id": key, "ok": not conflicts, "message": tr("Pre-installation state restored", "インストール前の状態に戻しました") if not conflicts else tr("Undo is incomplete. See Configuration and recovery.", "取り消しが完了していません。「設定と復元」で確認してください。"), "conflicts": conflicts} for key in keys]
 
     def preview_restore(self, transaction_id: str, profile_id: str | None = None):
         raw = next((row for row in self.backups() if row["id"] == transaction_id), None)
         if not raw or raw["profile_id"] not in self.backend.clients:
-            raise ManagerError("INVALID_TRANSACTION", "未找到可恢复的目标")
+            raise ManagerError("INVALID_TRANSACTION", tr("No restorable target found", "復元できる対象が見つかりません"))
         permitted = raw.get("profiles") or [raw["profile_id"]]
         key = profile_id or raw["profile_id"]
         if key not in permitted or any(item not in self.backend.clients for item in permitted):
-            raise ManagerError("INVALID_TARGETS", "该备份不包含此目标")
+            raise ManagerError("INVALID_TARGETS", tr("The backup does not include this target", "バックアップにこの対象が含まれていません"))
         allowed = {path for item in permitted for path in self.paths(item)}
         journal = Journal.load(self.backend.data, transaction_id, allowed)
         profile = self.backend.clients[key]
         row = next(item for item in journal.record["files"] if item["path"] == str(profile.config))
         original = (journal.root / row["slot"]).read_bytes() if row["before"] else None
         if row["before"] and content_digest(original) != row["before"]:
-            raise ManagerError("BACKUP_CORRUPT", "备份散列不一致，不能恢复")
+            raise ManagerError("BACKUP_CORRUPT", tr("Backup hashes differ. Restore was skipped.", "バックアップのハッシュが一致しないため、復元を行いませんでした。"))
         before = Configuration(profile, original).get()
         current = Configuration(profile, read_file(profile.config)).get()
-        plan = {"operation": "restore_config", "id": transaction_id, "target": key, "path": str(profile.config), "current_hash": file_hash(profile.config), "current_entry": self.log.redactor.clean(current), "restore_entry": self.log.redactor.clean(before), "scope": "仅恢复此接入的 MCP 配置项，保留其他配置和当前 Skill"}
+        plan = {"operation": "restore_config", "id": transaction_id, "target": key, "path": str(profile.config), "current_hash": file_hash(profile.config), "current_entry": self.log.redactor.clean(current), "restore_entry": self.log.redactor.clean(before), "scope": tr("Restore this integration's MCP entry and keep the current Skill and other settings", "この連携の MCP エントリーだけを復元し、現在の Skill と他の設定を保持します")}
         plan["digest"] = plan_hash(plan)
         return plan
 
@@ -486,7 +487,7 @@ class InstallerService:
         with self.lock():
             plan = self.preview_restore(transaction_id, profile_id)
             if plan["digest"] != digest:
-                raise ManagerError("PLAN_CHANGED", "恢复预览后配置发生变化")
+                raise ManagerError("PLAN_CHANGED", tr("The configuration changed after restore preview", "復元のプレビュー後に設定が変わりました"))
             key = plan["target"]
             profile = self.backend.clients[key]
             raw = next(row for row in self.backups() if row["id"] == transaction_id)
@@ -495,24 +496,24 @@ class InstallerService:
             row = next(item for item in old.record["files"] if item["path"] == str(profile.config))
             content = (old.root / row["slot"]).read_bytes() if row["before"] else None
             if row["before"] and content_digest(content) != row["before"]:
-                raise ManagerError("BACKUP_CORRUPT", "备份散列不一致")
+                raise ManagerError("BACKUP_CORRUPT", tr("Backup hash mismatch", "バックアップのハッシュが一致しません"))
             current_bytes = read_file(profile.config)
             config = Configuration(profile, current_bytes)
             config.set(Configuration(profile, content).get())
             journal = Journal(self.backend.data, key, "restore", [profile.config])
             encoded = config.encode()
             if read_file(profile.config) != current_bytes:
-                raise ManagerError("CONCURRENT_CHANGE", "恢复时配置被其他程序修改")
+                raise ManagerError("CONCURRENT_CHANGE", tr("Another program changed the configuration during restore", "復元中に別のプログラムが設定を変更しました"))
             journal.wrote(profile.config, content_digest(encoded))
             atomic_write(profile.config, encoded)
             journal.commit()
             self.health_results.clear()
-            self.log.emit("restore", "Actilo 配置项已恢复；请重新检测状态", level="SUCCESS", target_id=key, transaction_id=journal.id)
+            self.log.emit("restore", tr("Restored the Actilo configuration entry. Detect the state again.", "Actilo の設定を復元しました。状態を再検出してください。"), level="SUCCESS", target_id=key, transaction_id=journal.id)
 
     def recover(self, transaction_id: str):
         raw = next((row for row in self.backups() if row["id"] == transaction_id), None)
         if not raw or raw["state"] not in {"prepared", "writing", "recovery_required"}:
-            raise ManagerError("INVALID_TRANSACTION", "该交易不需要崩溃恢复")
+            raise ManagerError("INVALID_TRANSACTION", tr("This transaction does not require crash recovery", "この処理にクラッシュ後の復元は不要です"))
         with self.lock():
             allowed = set()
             for key in self.backend.clients:
@@ -524,7 +525,7 @@ class InstallerService:
                     allowed.update(profile.skill_root / CURRENT.server / p.relative_to(self.backend.skill) for p in self.backend.skill.rglob("*") if p.is_file())
             journal = Journal.load(self.backend.data, transaction_id, allowed)
             conflicts = self._rollback_install(journal) if journal.record["operation"] == "install_batch" else journal.rollback()
-            self.log.emit("recovery", "交易已恢复" if not conflicts else "仍有用户修改或占用，需查看恢复详情", level="WARNING" if conflicts else "SUCCESS", transaction_id=transaction_id)
+            self.log.emit("recovery", tr("Transaction recovered", "処理を復元しました") if not conflicts else tr("Review recovery details for files in use or changed by the user", "使用中またはユーザーが変更したファイルは、復元の詳細で確認してください"), level="WARNING" if conflicts else "SUCCESS", transaction_id=transaction_id)
             return conflicts
 
     def process_pending_cleanup(self):
@@ -534,7 +535,7 @@ class InstallerService:
         with self.lock():
             row = json.loads(path.read_text(encoding="utf-8"))
             if row.get("path") != str(self.backend.executable) or row.get("hash") != file_hash(self.backend.executable):
-                raise ManagerError("CLEANUP_CHANGED", "延迟清理的运行时已变化，保留文件")
+                raise ManagerError("CLEANUP_CHANGED", tr("The deferred runtime changed and was kept", "後で整理する予定のランタイムが変わったため、保持しました"))
             if any(self._references()):
                 return False
             try:
@@ -542,5 +543,5 @@ class InstallerService:
             except PermissionError:
                 return False
             path.unlink()
-            self.log.emit("cleanup", "已完成无引用运行时的延迟清理", level="SUCCESS")
+            self.log.emit("cleanup", tr("Completed deferred cleanup of the unreferenced runtime", "参照のないランタイムを後から整理しました"), level="SUCCESS")
             return True

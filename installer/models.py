@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
+from installer.i18n import tr
 
 
 class Presence(StrEnum):
@@ -24,12 +25,12 @@ class IntegrationStatus(StrEnum):
 
 
 STATUS_LABELS = {
-    IntegrationStatus.AVAILABLE: "可安装",
-    IntegrationStatus.INSTALLED_MANAGED: "已安装",
-    IntegrationStatus.PARTIAL: "部分安装",
-    IntegrationStatus.BROKEN: "异常",
-    IntegrationStatus.EXTERNAL: "外部接入",
-    IntegrationStatus.UNKNOWN: "状态未知",
+    IntegrationStatus.AVAILABLE: tr("Available", "導入可能"),
+    IntegrationStatus.INSTALLED_MANAGED: tr("Installed", "インストール済み"),
+    IntegrationStatus.PARTIAL: tr("Partially installed", "一部インストール済み"),
+    IntegrationStatus.BROKEN: tr("Needs attention", "要確認"),
+    IntegrationStatus.EXTERNAL: tr("External integration", "外部連携"),
+    IntegrationStatus.UNKNOWN: tr("Unknown state", "状態不明"),
 }
 
 
@@ -62,7 +63,7 @@ class TargetState:
     @property
     def label(self) -> str:
         if self.status == IntegrationStatus.AVAILABLE and self.presence != Presence.DETECTED:
-            return {Presence.NOT_FOUND: "未检测", Presence.PATH_INVALID: "路径无效"}.get(self.presence, "状态未知")
+            return {Presence.NOT_FOUND: tr("Not detected", "未検出"), Presence.PATH_INVALID: tr("Invalid path", "無効なパス")}.get(self.presence, tr("Unknown state", "状態不明"))
         return STATUS_LABELS[self.status]
 
     def to_dict(self) -> dict:

@@ -54,7 +54,7 @@ expire it. Call permitted tools directly; do not ask for repeated approval. Conf
 capability switches, workspace/protected paths and cancellation still apply. Legacy scoped
 grants only authorize their stated session, application, tools, actions and expiry.
 Otherwise use RequestApproval for an exact tool/argument call; only the local human can
-approve it. Checking 持续全自动 and saving/approving enables the persistent installation
+approve it. Enabling Always automatic in the local manager sets the persistent installation
 preference; leaving it unchecked approves just this call. Never automate that settings UI.
 One-use approvals expire and bind to the target window/process lifetime as well as this session.
 If RequestApproval returns TRUSTED, execute the original action directly.

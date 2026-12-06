@@ -132,7 +132,7 @@ def test_portable_update_verifies_whole_zip_and_stages_only_its_manager(tmp_path
     name = portable_bundle_name("1.3.0")
     content = (tmp_path / "out" / name).read_bytes()
     metadata = release(content)
-    metadata["assets"][0].update(name=name, browser_download_url="https://github.com/CyanQX/Actilo/releases/download/v1.3.0/" + name)
+    metadata["assets"][0].update(name=name, browser_download_url="https://github.com/Jia001me/Actilo/releases/download/v1.3.0/" + name)
     service = UpdateService(tmp_path / "data", "1.2.2", Session(Response(metadata), Response(content=content)), portable=True)
     plan = service.check()
     assert plan["kind"] == "portable"
@@ -145,7 +145,7 @@ def test_portable_update_verifies_whole_zip_and_stages_only_its_manager(tmp_path
 def test_installation_wizard_is_never_used_as_manager_replacement(tmp_path, monkeypatch):
     payload = b"MZ" + b"x" * 2048
     metadata = release(payload)
-    metadata["assets"][0].update(name=setup_name("1.3.0"), browser_download_url="https://github.com/CyanQX/Actilo/releases/download/v1.3.0/" + setup_name("1.3.0"))
+    metadata["assets"][0].update(name=setup_name("1.3.0"), browser_download_url="https://github.com/Jia001me/Actilo/releases/download/v1.3.0/" + setup_name("1.3.0"))
     service = UpdateService(tmp_path / "data", "1.2.2", Session(Response(metadata), Response(content=payload)))
     plan = service.check()
     staged = service.download(plan)

@@ -20,6 +20,8 @@ os.environ["APPDATA"] = os.path.join(_TEST_HOME, "AppData", "Roaming")
 # can crash the interpreter. Tests for the flash itself set/clear this env var
 # explicitly via monkeypatch.
 os.environ.setdefault("ACTILO_DISABLE_FLASH", "1")
+# Native text assertions use a fixed locale. The packaged smoke tests cover both.
+os.environ["ACTILO_UI_LANGUAGE"] = "en"
 
 from actilo.tree.views import BoundingBox, Center, TreeElementNode, ScrollElementNode  # noqa: E402 - needs the redirected home
 from actilo.desktop.views import Window, Status, DesktopState  # noqa: E402

@@ -45,4 +45,12 @@ Use the user's authorized scope. Do not change MCP policy or seek broader access
 
 Read [advanced.md](references/advanced.md) only for tool examples, environment settings, transport setup, or platform limitations relevant to the current task.
 
-遇到 DESKTOP_BUSY 时，本段桌面工作尚未开始，先核对 Session.desktop_coordination 和原任务状态，等待占用结束后再判断是否调用；不要自动排队补点。视觉 Execute 在按下前执行本地像素邻域复核，TARGET_STALE 需要新的 Visual 观察，禁止自动追图、换点或重发已派发动作。像素一致仍不等于控件身份或业务完成。
+When DESKTOP_BUSY is returned, this desktop call did not start. Check Session.desktop_coordination and the original task before retrying. A visual action checks its local pixels immediately before pressing. Re-observe with Visual after TARGET_STALE. Confirm effects before reissuing any action.
+
+## 日本語
+
+Actilo は Windows 上のローカルアプリを観察し、操作結果を確認するための Skill です。まず接続中のツール一覧を確認してください。ウィンドウを指定して Observe または Find で対象を特定し、Execute で操作します。実行前に確認条件を決め、実行後は Verify で対象の状態を読み取ります。送信や削除などの操作は、不明な結果のまま再実行しません。
+
+承認が必要な場合は呼び出しごとに RequestApproval を使用し、ローカルの利用者の判断を待ちます。承認画面の操作や、Windows の権限境界を越える操作は行いません。入力の中断後はユーザーの指示を待ってから再開します。DESKTOP_BUSY では Session で占有状態を確認し、TARGET_STALE では Visual で画像を取得し直してください。
+
+設定、例、制限は [日本語リファレンス](references/advanced.ja.md)を参照してください。

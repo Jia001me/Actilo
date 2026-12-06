@@ -12,6 +12,7 @@ import contextvars
 from contextlib import contextmanager
 from pathlib import Path
 
+from installer.i18n import tr
 from installer.backend import atomic_write
 from installer.models import ManagerError
 from actilo.infrastructure.local_storage import private_directory, FileLock
@@ -42,7 +43,7 @@ def file_hash(path: Path) -> str | None:
     if not path.exists():
         return None
     if not path.is_file():
-        raise ManagerError("NOT_A_FILE", "目标不是普通文件")
+        raise ManagerError("NOT_A_FILE", tr("The target is not a regular file", "対象が通常のファイルではありません"))
     before = path.stat()
     key = (str(path), before.st_size, before.st_mtime_ns, before.st_ctime_ns, before.st_ino)
     cache = _hashes.get()
@@ -54,7 +55,7 @@ def file_hash(path: Path) -> str | None:
             value.update(block)
     after = path.stat()
     if (before.st_size, before.st_mtime_ns, before.st_ctime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_ino):
-        raise ManagerError("FILE_CHANGED", "校验期间文件发生变化，请重新检查")
+        raise ManagerError("FILE_CHANGED", tr("The file changed during verification. Check it again.", "検証中にファイルが変わりました。再確認してください。"))
     result = value.hexdigest()
     if cache is not None and len(cache) < 4096:
         cache[key] = result
@@ -63,17 +64,17 @@ def file_hash(path: Path) -> str | None:
 
 def check_path(path: Path, root: Path | None = None) -> Path:
     if ".." in path.parts:
-        raise ManagerError("UNSAFE_PATH", "路径包含上级目录跳转")
+        raise ManagerError("UNSAFE_PATH", tr("The path refers to a parent directory", "パスに親フォルダーへの移動が含まれています"))
     path = path.absolute()
     if os.name == "nt":
         reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
         if path.drive.startswith("\\\\") or any(":" in part or part.endswith((" ", ".")) or part.split(".")[0].upper() in reserved for part in path.parts[1:]):
-            raise ManagerError("UNSAFE_PATH", "网络路径、设备名称、数据流或歧义路径不允许用于安装")
+            raise ManagerError("UNSAFE_PATH", tr("Setup rejects network paths, device names, data streams and ambiguous paths", "ネットワークパス、デバイス名、データストリーム、曖昧なパスはインストールに使用できません"))
     for part in [path, *path.parents]:
         if part.is_symlink() or (hasattr(part, "is_junction") and part.is_junction()):
-            raise ManagerError("UNSAFE_PATH", "路径含符号链接或目录重解析点")
+            raise ManagerError("UNSAFE_PATH", tr("The path contains a symbolic link or directory reparse point", "パスにシンボリックリンクまたはリパースポイントが含まれています"))
     if root is not None and not path.is_relative_to(root.absolute()):
-        raise ManagerError("PATH_OUTSIDE_SCOPE", "路径超出允许目录")
+        raise ManagerError("PATH_OUTSIDE_SCOPE", tr("The path is outside the allowed directory", "パスが許可されたフォルダーの外にあります"))
     return path
 
 
@@ -83,7 +84,7 @@ class ProcessLock(FileLock):
         try:
             return super().__enter__()
         except BlockingIOError as exc:
-            raise ManagerError("INSTALLER_BUSY", "另一个维护操作正在进行，请稍后重试") from exc
+            raise ManagerError("INSTALLER_BUSY", tr("Another maintenance operation is in progress. Try again later.", "別のメンテナンス処理が進行中です。後で再試行してください。")) from exc
 
 
 class Journal:
@@ -100,7 +101,7 @@ class Journal:
             if before is not None:
                 shutil.copyfile(path, self.root / str(index))
                 if file_hash(self.root / str(index)) != before:
-                    raise ManagerError("BACKUP_VERIFY_FAILED", "备份校验失败，未开始修改")
+                    raise ManagerError("BACKUP_VERIFY_FAILED", tr("Backup verification failed. No changes were made.", "バックアップの検証に失敗したため、変更を行いませんでした。"))
             self.record["files"].append({"path": str(path.absolute()), "before": before, "after": before, "slot": str(index)})
         self.save()
 
@@ -114,7 +115,7 @@ class Journal:
                 self.record["state"] = "writing"
                 self.save()
                 return
-        raise ManagerError("UNPLANNED_WRITE", "操作试图写入未备份的文件")
+        raise ManagerError("UNPLANNED_WRITE", tr("The operation tried to write a file without a backup", "バックアップがないファイルへの書き込みを検出しました"))
 
     def commit(self) -> None:
         self.record["state"] = "committed"
@@ -123,16 +124,16 @@ class Journal:
     @classmethod
     def load(cls, data: Path, transaction_id: str, allowed: set[Path]):
         if len(transaction_id) != 32 or any(ch not in "0123456789abcdef" for ch in transaction_id):
-            raise ManagerError("INVALID_TRANSACTION", "交易记录 ID 无效")
+            raise ManagerError("INVALID_TRANSACTION", tr("Invalid transaction ID", "処理 ID が無効です"))
         obj = cls.__new__(cls)
         obj.id, obj.root = transaction_id, check_path(data / "transactions" / transaction_id, data / "transactions")
         obj.record = json.loads((obj.root / "manifest.json").read_text(encoding="utf-8"))
         if obj.record["id"] != transaction_id:
-            raise ManagerError("INVALID_TRANSACTION", "交易记录身份不一致")
+            raise ManagerError("INVALID_TRANSACTION", tr("Transaction identity mismatch", "処理記録の識別情報が一致しません"))
         normalized = {str(p.absolute()) for p in allowed}
         for row in obj.record["files"]:
             if row["path"] not in normalized or not row["slot"].isdigit():
-                raise ManagerError("UNSAFE_TRANSACTION", "交易路径或备份路径不在受管范围")
+                raise ManagerError("UNSAFE_TRANSACTION", tr("A transaction or backup path is outside the managed area", "処理またはバックアップのパスが管理範囲外です"))
             check_path(Path(row["path"]))
             check_path(obj.root / row["slot"], obj.root)
         return obj
@@ -156,7 +157,7 @@ class Journal:
                 else:
                     source = check_path(self.root / row["slot"], self.root)
                     if file_hash(source) != row["before"]:
-                        raise ManagerError("BACKUP_CORRUPT", "备份散列不一致")
+                        raise ManagerError("BACKUP_CORRUPT", tr("Backup hash mismatch", "バックアップのハッシュが一致しません"))
                     path.parent.mkdir(parents=True, exist_ok=True)
                     check_path(path)
                     staged = path.with_name(".mcp-restore-" + uuid.uuid4().hex)

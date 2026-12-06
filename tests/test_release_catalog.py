@@ -6,10 +6,10 @@ from scripts.verify_distribution import documented_tools
 
 
 def test_release_catalog_ignores_profile_and_other_tables():
-    readme = """## 功能简介
+    readme = """## Features
 | `full` | 31 |
 | `browser` | 5 |
-## 工具一览
+## Tools
 | `Observe` | Read controls |
 | `Execute` | Act |
 ## Other
@@ -24,4 +24,4 @@ def test_release_requires_an_explicit_tool_catalog():
 
 
 def test_release_catalog_can_end_at_eof_without_trailing_newline():
-    assert documented_tools("## 工具一览\n| `Observe` | Controls |") == {"Observe"}
+    assert documented_tools("## Tools\n| `Observe` | Controls |") == {"Observe"}

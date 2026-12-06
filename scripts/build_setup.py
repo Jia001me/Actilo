@@ -52,12 +52,12 @@ def main():
 
     args.work.mkdir(parents=True, exist_ok=True)
     from PyInstaller.utils.win32.versioninfo import VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct, VarFileInfo, VarStruct
-    from actilo.product import NAME, EXECUTABLE, release_version
+    from actilo.product import NAME, EXECUTABLE, MAINTAINER, release_version
     assert release_version() == version, "Installed build metadata differs from pyproject.toml"
     number = tuple(map(int, version.split("."))) + (0,)
     info = VSVersionInfo(ffi=FixedFileInfo(filevers=number, prodvers=number, mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)), kids=[
         StringFileInfo([StringTable("040904B0", [StringStruct(key, value) for key, value in {
-            "CompanyName": "CyanQX", "FileDescription": NAME, "FileVersion": version,
+            "CompanyName": MAINTAINER, "FileDescription": NAME, "FileVersion": version,
             "InternalName": NAME, "OriginalFilename": EXECUTABLE, "ProductName": NAME,
             "ProductVersion": version, "LegalCopyright": "MIT; upstream and third-party notices retained"}.items()])]),
         VarFileInfo([VarStruct("Translation", [1033, 1200])])])

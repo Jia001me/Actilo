@@ -382,5 +382,5 @@ def application():
     app = QApplication.instance() or QApplication([])
     app.setStyle("Fusion")
     app.setApplicationName("Actilo")
-    app.setOrganizationName("CyanQX")
+    app.setOrganizationName("Jia001me")
     return app

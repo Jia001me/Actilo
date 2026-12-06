@@ -2,6 +2,7 @@
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QApplication, QFrame, QPlainTextEdit
 
+from installer.i18n import tr
 from installer.ui.theme import CONTROL_RADIUS, MONO, PALETTES, theme
 
 BACKGROUNDS = {"blue": PALETTES["light"]["log"], "dark": PALETTES["dark"]["log"]}
@@ -18,7 +19,7 @@ class LogView(QPlainTextEdit):
         font = QFont(MONO)
         font.setPointSizeF(9.5)
         self.setFont(font)
-        self.setPlaceholderText("准备就绪。勾选编程端后安装，或检查已有接入。")
+        self.setPlaceholderText(tr("Ready. Select clients to install or check an existing integration.", "準備完了。インストールするクライアントを選ぶか、既存の連携を確認してください。"))
         self.apply_appearance()
 
     def apply_appearance(self):

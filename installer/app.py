@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from installer.i18n import tr
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -89,7 +90,7 @@ def isolated_test(root: Path) -> None:
     from installer.storage import check_path
     root = check_path(root, Path(tempfile.gettempdir()))
     if root.exists() and any(root.iterdir()):
-        raise ValueError("自测只能使用空的临时目录。")
+        raise ValueError(tr("Self-tests require an empty temporary directory.", "セルフテストには空の一時フォルダーが必要です。"))
     root.mkdir(parents=True, exist_ok=True)
     backend = Installer(root / "home", root / "app", resources() / "skills" / "actilo", Path(sys.executable), {})
     from installer.operations import InstallerService
@@ -156,7 +157,7 @@ def gui(review_request=None, finish_plan=None, update_nonce=None, installer_upda
                 require_runtime_available(instance_root)
             except InstallationInProgress as exc:
                 trace.record("installation-in-progress", status="waiting")
-                ctypes.windll.user32.MessageBoxW(None, str(exc), "Actilo · 安装与恢复", 64)
+                ctypes.windll.user32.MessageBoxW(None, str(exc), tr("Actilo · Setup and recovery", "Actilo · セットアップと復元"), 64)
                 return
             # Claim the instance before loading Qt. Repeated clicks can wake
             # this process without starting several expensive UI imports.
@@ -177,15 +178,15 @@ def gui(review_request=None, finish_plan=None, update_nonce=None, installer_upda
                 from installer.updates import load_plan
                 row = load_plan(finish_plan, update_nonce)
                 if Path(row["target"]) != Path(sys.executable).absolute() or row["version"] != window.version:
-                    raise ManagerError("UPDATE_PLAN_INVALID", "新版程序与更新计划不一致")
+                    raise ManagerError("UPDATE_PLAN_INVALID", tr("The update plan does not match the new application.", "更新計画と新しいアプリの内容が一致しません。"))
 
             if finish_plan or installer_update:
                 def finish():
                     try:
-                        window.service.report(0, "正在完成版本更新")
+                        window.service.report(0, tr("Finishing the update", "更新を完了しています"))
                         window.service.synchronize_installed()
-                        window.service.report(1, "版本更新完成")
-                        window.service.log.emit("update", f"已更新至 {window.version}", level="SUCCESS")
+                        window.service.report(1, tr("Update complete", "更新が完了しました"))
+                        window.service.log.emit("update", tr("Updated to {0}", "{0} に更新しました", window.version), level="SUCCESS")
                         if finish_plan:
                             atomic_write(finish_plan.parent / "result.json", b'{"ok":true}')
                         return True
@@ -200,7 +201,7 @@ def gui(review_request=None, finish_plan=None, update_nonce=None, installer_upda
                     elif ok and not review_request:
                         from installer.release_notes import show_release_notes
                         show_release_notes(window, automatic=True)
-                QTimer.singleShot(500, lambda: window.run(finish, finished, title="正在完成版本更新"))
+                QTimer.singleShot(500, lambda: window.run(finish, finished, title=tr("Finishing the update", "更新を完了しています")))
                 QTimer.singleShot(3000, window.check_update_hint)
             app.exec()
             trace.record("closed")
@@ -290,7 +291,7 @@ def main():
         try:
             service.synchronize_installed()
         except Exception as exc:
-            service.log.emit("update", "已安装接入未完成同步", level="ERROR", detail=str(exc))
+            service.log.emit("update", tr("Managed integrations could not be synchronized", "管理中の連携を同期できませんでした"), level="ERROR", detail=str(exc))
             raise SystemExit(1) from exc
     elif args.self_test:
         isolated_test(args.self_test)
@@ -346,6 +347,8 @@ if __name__ == "__main__":
                     destination.write_text(json.dumps({"error": type(exc).__name__, "message": str(exc)}, ensure_ascii=True), encoding="utf-8")
                     raise SystemExit(1) from exc
         if getattr(sys, "frozen", False) and not any(arg.split("=", 1)[0] in {"--serve", "serve", "auth", "doctor", "connectors", "manifest", "native-helper", "trust", "network", "install", "uninstall", "--self-test", "--portable-check", "--apply-update", "--ui-smoke", "--sync-installed"} for arg in sys.argv[1:]):
-            ctypes.windll.user32.MessageBoxW(None, f"管理器未能启动：{exc}\n原配置与文件已保留。", "Actilo", 16)
+            ctypes.windll.user32.MessageBoxW(None, tr("""The manager could not start: {0}
+The existing settings and files were kept.""", """管理画面を起動できませんでした: {0}
+既存の設定とファイルは保持されています。""", exc), "Actilo", 16)
             raise SystemExit(1) from exc
         raise

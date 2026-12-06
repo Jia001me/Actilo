@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer, QPoint, Qt
 
+from installer.i18n import tr
 from installer.backend import Installer
 from installer.health import HealthChecker
 from installer.models import Presence
@@ -69,7 +70,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
         service = InstallerService(backend, manifest, discovery=IsolatedDiscovery(), health=Probe())
         store = ApprovalStore(root / "approvals")
         window = MainWindow(base, settings, Path(sys.executable), service=service, approval_store=store)
-        window.setWindowTitle(window.windowTitle() + (" · 示例数据" if interactive else " · 隔离验收"))
+        window.setWindowTitle(window.windowTitle() + (tr(" · Demo data", " · サンプルデータ") if interactive else tr(" · Isolated test", " · 隔離テスト")))
         if size:
             window.resize(*size)
         window.show()
@@ -119,13 +120,13 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                     dialog = Backups(window)
                 elif case == "restore-preview":
                     plan = service.preview_restore(service.latest_install(), "codex")
-                    dialog = Preview(window, "配置恢复预览", plan, lambda: None)
+                    dialog = Preview(window, tr("Preview configuration restore", "設定復元のプレビュー"), plan, lambda: None)
                 elif case == "upgrade-preview":
                     plan = service.preview("upgrade", ["codex"])
-                    dialog = Preview(window, "升级已安装组件 · 操作预览", plan, lambda: None)
+                    dialog = Preview(window, tr("Upgrade installed components · Preview", "インストール済みコンポーネントの更新 · プレビュー"), plan, lambda: None)
                 else:
                     plan = service.preview_undo_install(service.latest_install())
-                    dialog = Preview(window, "撤销最近一次安装", plan, lambda: None)
+                    dialog = Preview(window, tr("Undo last installation", "前回のインストールを取り消す"), plan, lambda: None)
                 QTimer.singleShot(350, lambda: take(dialog))
             elif case == "undo":
                 transaction = service.latest_install()
@@ -135,7 +136,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                     require(all(row["ok"] for row in results), 'Native UI acceptance failed: all(row["ok"] for row in results)')
                     require(not profile.config.exists() and not backend.receipt_path(profile).exists(), 'Native UI acceptance failed: not profile.config.exists() and not backend.receipt_path(profile).exists()')
                     require(not (profile.skill_root / "actilo/SKILL.md").exists() and not backend.executable.exists(), 'Native UI acceptance failed: not (profile.skill_root / "actilo/SKILL.md").exists() and not backend.executable.exists()')
-                    dialog = Results(window, "撤销安装结果", results)
+                    dialog = Results(window, tr("Undo installation result", "インストールの取り消し結果"), results)
                     QTimer.singleShot(350, lambda: take(dialog))
                 window.run(lambda: service.undo_install(transaction, plan["digest"]), undone)
             elif case in {"installed", "selection", "selection-bottom"}:
@@ -159,7 +160,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 dialog = StatusDialog(window)
                 if case == "status-details":
                     from PySide6.QtWidgets import QPushButton
-                    next(item for item in dialog.findChildren(QPushButton) if item.text() == "详情").click()
+                    next(item for item in dialog.findChildren(QPushButton) if item.text() == tr("Details", "詳細")).click()
                 QTimer.singleShot(350, lambda: take(dialog))
             elif case == "report":
                 dialog = Diagnostics(window, True)
@@ -185,7 +186,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 def cancel_and_check():
                     nonlocal requested, error, captured
                     try:
-                        if not requested and "等待 MCP 握手" in window.task_progress.message:
+                        if not requested and tr("Waiting for MCP handshake", "MCP ハンドシェイクを待っています") in window.task_progress.message:
                             require(window.undo_button.isEnabled(), 'Native UI acceptance failed: window.undo_button.isEnabled()')
                             window.undo_button.click()
                             requested = True
@@ -210,7 +211,10 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 QTimer.singleShot(180, take)
             elif case == "update-available":
                 from installer.ui.settings_dialog import Updates
-                window.update_release = {"available": True, "current": window.version, "latest": "99.0.0", "kind": "installer", "notes": "隔离界面示例：用户点击更新安装后才会下载。更新只显示进度页，首次安装保留安装向导。"}
+                window.update_release = {"available": True, "current": window.version, "latest": "99.0.0", "kind": "installer", "notes": tr(
+                    "Isolated update preview. Download starts when the user selects Update. Existing installations show progress, and new installations use the wizard.",
+                    "隔離された更新プレビューです。更新を選ぶとダウンロードを開始します。既存のインストールでは進捗を表示し、新規の場合はウィザードを表示します。",
+                )}
                 dialog = Updates(window)
                 require(dialog.download_button.isEnabled(), 'Native UI acceptance failed: dialog.download_button.isEnabled()')
                 verified_steps.append("automatic_hint_shown_without_downloading_until_user_click")
@@ -263,7 +267,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                     dialog.tabs.setCurrentIndex(2)
                 elif case == "ai-disclaimer":
                     dialog.tabs.setCurrentIndex(5)
-                require(dialog.tabs.count() == 6 and "jingyanx2@gmail.com" in dialog.documents["隐私政策"].toPlainText(), "Policy documents missing")
+                require(dialog.tabs.count() == 6 and "jingyanx2@gmail.com" in dialog.documents[tr("Privacy policy", "プライバシーポリシー")].toPlainText(), "Policy documents missing")
                 verified_steps.append("six_about_pages_in_requested_order_available")
                 QTimer.singleShot(200, lambda: take(dialog))
             elif case == "approval-locked":
@@ -287,7 +291,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 from installer.ui.settings_dialog import paths
                 from PySide6.QtWidgets import QPushButton
                 dialog = paths(window)
-                next(item for item in dialog.findChildren(QPushButton) if "展开详情" in item.text()).click()
+                next(item for item in dialog.findChildren(QPushButton) if tr("Show details", "詳細を表示") in item.text()).click()
                 QTimer.singleShot(350, lambda: take(dialog))
             elif case in {"settings", "settings-update", "appearance", "advanced"}:
                 if case == "settings-update":
@@ -295,12 +299,12 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 dialog = SettingsHub(window) if case.startswith("settings") else Preferences(window) if case == "advanced" else Appearance(window)
                 if case.startswith("settings"):
                     require(len({item.width() for item in dialog.controls.values()}) == 1, 'Native UI acceptance failed: len({item.width() for item in dialog.controls.values()}) == 1')
-                    require(dialog.controls["检查更新"].notification_dot == (case == "settings-update"), 'Native UI acceptance failed: dialog.controls["检查更新"].notification_dot == (case == "settings-update")')
+                    require(dialog.controls[tr("Check for updates", "更新を確認")].notification_dot == (case == "settings-update"), tr("Native UI acceptance failed: update notification dot state", "ネイティブ UI 検証の失敗: 更新通知マークの状態"))
                     verified_steps.append("aligned_settings_rows_with_fixed_trailing_update_dot")
                 QTimer.singleShot(350, lambda: take(dialog))
             elif case in {"approval", "approval-default", "approval-default-automatic"}:
                 if case == "approval":
-                    request = store.request("isolated-acceptance-session", "NativeAPI", {"operation": "write", "path": "C:\\Actilo-Example\\example.txt", "content": "isolated example"}, 2, "隔离界面验收示例；不会执行或批准操作", authorization_scope={"application": "native:filesystem"})
+                    request = store.request("isolated-acceptance-session", "NativeAPI", {"operation": "write", "path": "C:\\Actilo-Example\\example.txt", "content": "isolated example"}, 2, tr("Isolated UI test. No operation runs or receives approval.", "隔離 UI テストです。操作の実行や承認は行いません。"), authorization_scope={"application": "native:filesystem"})
                     window.open_operator(request["request_id"])
                 else:
                     window.open_operator()

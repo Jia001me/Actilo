@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QEvent, QSize, QRectF, QPointF, QTimer, QVariantA
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QAccessible, QAccessibleEvent, QMouseEvent
 from PySide6.QtWidgets import QPushButton
 
+from installer.i18n import tr
 from installer.ui.theme import CONTROL_RADIUS, PALETTES, theme
 
 MOTION_MS, PRESS_MS = 120, 70
@@ -225,7 +226,7 @@ class Button(QPushButton):
         self._loading = loading
         self._progress = None if progress is None else max(0.0, min(1.0, float(progress)))
         super().setEnabled(self._requested_enabled and not loading)
-        self.setAccessibleDescription(("正在处理" + (f"，{self._progress:.0%}" if self._progress is not None else "")) if loading else self._saved_description)
+        self.setAccessibleDescription((tr("Working", "処理中") + (f"，{self._progress:.0%}" if self._progress is not None else "")) if loading else self._saved_description)
         QAccessible.updateAccessibility(QAccessibleEvent(self, QAccessible.Event.DescriptionChanged))
         self.sync_spinner()
         self.update()

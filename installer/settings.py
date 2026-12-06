@@ -8,6 +8,7 @@ import copy
 import re
 from pathlib import Path
 
+from installer.i18n import tr
 from installer.backend import Installer, atomic_write, profiles
 from installer.detection import ClientDiscovery
 from installer.models import ManagerError
@@ -62,12 +63,12 @@ class SettingsService:
             value = self.retire_legacy_appearance({**self.defaults, **json.loads(path.read_text(encoding="utf-8"))})
             if self.portable_data is not None and value["data_dir"] != str(self.portable_data):
                 if any((self.portable_data / "receipts").glob("*.json")):
-                    raise ManagerError("PORTABLE_DIRECTORY_MOVED", "便携目录已移动且仍有受管接入；请移回原目录卸载后再移动")
+                    raise ManagerError("PORTABLE_DIRECTORY_MOVED", tr("The portable folder was moved while integrations were active. Move it back and remove them before moving it.", "連携中にポータブル版のフォルダーが移動されました。元に戻し、連携を解除してから移動してください。"))
                 value["data_dir"] = str(self.portable_data)
             self.validate(value)
             return value
         except (ValueError, TypeError, OSError) as exc:
-            raise ManagerError("SETTINGS_INVALID", "管理器设置无法读取，原文件已保留") from exc
+            raise ManagerError("SETTINGS_INVALID", tr("Could not read the manager settings. The original file was kept.", "管理画面の設定を読み取れませんでした。元のファイルは保持されています。")) from exc
 
     @staticmethod
     def retire_legacy_appearance(value):
@@ -85,11 +86,11 @@ class SettingsService:
     def scoped_directory(self, path: Path):
         path = check_path(path).resolve()
         if not path.is_absolute() or path == Path(path.anchor):
-            raise ManagerError("INVALID_DIRECTORY", "请选择当前用户的有效目录")
+            raise ManagerError("INVALID_DIRECTORY", tr("Choose a valid folder for the current user", "現在のユーザーが使えるフォルダーを選択してください"))
         users = Path(self.env.get("SystemDrive", "C:") + "/Users")
         for name in ("WINDIR", "ProgramFiles", "ProgramFiles(x86)"):
             if self.env.get(name) and path.is_relative_to(Path(self.env[name])):
-                raise ManagerError("SYSTEM_DIRECTORY", "不能将系统目录或程序目录作为数据目录")
+                raise ManagerError("SYSTEM_DIRECTORY", tr("A system or program folder cannot be used for data", "システムまたはプログラムのフォルダーはデータ保存先に指定できません"))
         if not path.is_relative_to(self.home) and os.name == "nt":
             import win32api
             import win32con
@@ -98,7 +99,7 @@ class SettingsService:
             while not parent.exists() and parent != parent.parent:
                 parent = parent.parent
             if not parent.exists():
-                raise ManagerError("INVALID_DIRECTORY", "所选磁盘或目录不存在，请选择当前用户的有效目录")
+                raise ManagerError("INVALID_DIRECTORY", tr("This drive or folder does not exist. Choose an existing folder for the current user.", "ドライブまたはフォルダーが見つかりません。現在のユーザーが使える場所を選択してください。"))
             token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
             try:
                 current = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
@@ -110,35 +111,35 @@ class SettingsService:
             # token's default owner (Administrators), rather than TokenUser.
             if owner not in (current, default_owner):
                 code = "OTHER_USER_PATH" if path.is_relative_to(users) else "DIRECTORY_OWNER_UNKNOWN"
-                raise ManagerError(code, "目录不属于当前 Windows 用户，请选择自己创建的文件夹")
+                raise ManagerError(code, tr("This folder is not owned by the current Windows user. Choose a folder you created.", "現在の Windows ユーザーのフォルダーではありません。自分で作成したフォルダーを選択してください。"))
 
     def validate(self, value: dict):
         if self.portable_data is not None and Path(value["data_dir"]).absolute() != self.portable_data:
-            raise ManagerError("PORTABLE_DATA_FIXED", "便携版的数据目录固定为程序旁的 data 文件夹")
+            raise ManagerError("PORTABLE_DATA_FIXED", tr("Portable data must stay in the data folder beside the executable", "ポータブル版のデータは実行ファイルの隣の data フォルダーに保存されます"))
         if value.get("theme") not in {"light", "dark", "system"}:
-            raise ManagerError("INVALID_THEME", "主题设置无效")
+            raise ManagerError("INVALID_THEME", tr("Invalid theme setting", "テーマの設定が無効です"))
         appearance = value.get("appearance", self.defaults["appearance"])
         if not isinstance(appearance, dict) or appearance.get("log_background") not in {"blue", "dark", "custom"} or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(appearance.get("log_custom_color", ""))):
-            raise ManagerError("INVALID_APPEARANCE", "日志背景设置无效")
+            raise ManagerError("INVALID_APPEARANCE", tr("Invalid log background", "ログ背景の設定が無効です"))
         strength = appearance.get("glass_strength")
         if type(strength) is not int or not 0 <= strength <= 100 or type(appearance.get("reduce_motion")) is not bool:
-            raise ManagerError("INVALID_APPEARANCE", "视觉强度或动画设置无效")
+            raise ManagerError("INVALID_APPEARANCE", tr("Invalid visual strength or motion setting", "表示効果またはアニメーションの設定が無効です"))
         layout = value.get("layout", {})
         if not isinstance(layout, dict) or len(json.dumps(layout)) > 100000:
-            raise ManagerError("INVALID_LAYOUT", "布局设置无效")
+            raise ManagerError("INVALID_LAYOUT", tr("Invalid layout setting", "レイアウトの設定が無効です"))
         for name, lower, upper in (("health_timeout", 5, 180), ("log_retention_days", 1, 365), ("log_max_mb", 5, 500)):
             if type(value.get(name)) is not int or not lower <= value[name] <= upper:
-                raise ManagerError("INVALID_SETTING", f"{name} 超出允许范围 {lower}～{upper}")
+                raise ManagerError("INVALID_SETTING", tr("{0} is outside the allowed range {1}–{2}", "{0} が許容範囲 {1}～{2} を超えています", name, lower, upper))
         self.scoped_directory(Path(value["data_dir"]))
         overrides = value.get("environment_overrides", {})
         if not isinstance(overrides, dict) or set(overrides) - ENV_KEYS:
-            raise ManagerError("INVALID_ENVIRONMENT", "只支持文档列出的客户端目录变量")
+            raise ManagerError("INVALID_ENVIRONMENT", tr("Only client directory variables listed in the documentation are supported", "ドキュメントに記載されているクライアントフォルダーの変数のみ使用できます"))
         for name, target in overrides.items():
             if target:
                 self.scoped_directory(Path(target).parent if name == "OPENCODE_CONFIG" else Path(target))
         executables = value.get("client_executables", {})
         if not isinstance(executables, dict) or set(executables) - {"codex", "claude", "deepseek", "opencode", "gemini", "zcode", "trae"}:
-            raise ManagerError("INVALID_CLIENT", "客户端路径设置无效")
+            raise ManagerError("INVALID_CLIENT", tr("Invalid client path setting", "クライアントのパス設定が無効です"))
         for target in executables.values():
             if target:
                 check_path(Path(target))
@@ -150,7 +151,10 @@ class SettingsService:
         if any(value[key] != self.value.get(key) for key in ("data_dir", "environment_overrides")):
             receipts = Path(self.value["data_dir"]) / "receipts"
             if any(receipts.glob("*.json")):
-                raise ManagerError("PATH_HAS_MANAGED_TARGETS", "当前目录仍有受管接入，请先卸载这些接入，再修改目录；备份与日志会保留")
+                raise ManagerError("PATH_HAS_MANAGED_TARGETS", tr(
+                    "This folder still contains managed integrations. Remove them before changing the folder. Backups and logs will be kept.",
+                    "このフォルダーに管理対象の連携が残っています。フォルダーを変更する前に解除してください。バックアップとログは保持します。",
+                ))
         private_directory(self.path.parent)
         atomic_write(self.path, json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
         self.value = value

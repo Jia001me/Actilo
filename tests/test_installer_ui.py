@@ -97,14 +97,14 @@ def test_refresh_keeps_rows_and_clears_only_ineligible_selections(window):
     assert not window.install_button.isEnabled()
     assert window.selector.entries == rows
     assert not window.selector.checks["claude"].isEnabled()
-    assert window.selector.statuses["claude"].text() == "已安装"
+    assert window.selector.statuses["claude"].text() == "Installed"
 
 
 def test_client_row_click_toggles_eligible_clients_and_ignores_installed(window):
     status = window.selector.statuses["deepseek"]
     QTest.mouseClick(status, Qt.MouseButton.LeftButton)
     assert "deepseek" in window.selection.selected and window.install_button.isEnabled()
-    assert window.selection_title.text() == "已选择 1 个编程端"
+    assert window.selection_title.text() == "Clients selected: 1"
     QTest.mouseClick(status, Qt.MouseButton.LeftButton)
     assert "deepseek" not in window.selection.selected and not window.install_button.isEnabled()
     QTest.mouseClick(window.selector.statuses["codex"], Qt.MouseButton.LeftButton)
@@ -137,8 +137,8 @@ def test_details_fit_short_content_and_keep_wheel_inside_the_detail(window):
     from installer.ui.dialogs import Preview
     from PySide6.QtWidgets import QScrollArea
 
-    paths = Preview(window, "实际安装目录", {"Claude Code": {"skill": "C:/example/skills", "mcp": "C:/example/config.json", "custom": False}})
-    control = next(item for item in paths.findChildren(QPushButton) if "展开详情" in item.text())
+    paths = Preview(window, "Actual installation paths", {"Claude Code": {"skill": "C:/example/skills", "mcp": "C:/example/config.json", "custom": False}})
+    control = next(item for item in paths.findChildren(QPushButton) if "Show details" in item.text())
     control.click()
     QTest.qWait(20)
     short = paths.findChild(QPlainTextEdit)
@@ -146,9 +146,9 @@ def test_details_fit_short_content_and_keep_wheel_inside_the_detail(window):
     assert short.verticalScrollBar().maximum() == 0
     paths.close()
     dialog = StatusDialog(window)
-    next(item for item in dialog.findChildren(QPushButton) if item.text() == "详情").click()
+    next(item for item in dialog.findChildren(QPushButton) if item.text() == "Details").click()
     QTest.qWait(20)
-    controls = [item for item in dialog.findChildren(QPushButton) if item.text() == "详情"]
+    controls = [item for item in dialog.findChildren(QPushButton) if item.text() == "Details"]
     assert all(item.height() >= 44 for item in controls)
     outer = dialog.findChild(QScrollArea).verticalScrollBar()
     box = next(item for item in dialog.findChildren(QPlainTextEdit) if item.isVisible())
@@ -166,9 +166,9 @@ def test_details_fit_short_content_and_keep_wheel_inside_the_detail(window):
 
 def test_status_shows_readable_facts_and_collapses_raw_details(window):
     dialog = StatusDialog(window)
-    assert any(item.text().startswith("已安装 ") for item in dialog.findChildren(QLabel))
-    assert not any("MCP 配置" in item.text() or "客户端  " in item.text() for item in dialog.findChildren(QLabel))
-    assert any(item.text() == "详情" for item in dialog.findChildren(QPushButton))
+    assert any(item.text().startswith("Installed ") for item in dialog.findChildren(QLabel))
+    assert not any("MCP configuration" in item.text() or "Client  " in item.text() for item in dialog.findChildren(QLabel))
+    assert any(item.text() == "Details" for item in dialog.findChildren(QPushButton))
     details = dialog.findChildren(QPlainTextEdit)
     assert details and all(item.isHidden() for item in details)
     dialog.close()
@@ -222,7 +222,7 @@ def test_client_folder_picker_keeps_real_folder_for_explicit_background_detectio
     popup.detect_button.click()
     assert popup.fields["exe:deepseek"].text() == str(folder)
     deadline = time.monotonic() + 5
-    while popup.folder_notices["exe:deepseek"].text() == "正在检测…" and time.monotonic() < deadline:
+    while popup.folder_notices["exe:deepseek"].text() == "Detecting…" and time.monotonic() < deadline:
         QTest.qWait(30)
     assert not window.busy
     assert "DeepSeek Harness.exe" in popup.folder_notices["exe:deepseek"].text()
@@ -232,16 +232,16 @@ def test_client_folder_picker_keeps_real_folder_for_explicit_background_detectio
 def test_backup_and_restore_present_chinese_effects_with_details_collapsed(window):
     popup = Backups(window)
     labels = [item.text() for item in popup.findChildren(QLabel)]
-    assert "Codex 桌面端" in labels
-    assert any("安装前备份" in text for text in labels)
+    assert "Codex desktop" in labels
+    assert any("Pre-installation backup" in text for text in labels)
     assert not any("committed" in text or " · install" in text for text in labels)
     from installer.ui.controls import ChoiceBox
     assert not popup.findChildren(ChoiceBox)  # One target never needs a dropdown.
     plan = window.service.preview_restore(window.service.latest_install(), "codex")
-    preview = Preview(window, "配置恢复预览", plan)
+    preview = Preview(window, "Preview configuration restore", plan)
     labels = [item.text() for item in preview.findChildren(QLabel)]
-    assert "移除 Actilo 连接" in labels
-    assert "保留当前 Skill 和其他软件配置" in labels
+    assert "Remove the Actilo connection" in labels
+    assert "Keep the current Skill and other application settings" in labels
     assert not any(text in {"restore_config", "None", "target", "operation"} for text in labels)
     assert all(box.isHidden() for box in preview.findChildren(QPlainTextEdit))
     preview.close()
@@ -252,7 +252,7 @@ def test_undo_button_is_before_copy_and_restores_completed_install(window):
     assert window.undo_button.isEnabled()
     log_toolbar = window.undo_button.parentWidget()
     names = [item.text() for item in log_toolbar.findChildren(QPushButton)]
-    assert names == ["撤销", "复制", "清空"]
+    assert names == ["Undo", "Copy", "Clear log"]
     transaction = window.service.latest_install()
     plan = window.service.preview_undo_install(transaction)
     assert not plan["conflicts"]
@@ -296,14 +296,14 @@ def test_undo_button_cancels_background_install_and_preserves_previous_client(wi
 
 def test_settings_order_and_no_external_adoption_menu(window):
     popup = SettingsHub(window)
-    assert popup.names == ["外观", "高级设置", "操作审批", "配置与恢复", "安装目录", "检查更新", "日志与诊断"]
+    assert popup.names == ["Appearance", "Advanced", "Operation approvals", "Configuration and recovery", "Installation paths", "Check for updates", "Logs and diagnostics"]
     popup.close()
 
 
 def test_approval_has_one_full_access_switch_and_no_secondary_authorization(window):
     from installer.ui.operator_dialog import OperatorCenter
     dialog = OperatorCenter(window, window.approval_store)
-    assert not any("操作授权" in button.text() or "保存默认审批" in button.text() for button in dialog.findChildren(QPushButton))
+    assert not any("Operation authorization" in button.text() or "Save default approval" in button.text() for button in dialog.findChildren(QPushButton))
     assert dialog.auto_approve.isEnabled()
     assert not dialog.approve_button.isEnabled()
     dialog.close()
@@ -316,7 +316,7 @@ def test_top_navigation_is_transparent_and_stays_above_fixed_panels(window):
     assert window.settings_button.property("transparent") and window.about_button.property("transparent")
     window.about_button.click()
     about = window.dialogs[-1]
-    assert about.windowTitle() == "关于 Actilo"
+    assert about.windowTitle() == "About Actilo"
     assert any(item.text() == "Actilo · " + window.version for item in about.findChildren(QLabel))
     about.close()
 
@@ -354,7 +354,7 @@ def test_navigation_paints_no_frame_or_dark_background_in_pointer_states(window,
     window.settings.value["theme"] = mode
     window.apply_appearance()
     clicks = []
-    control = NavigationButton("设置", lambda: clicks.append(True), window.theme.icon("settings"))
+    control = NavigationButton("Settings", lambda: clicks.append(True), window.theme.icon("settings"))
     control.resize(control.sizeHint())
     control.show()
     QTest.qWait(30)
@@ -391,7 +391,7 @@ def test_appearance_choices_toggle_on_repeated_trigger_clicks(window, key):
 def test_numeric_preferences_cannot_select_text_but_step_buttons_work(window):
     dialog = Preferences(window)
     QTest.qWait(30)
-    for key, title in (("health_timeout", "连接检查超时（秒）"), ("log_retention_days", "日志保留天数"), ("log_max_mb", "日志总容量上限（MB）")):
+    for key, title in (("health_timeout", "Connection check timeout (seconds)"), ("log_retention_days", "Log retention (days)"), ("log_max_mb", "Log storage limit (MB)")):
         value = dialog.fields[key]
         original = value.value()
         QTest.mouseDClick(value, Qt.MouseButton.LeftButton)
@@ -400,9 +400,9 @@ def test_numeric_preferences_cannot_select_text_but_step_buttons_work(window):
         QTest.mouseRelease(value, Qt.MouseButton.LeftButton, pos=QPoint(value.width() - 10, 15))
         assert value.textInteractionFlags() == Qt.TextInteractionFlag.NoTextInteraction
         assert not value.hasSelectedText() and value.value() == original
-        next(item for item in dialog.findChildren(QPushButton) if item.accessibleName() == "增加" + title).click()
+        next(item for item in dialog.findChildren(QPushButton) if item.accessibleName() == "Increase" + title).click()
         assert value.value() == original + 1
-        next(item for item in dialog.findChildren(QPushButton) if item.accessibleName() == "减少" + title).click()
+        next(item for item in dialog.findChildren(QPushButton) if item.accessibleName() == "Decrease" + title).click()
         assert value.value() == original
     dialog.close()
 
@@ -422,7 +422,7 @@ def test_preferences_detects_existing_programs_without_saving_and_reports_absenc
     while not dialog.fields["exe:trae"].text() and time.monotonic() < deadline:
         QTest.qWait(20)
     assert dialog.fields["exe:trae"].text() == str(executable)
-    assert dialog.folder_notices["exe:zcode"].text() == "未安装，无法检测"
+    assert dialog.folder_notices["exe:zcode"].text() == "Client not detected"
     assert window.settings.value == original and not window.busy
     dialog.fields["exe:trae"].setText("user-edited-draft")
     generation = dialog.detection_generations["exe:trae"]
@@ -435,16 +435,16 @@ def test_about_has_six_requested_pages_and_opens_bundled_licenses(window):
     from installer.ui.settings_dialog import About, POLICIES
     dialog = About(window)
     assert [dialog.tabs.tabText(index) for index in range(dialog.tabs.count())] == [name for name, _ in POLICIES]
-    assert list(dialog.documents) == ["关于软件", "使用政策", "隐私政策", "许可证", "第三方声明", "AI使用免责声明"]
+    assert list(dialog.documents) == ["About", "Usage policy", "Privacy policy", "License", "Third-party notices", "AI disclaimer"]
     for title, _ in POLICIES:
         text = dialog.documents[title].toPlainText()
-        assert "jingyanx2@gmail.com" in text and "2026 年 10 月 24 日" in text
-        assert len(text) > (400 if title == "关于软件" else 1000) and "CyanQX / Actilo" in text
+        assert "jingyanx2@gmail.com" in text and "October 24, 2026" in text
+        assert len(text) > (400 if title == "About" else 1000) and "Jia001me" in text
         assert "{{VERSION}}" not in text
-    privacy = dialog.documents["隐私政策"].toPlainText()
-    assert all(phrase in privacy for phrase in ("默认关闭", "境外", "撤回", "删除", "DPAPI", "30 天", "50 MB", "AI 客户端"))
-    ai = dialog.documents["AI使用免责声明"].toPlainText()
-    assert all(phrase in ai for phrase in ("显式", "隐式", "不免除", "人身损害", "重大过失", "过错", "人工智能生成合成内容标识办法"))
+    privacy = dialog.documents["Privacy policy"].toPlainText()
+    assert all(phrase in privacy for phrase in ("off by default", "abroad", "withdrawal", "deletion", "DPAPI", "30 days", "50 MB", "client"))
+    ai = dialog.documents["AI disclaimer"].toPlainText()
+    assert all(phrase in ai for phrase in ("visible", "embedded", "does not exclude", "personal injury", "gross negligence", "fault", "Measures for Labeling AI-Generated and Synthetic Content"))
     for url, required in (("license:mit", "Permission is hereby granted"), ("license:qt", "GNU LESSER GENERAL PUBLIC LICENSE"), ("license:thirdparty", "Declared license")):
         dialog.open_reference(QUrl(url))
         notice = window.dialogs[-1]
@@ -463,7 +463,7 @@ def test_settings_notification_dot_is_on_the_right_and_preserves_row_alignment(w
     assert all(control.content_alignment == Qt.AlignmentFlag.AlignLeft for control in popup.controls.values())
     original = popup.size(), [control.geometry() for control in popup.controls.values()]
     popup.release_hint({"available": True})
-    control = popup.controls["检查更新"]
+    control = popup.controls["Check for updates"]
     raster = control.grab().toImage()
     red = [(x, y) for y in range(raster.height()) for x in range(raster.width())
            if (color := raster.pixelColor(x, y)).red() > 170 and color.green() < 110 and color.blue() < 130]
@@ -477,7 +477,7 @@ def test_settings_notification_dot_is_on_the_right_and_preserves_row_alignment(w
 def test_settings_approval_entry_opens_defaults_before_any_request(window, monkeypatch):
     monkeypatch.setattr("actilo.infrastructure.operator_ui.mark_operator_window", lambda _: None)
     popup = SettingsHub(window)
-    popup.controls["操作审批"].click()
+    popup.controls["Operation approvals"].click()
     dialog = window.operator_window
     assert dialog is not None and dialog.isVisible()
     assert dialog.auto_approve.isVisible() and dialog.auto_approve.isEnabled()
@@ -493,7 +493,7 @@ def test_dark_settings_keep_left_alignment_and_update_dot(window):
     popup = SettingsHub(window)
     try:
         popup.release_hint({"available": True})
-        control = popup.controls["检查更新"]
+        control = popup.controls["Check for updates"]
         image = control.grab().toImage()
         assert control.content_alignment == Qt.AlignmentFlag.AlignLeft
         assert any((color := image.pixelColor(x, y)).red() > 170 and color.green() < 110
@@ -706,7 +706,7 @@ def test_operator_unchecked_approval_is_single_use(operator_dialog, monkeypatch)
 
     dialog, gate, _ = operator_dialog
     assert not dialog.auto_approve.isChecked()
-    assert dialog.approve_button.text() == "批准一次"
+    assert dialog.approve_button.text() == "Approve once"
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
     dialog.approve_button.click()
     assert not gate.trust.allows()
@@ -799,7 +799,7 @@ def test_advanced_settings_groups_values_without_helper_descriptions(window):
     QTest.qWait(50)
     assert dialog.body.contentsMargins().left() >= 24
     labels = [item.text() for item in dialog.findChildren(QLabel)]
-    assert "连接与日志" in labels and "编程端程序路径" in labels
+    assert "Connection and logs" in labels and "Client executable paths" in labels
     assert not any("Codex CLI" in text for text in labels)
     assert dialog.fields["health_timeout"].width() >= 100
     editor = dialog.fields["health_timeout"]
@@ -824,7 +824,7 @@ def test_client_check_boxes_keep_keyboard_accessibility_and_disabled_protection(
 
 def test_main_and_panel_headers_have_no_helper_copy_or_permanent_layout_buttons(window):
     labels = [item.text() for item in window.findChildren(QLabel)]
-    assert not any("可同时安装" in text or "Skill 提供" in text or "拖动" in text or "已接入项请" in text or "最近验证 20" in text for text in labels)
+    assert not any("Install multiple clients" in text or "The Skill provides" in text or "Drag to move" in text or "Existing clients" in text or "Last check 20" in text for text in labels)
     for panel in window.workspace.panels.values():
         assert not panel.heading.findChildren(QPushButton)
     assert window.top_bar.isAncestorOf(window.settings_button)
@@ -837,7 +837,7 @@ def test_no_duplicate_brand_banner_and_footer_contains_only_action_controls(wind
     assert not window.workspace.panels["actions"].findChildren(QProgressBar)
     assert window.settings_button.isVisible() and window.about_button.isVisible()
     footer_buttons = {item.text() for item in window.workspace.panels["actions"].content.findChildren(QPushButton)}
-    assert footer_buttons == {"安装 Skill + MCP", "卸载 Skill + MCP"}
+    assert footer_buttons == {"Install Skill + MCP", "Uninstall Skill + MCP"}
 
 
 def test_progress_fades_without_moving_logs_and_new_task_cancels_old_timeout(window):
@@ -876,7 +876,7 @@ def test_success_hide_timer_also_runs_while_maintenance_panel_is_parked(window):
 def test_task_progress_waits_for_actual_completion_and_never_displays_premature_100(window):
     release = threading.Event()
     def work():
-        window.service.report(0.6, "已完成真实步骤")
+        window.service.report(0.6, "Completed real steps")
         release.wait(5)
         return [{"ok": False}]
     assert window.run(work, rescan=False)
@@ -947,12 +947,12 @@ def test_choice_popup_has_rounded_delegate_and_commits_only_explicit_selection(w
 def test_automatic_update_hint_refreshes_open_menu_and_waits_for_user_click(window, monkeypatch):
     window.update_release = None
     hub = SettingsHub(window)
-    assert not hub.controls["检查更新"].notification_dot
+    assert not hub.controls["Check for updates"].notification_dot
     original = hub.size(), {name: item.geometry() for name, item in hub.controls.items()}
-    release = {"available": True, "current": window.version, "latest": "99.0.0", "notes": "新的更新", "kind": "installer"}
+    release = {"available": True, "current": window.version, "latest": "99.0.0", "notes": "A new update", "kind": "installer"}
     window.events.put(("update_hint", release))
     window.poll()
-    assert hub.controls["检查更新"].notification_dot
+    assert hub.controls["Check for updates"].notification_dot
     assert (hub.size(), {name: item.geometry() for name, item in hub.controls.items()}) == original
     hub.close()
     calls = []
@@ -961,7 +961,7 @@ def test_automatic_update_hint_refreshes_open_menu_and_waits_for_user_click(wind
     assert not calls and dialog.download_button.isEnabled()
     assert "99.0.0" in dialog.notice.text()
     dialog.download_button.click()
-    assert len(calls) == 1 and "下载" in calls[0][1]["title"]
+    assert len(calls) == 1 and "Download" in calls[0][1]["title"]
     dialog.close()
     window.update_release = None
 
@@ -996,10 +996,10 @@ def test_clear_all_selection_keeps_rows_and_does_not_change_installed_files(wind
     rows = dict(selector.entries)
     selector.select_all()
     names = [control.accessibleName() for control in selector.tools.findChildren(QPushButton)]
-    assert names.index("清除所选") == names.index("全选可安装项") + 1
+    assert names.index("Clear selection") == names.index("Select all available clients") + 1
     assert selector.clear_button.isEnabled() and window.install_button.isEnabled()
     assert not selector.select_all_button.isEnabled()
-    assert window.selection_title.text() == f"已选择 {len(window.selection.selected)} 个编程端"
+    assert window.selection_title.text() == f'Clients selected: {len(window.selection.selected)}'
     selector.clear_button.click()
     assert not window.selection.selected and not window.install_button.isEnabled()
     assert selector.entries == rows and not selector.clear_button.isEnabled()

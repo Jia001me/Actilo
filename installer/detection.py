@@ -11,6 +11,7 @@ import struct
 from collections import deque
 from pathlib import Path
 
+from installer.i18n import tr
 from installer.backend import Configuration, Installer, Profile, mcp_entry, read_file
 from actilo.product import CURRENT, layout_of_receipt
 from installer.models import IntegrationStatus as Status, ManagerError, Presence, TargetState
@@ -51,7 +52,7 @@ def find_client_in_folder(folder: Path, profile_id: str) -> Path:
     """Bounded read-only scan; never run a candidate or follow reparse points."""
     root = check_path(folder)
     if not root.is_dir() or root == Path(root.anchor):
-        raise ManagerError("INVALID_CLIENT_FOLDER", "请选择该编程端的安装文件夹")
+        raise ManagerError("INVALID_CLIENT_FOLDER", tr("Select the client's installation folder", "クライアントのインストール先を選択してください"))
     pending, matches, count = deque([(root, 0)]), [], 0
     excluded = {"node_modules", ".git", "cache", "caches", "logs", "data", "temp", "tmp"}
     while pending:
@@ -61,7 +62,7 @@ def find_client_in_folder(folder: Path, profile_id: str) -> Path:
                 for entry in entries:
                     count += 1
                     if count > 12000:
-                        raise ManagerError("CLIENT_SCAN_LIMIT", "文件夹内容较多，请选择更接近程序所在位置的文件夹")
+                        raise ManagerError("CLIENT_SCAN_LIMIT", tr("This folder contains too many files. Choose a folder closer to the executable.", "ファイルが多すぎます。実行ファイルに近いフォルダーを選択してください。"))
                     path = Path(entry.path)
                     if entry.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
                         continue
@@ -74,11 +75,11 @@ def find_client_in_folder(folder: Path, profile_id: str) -> Path:
         except PermissionError:
             continue
     if not matches:
-        raise ManagerError("CLIENT_NOT_IN_FOLDER", "此文件夹中未找到对应编程端，请重新选择安装文件夹")
+        raise ManagerError("CLIENT_NOT_IN_FOLDER", tr("The client was not found here. Select its installation folder again.", "クライアントが見つかりません。インストール先を選び直してください。"))
     matches.sort(key=lambda item: (item[0], item[1], str(item[2]).casefold()))
     best = [item for item in matches if item[:2] == matches[0][:2]]
     if len(best) > 1:
-        raise ManagerError("CLIENT_FOLDER_AMBIGUOUS", "找到多个同名程序，请选择当前使用版本所在的文件夹")
+        raise ManagerError("CLIENT_FOLDER_AMBIGUOUS", tr("Found multiple executables with the same name. Select the location of the version you use.", "同名の実行ファイルが複数見つかりました。使用中のバージョンの場所を選択してください。"))
     return matches[0][2]
 
 
@@ -211,9 +212,9 @@ class TargetDetector:
             return None
         receipt = json.loads(path.read_text(encoding="utf-8"))
         if receipt.get("profile") != profile.id or receipt.get("config_path") != str(profile.config) or receipt.get("skill_root") != str(profile.skill_root):
-            raise ManagerError("RECEIPT_MISMATCH", "收据与当前目标路径不一致")
+            raise ManagerError("RECEIPT_MISMATCH", tr("The receipt and target paths differ", "記録と対象のパスが異なります"))
         if not isinstance(receipt.get("files"), dict):
-            raise ManagerError("RECEIPT_INVALID", "收据文件清单无效")
+            raise ManagerError("RECEIPT_INVALID", tr("The receipt file list is invalid", "記録のファイル一覧が無効です"))
         server = layout_of_receipt(receipt).server
         for relative, item in receipt["files"].items():
             check_path(profile.skill_root / server / relative, profile.skill_root / server)
@@ -282,7 +283,7 @@ class TargetDetector:
                     if receipt.get("bundle_sha256"):
                         from installer.bundle import verify
                         if file_hash(self.backend.data / layout.bundle_file) != receipt["bundle_sha256"]:
-                            raise ManagerError("RUNTIME_BUNDLE_MISMATCH", "服务运行目录清单校验不一致")
+                            raise ManagerError("RUNTIME_BUNDLE_MISMATCH", tr("The service runtime directory failed manifest verification", "サービスのランタイムフォルダーがマニフェストと一致しません"))
                         verify(self.backend.data, layout=layout)
                     status = Status.INSTALLED_MANAGED
                     if not version:
@@ -295,7 +296,7 @@ class TargetDetector:
             status, problems = Status.BROKEN, ["CONFIG_OR_RECEIPT_INVALID"]
         except (OSError, KeyError, TypeError):
             status, problems = Status.UNKNOWN, ["SCAN_FAILED"]
-        return TargetState(profile.id, "Codex 桌面端" if profile.id == "codex" else profile.name, presence, client_path, status, skill, entry_present, runtime, receipt_valid, profile.config, profile.skill_root / layout.server, version, tuple(problems))
+        return TargetState(profile.id, tr("Codex desktop", "Codex デスクトップ") if profile.id == "codex" else profile.name, presence, client_path, status, skill, entry_present, runtime, receipt_valid, profile.config, profile.skill_root / layout.server, version, tuple(problems))
 
     def inspect_all(self) -> dict[str, TargetState]:
         if hasattr(self.discovery, "refresh"):

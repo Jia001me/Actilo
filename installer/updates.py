@@ -19,6 +19,7 @@ import psutil
 import requests
 from packaging.version import Version
 
+from installer.i18n import tr
 from installer.backend import atomic_write
 from installer.models import ManagerError
 from installer.distribution import portable_bundle_name, setup_name, uses_pre_17_installer, verify_portable
@@ -32,7 +33,7 @@ MAX_SIZE = 600 * 1024 * 1024
 def official_url(url):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.netloc.casefold() != "github.com" or not parsed.path.startswith(f"/{REPOSITORY_SLUG}/releases/download/") or parsed.query or parsed.fragment:
-        raise ManagerError("UPDATE_SOURCE_INVALID", "更新资产必须来自本项目的官方 GitHub Release")
+        raise ManagerError("UPDATE_SOURCE_INVALID", tr("Update assets must come from the project's trusted GitHub release feed", "更新ファイルはプロジェクトの信頼済み GitHub リリースから取得してください"))
     return url
 
 
@@ -47,22 +48,24 @@ class UpdateService:
             response = self.session.get(f"https://api.github.com/repos/{REPOSITORY_SLUG}/releases/latest", timeout=(10, 30), headers={"Accept": "application/vnd.github+json", "User-Agent": "Actilo-Manager/" + self.version})
             response.raise_for_status()
             if progress:
-                progress(0.35, "官方版本响应已收到")
+                progress(0.35, tr("Release response received", "リリース情報の応答を受信しました"))
             if len(response.content) > 2 * 1024 * 1024:
                 raise ValueError("release metadata too large")
             row = response.json()
-            version = str(Version(row["tag_name"].removeprefix("v")))
+            version = str(Version(row["tag_name"].removeprefix("locale-").removeprefix("v")))
             if row.get("draft") or row.get("prerelease"):
                 raise ValueError("not a stable release")
             if progress:
-                progress(0.55, "稳定版本信息已核对")
+                progress(0.55, tr("Verified the stable release metadata", "安定版のリリース情報を検証しました"))
             if Version(version) <= Version(self.version):
                 return {"available": False, "current": self.version, "latest": version}
             if uses_pre_17_installer(self.version) and Version(version) >= Version("1.9.10"):
                 from actilo.product import RELEASES, installer_name
                 return {"available": True, "current": self.version, "latest": version, "kind": "manual",
                         "url": RELEASES, "name": installer_name(version),
-                        "notes": f"发现重大版本更新：Actilo v{version}\n当前版本低于 v1.7.0，可能存在启动缓慢、重复打开、更新异常及组件残留问题。请前往 GitHub 下载 {installer_name(version)} 并手动安装。新版安装器会备份并迁移可确认归属的本项目组件。"}
+                        "notes": tr("""Major update available for Actilo v{0}.
+Versions below 1.7.0 require manual installation. Download {1} from GitHub. Setup backs up and migrates components it can verify.""", """Actilo v{0} へのメジャーアップデートがあります。
+1.7.0 より前のバージョンは手動で更新してください。GitHub から {1} をダウンロードします。セットアップで所有を確認できたコンポーネントはバックアップして移行します。""", version, installer_name(version))}
             name = portable_bundle_name(version) if self.portable else setup_name(version)
             asset = next((a for a in row["assets"] if a["name"] == name), None)
             kind = "portable" if self.portable else "installer"
@@ -72,13 +75,13 @@ class UpdateService:
                 asset = next((a for a in row["assets"] if a["name"] == name), None)
                 kind = "manager"
             if not asset:
-                raise ManagerError("UPDATE_ASSET_MISSING", "新版本尚未提供完整 Windows EXE，请稍后重试")
+                raise ManagerError("UPDATE_ASSET_MISSING", tr("A complete Windows installer is not available yet. Try again later.", "Windows インストーラーがまだ公開されていません。後で再試行してください。"))
             official_url(asset["browser_download_url"])
             size = asset.get("size")
             if type(size) is not int or not 1024 < size <= MAX_SIZE:
                 raise ValueError("invalid size")
             if progress:
-                progress(0.75, "官方安装资产与下载大小已核对")
+                progress(0.75, tr("Verified the release asset and download size", "リリースファイルとダウンロードサイズを検証しました"))
             digest = asset.get("digest") or ""
             expected = digest.removeprefix("sha256:") if digest.startswith("sha256:") else None
             checksum = next((a for a in row["assets"] if a["name"] == "SHA256SUMS.txt"), None)
@@ -93,21 +96,21 @@ class UpdateService:
                     if match and match[2] == name:
                         expected = match[1].lower()
             if not expected or not re.fullmatch(r"[a-fA-F0-9]{64}", expected):
-                raise ManagerError("UPDATE_CHECKSUM_MISSING", "发布资产缺少 SHA-256 校验，已禁止自动替换")
+                raise ManagerError("UPDATE_CHECKSUM_MISSING", tr("The release is missing a SHA-256 checksum. Automatic replacement is blocked.", "リリースに SHA-256 チェックサムがないため、自動で置き換えられません。"))
             if progress:
-                progress(1, "官方校验信息已核对")
+                progress(1, tr("Verified the release checksum", "リリースのチェックサムを検証しました"))
             return {"available": True, "current": self.version, "latest": version, "kind": kind, "name": name, "size": size, "sha256": expected.lower(), "url": asset["browser_download_url"], "notes": str(row.get("body", ""))[:12000]}
         except ManagerError:
             raise
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-            raise ManagerError("UPDATE_CHECK_FAILED", "无法读取或校验官方更新信息，当前版本已保留") from exc
+            raise ManagerError("UPDATE_CHECK_FAILED", tr("Could not verify the release information. The current version was kept.", "リリース情報を検証できませんでした。現在のバージョンは保持されています。")) from exc
 
     def download(self, release, progress=None):
         if release.get("kind") == "manual":
-            raise ManagerError("MANUAL_UPGRADE_REQUIRED", "旧版本须从 GitHub Releases 手动下载安装 Actilo")
+            raise ManagerError("MANUAL_UPGRADE_REQUIRED", tr("Download and install Actilo manually from GitHub Releases", "GitHub Releases から Actilo をダウンロードして手動でインストールしてください"))
         official_url(release["url"])
         if not re.fullmatch(r"[a-f0-9]{64}", release["sha256"]):
-            raise ManagerError("UPDATE_CHECKSUM_MISSING", "校验值无效")
+            raise ManagerError("UPDATE_CHECKSUM_MISSING", tr("Invalid checksum", "チェックサムが無効です"))
         root = self.data / "updates" / uuid.uuid4().hex
         private_directory(root)
         partial, target = root / "download.partial", root / "next.exe"
@@ -125,14 +128,14 @@ class UpdateService:
                         stream.write(block)
                         digest.update(block)
                         if progress:
-                            progress(0.9 * total / release["size"], f"已下载 {total / 1048576:.1f} / {release['size'] / 1048576:.1f} MB")
+                            progress(0.9 * total / release["size"], tr("Downloaded {0:.1f} / {1:.1f} MB", "ダウンロード済み {0:.1f} / {1:.1f} MB", total / 1048576, release['size'] / 1048576))
             with partial.open("rb") as stream:
                 signature = stream.read(2)
             expected_signature = b"PK" if release.get("kind") == "portable" else b"MZ"
             if total != release["size"] or digest.hexdigest() != release["sha256"] or signature != expected_signature:
-                raise ManagerError("UPDATE_VERIFY_FAILED", "下载大小、程序格式或 SHA-256 不符，未替换当前版本")
+                raise ManagerError("UPDATE_VERIFY_FAILED", tr("Size, executable format, or SHA-256 mismatch. The current version was kept.", "サイズ、実行形式、SHA-256 のいずれかが一致しません。現在のバージョンは保持されています。"))
             if progress:
-                progress(0.95, "下载完成，大小、格式及 SHA-256 已核验")
+                progress(0.95, tr("Download complete. Size, format and SHA-256 verified.", "ダウンロードが完了しました。サイズ、形式、SHA-256 を検証しました。"))
             if release.get("kind") == "portable":
                 verified = verify_portable(partial, release["latest"])
                 with zipfile.ZipFile(partial) as archive:
@@ -155,17 +158,17 @@ class UpdateService:
             os.replace(partial, target)
             return target
         except (requests.RequestException, ValueError, zipfile.BadZipFile) as exc:
-            raise ManagerError("UPDATE_DOWNLOAD_FAILED", "下载未完成，当前版本已保留") from exc
+            raise ManagerError("UPDATE_DOWNLOAD_FAILED", tr("The download was incomplete. The current version was kept.", "ダウンロードが未完了です。現在のバージョンは保持されています。")) from exc
         finally:
             partial.unlink(missing_ok=True)
 
     def prepare(self, staged: Path, release: dict, target: Path, nonce=None):
         if release.get("kind") == "installer":
-            raise ManagerError("UPDATE_INSTALLER_REQUIRED", "安装版更新通过已校验的更新安装程序执行")
+            raise ManagerError("UPDATE_INSTALLER_REQUIRED", tr("Installed copies update through the verified setup executable", "インストール版の更新には検証済みのセットアップを使用します"))
         staged = check_path(staged, self.data / "updates")
         target = check_path(target)
         if file_hash(staged) != release["sha256"] or not target.is_file() or target == staged:
-            raise ManagerError("UPDATE_PLAN_INVALID", "更新计划与已校验文件不一致")
+            raise ManagerError("UPDATE_PLAN_INVALID", tr("The update plan differs from the verified file", "更新計画が検証済みファイルと一致しません"))
         row = {"schema": 1, "nonce": nonce or uuid.uuid4().hex, "staged": str(staged), "target": str(target), "backup": str(staged.parent / "previous.exe"), "sha256": release["sha256"], "old_sha256": file_hash(target), "parent_pid": os.getpid(), "parent_created": psutil.Process().create_time(), "created": time.time(), "data": str(self.data), "version": release["latest"], "state": "prepared"}
         row["parents"] = [{"pid": row["parent_pid"], "created": row["parent_created"]}]
         bundle = load_bundle(staged.parent)
@@ -185,10 +188,10 @@ class UpdateService:
     def launch_installer(self, staged: Path, release: dict, target: Path):
         check_path(staged, self.data / "updates")
         if release.get("kind") != "installer" or file_hash(staged) != release["sha256"]:
-            raise ManagerError("UPDATE_VERIFY_FAILED", "安装包校验失败，未启动")
+            raise ManagerError("UPDATE_VERIFY_FAILED", tr("Installer verification failed. Setup was not launched.", "インストーラーの検証に失敗したため、セットアップを起動しませんでした。"))
         target = check_path(target)
         if not target.is_file() or target.name.casefold() != "actilo.exe":
-            raise ManagerError("UPDATE_TARGET_INVALID", "当前管理器位置无效，未启动更新")
+            raise ManagerError("UPDATE_TARGET_INVALID", tr("The current manager path is invalid. Update was not launched.", "管理画面の現在のパスが無効なため、更新を開始しませんでした。"))
         return subprocess.Popen([str(staged), "/SILENT", "/SUPPRESSMSGBOXES", "/SP-", "/NORESTART", "/WMCPUPDATE=1", f"/DIR={target.parent}", f"/LOG={staged.parent / 'installer.log'}"], **background_args())
 
 
@@ -196,20 +199,20 @@ def load_plan(path: Path, nonce: str):
     path = check_path(path)
     row = json.loads(path.read_text(encoding="utf-8"))
     if row.get("nonce") != nonce or not re.fullmatch(r"[a-f0-9]{32}", nonce) or not 0 <= time.time() - row["created"] < 3600:
-        raise ManagerError("UPDATE_PLAN_INVALID", "更新计划无效或已过期")
+        raise ManagerError("UPDATE_PLAN_INVALID", tr("The update plan is invalid or expired", "更新計画が無効または期限切れです"))
     root = check_path(Path(row["data"]) / "updates")
     check_path(path, root)
     if path.parent != Path(row["staged"]).parent or Path(row["backup"]) != path.parent / "previous.exe":
-        raise ManagerError("UPDATE_PLAN_INVALID", "更新暂存路径不一致")
+        raise ManagerError("UPDATE_PLAN_INVALID", tr("Update staging path mismatch", "更新の一時パスが一致しません"))
     for key in ("staged", "backup", "target"):
         row[key] = str(check_path(Path(row[key])))
     if Path(row["staged"]) != path.parent / "next.exe" or Path(row["target"]).suffix.casefold() != ".exe":
-        raise ManagerError("UPDATE_PLAN_INVALID", "更新程序名称或目标类型无效")
+        raise ManagerError("UPDATE_PLAN_INVALID", tr("Invalid update executable name or destination type", "更新用実行ファイルの名前または対象の種類が無効です"))
     if Path(row["target"]).is_relative_to(root):
-        raise ManagerError("UPDATE_PLAN_INVALID", "更新目标不能位于更新缓存中")
+        raise ManagerError("UPDATE_PLAN_INVALID", tr("The update destination cannot be inside the update cache", "更新先を更新キャッシュ内に指定できません"))
     if row.get("bundle_sha256"):
         if file_hash(path.parent / BUNDLE_FILE) != row["bundle_sha256"]:
-            raise ManagerError("UPDATE_PLAN_INVALID", "更新运行目录清单发生变化")
+            raise ManagerError("UPDATE_PLAN_INVALID", tr("The update runtime manifest changed", "更新用ランタイムのマニフェストが変更されました"))
         verify_bundle(path.parent)
     return row
 
@@ -223,22 +226,22 @@ def background_args():
 def start_update(path: Path, nonce: str):
     row = load_plan(path, nonce)
     if file_hash(Path(row["staged"])) != row["sha256"]:
-        raise ManagerError("UPDATE_VERIFY_FAILED", "暂存文件发生变化")
+        raise ManagerError("UPDATE_VERIFY_FAILED", tr("Staged files changed", "一時ファイルが変更されました"))
     return subprocess.Popen([row["staged"], f"--apply-update={path.absolute()}", f"--update-nonce={nonce}"], **background_args())
 
 
 def apply_update(path: Path, nonce: str):
     """Runs in the verified *new* EXE; never overwrites a running parent image."""
     if not isinstance(nonce, str) or not re.fullmatch(r"[a-f0-9]{32}", nonce):
-        raise ManagerError("UPDATE_PLAN_INVALID", "更新校验参数无效")
+        raise ManagerError("UPDATE_PLAN_INVALID", tr("Invalid update verification parameters", "更新の検証パラメーターが無効です"))
     path = check_path(path)
     plan_argument = str(path)
     if not re.fullmatch(r"[A-Za-z]:[\\/][^\x00-\x1f]+", plan_argument):
-        raise ManagerError("UPDATE_PLAN_INVALID", "更新计划必须使用 Windows 绝对路径")
+        raise ManagerError("UPDATE_PLAN_INVALID", tr("The update plan must use absolute Windows paths", "更新計画には Windows の絶対パスが必要です"))
     row = load_plan(path, nonce)
     staged, target, backup = (check_path(Path(row[k])) for k in ("staged", "target", "backup"))
     if Path(sys.executable).resolve() != staged.resolve() or file_hash(staged) != row["sha256"]:
-        raise ManagerError("UPDATE_HELPER_INVALID", "更新助手身份不一致")
+        raise ManagerError("UPDATE_HELPER_INVALID", tr("Update helper identity mismatch", "更新ヘルパーの識別情報が一致しません"))
     result_path = path.parent / "result.json"
     with ProcessLock(path.parent / "update.lock"):
         deadline = time.monotonic() + 90
@@ -253,10 +256,10 @@ def apply_update(path: Path, nonce: str):
             if not active:
                 break
             if time.monotonic() > deadline:
-                raise ManagerError("UPDATE_PARENT_BUSY", "旧程序尚未退出，未替换")
+                raise ManagerError("UPDATE_PARENT_BUSY", tr("The previous program is still running. It was kept.", "以前のプログラムは実行中です。置き換えませんでした。"))
             time.sleep(0.2)
         if file_hash(target) != row["old_sha256"] or backup.exists():
-            raise ManagerError("UPDATE_TARGET_CHANGED", "旧程序或回滚位置发生变化，已停止更新")
+            raise ManagerError("UPDATE_TARGET_CHANGED", tr("The previous program or rollback location changed. Update stopped.", "以前のプログラムまたは復元先が変わったため、更新を中止しました。"))
         bundle = load_bundle(staged.parent) if row.get("bundle_sha256") else None
         manifest = check_path(target.parent / BUNDLE_FILE, target.parent)
         old_manifest = manifest.read_bytes() if manifest.exists() else None
@@ -265,13 +268,13 @@ def apply_update(path: Path, nonce: str):
             if old_manifest is not None:
                 manifest_backup = check_path(path.parent / "previous.bundle.json", path.parent)
                 if manifest_backup.exists():
-                    raise ManagerError("UPDATE_TARGET_CHANGED", "运行目录回滚清单位置已被占用")
+                    raise ManagerError("UPDATE_TARGET_CHANGED", tr("The runtime rollback manifest location is occupied", "ランタイムを元に戻すマニフェストの場所が使用中です"))
                 atomic_write(manifest_backup, old_manifest)
         os.replace(target, backup)
         try:
             shutil.copyfile(staged, target)
             if file_hash(target) != row["sha256"]:
-                raise ManagerError("UPDATE_VERIFY_FAILED", "替换后的文件校验失败")
+                raise ManagerError("UPDATE_VERIFY_FAILED", tr("Verification failed after file replacement", "置き換え後にファイルを検証できませんでした"))
             if bundle:
                 atomic_write(manifest, (staged.parent / BUNDLE_FILE).read_bytes())
             child = subprocess.Popen([str(target), f"--finish-update={plan_argument}", f"--update-nonce={nonce}"], **background_args())
@@ -279,7 +282,7 @@ def apply_update(path: Path, nonce: str):
             while time.monotonic() < deadline and child.poll() is None and not result_path.exists():
                 time.sleep(0.25)
             if not result_path.exists() and child.poll() is None:
-                row.update(state="recovery_required", error="新版尚未完成维护；保留新旧程序，未中断写入")
+                row.update(state="recovery_required", error=tr("Maintenance on the new version is still in progress. Both versions were kept so writes can finish.", "新版でメンテナンス中です。書き込みを中断せず、両方のバージョンを保持しました。"))
                 atomic_write(path, json.dumps(row).encode())
                 return False
             if not result_path.exists() or not json.loads(result_path.read_text(encoding="utf-8"))["ok"]:
@@ -289,16 +292,16 @@ def apply_update(path: Path, nonce: str):
                     try:
                         child.wait(timeout=30)
                     except subprocess.TimeoutExpired:
-                        row.update(state="recovery_required", error="新版尚未退出；回滚副本已保留")
+                        row.update(state="recovery_required", error=tr("The new program is still running. The rollback copy was kept.", "新版のプログラムは実行中です。復元用のコピーは保持されています。"))
                         atomic_write(path, json.dumps(row).encode())
                         return False
-                raise ManagerError("UPDATE_POSTCHECK_FAILED", "新版启动或服务验证未完成")
+                raise ManagerError("UPDATE_POSTCHECK_FAILED", tr("The new version did not finish startup or service verification", "新版の起動またはサービス検証が終わりませんでした"))
             row["state"] = "committed"
         except Exception as exc:
             if bundle and file_hash(manifest) not in {None, row["bundle_sha256"], hashlib.sha256(old_manifest).hexdigest() if old_manifest is not None else None}:
-                raise ManagerError("UPDATE_ROLLBACK_CONFLICT", "运行目录清单又被修改，回滚副本已保留") from exc
+                raise ManagerError("UPDATE_ROLLBACK_CONFLICT", tr("The runtime manifest changed again. The rollback copy was kept.", "ランタイムのマニフェストが再び変更されたため、復元用のコピーを保持しました。")) from exc
             if file_hash(target) not in {None, row["sha256"]}:
-                raise ManagerError("UPDATE_ROLLBACK_CONFLICT", "替换目标又被修改，回滚副本已保留") from exc
+                raise ManagerError("UPDATE_ROLLBACK_CONFLICT", tr("The replacement target changed again. The rollback copy was kept.", "置き換え対象が再び変更されたため、復元用のコピーを保持しました。")) from exc
             target.unlink(missing_ok=True)
             os.replace(backup, target)
             if bundle:

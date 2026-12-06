@@ -16,7 +16,7 @@ class FoundClients:
 
 class Healthy:
     async def probe(self, executable):
-        return HealthResult(True, "VERIFIED", "隔离测试连接通过", "2026-10-15T00:00:00Z", 1, 31, "1.2.1", "READY")
+        return HealthResult(True, "VERIFIED", "Isolated connection check passed", "2026-10-15T00:00:00Z", 1, 31, "1.2.1", "READY")
 
 
 def make_service(tmp_path: Path, *, discovery=None, health=None):

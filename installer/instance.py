@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from installer.i18n import tr
 from installer.models import ManagerError
 
 
@@ -40,7 +41,7 @@ class ManagerInstance:
                 self.handle.Close()
                 self.handle = None
                 win32event.SetEvent(self.events["review" if self.review else "activate"])
-                raise ManagerError("INSTALLER_BUSY", "Actilo 已在运行，正在激活窗口")
+                raise ManagerError("INSTALLER_BUSY", tr("Actilo is already running. Bringing its window forward.", "Actilo はすでに実行中です。ウィンドウを前面に表示します。"))
         except BaseException:
             self._close_events()
             raise

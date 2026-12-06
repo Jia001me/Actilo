@@ -1,4 +1,5 @@
-include README.md CHANGELOG.md LICENSE.md pyproject.toml manifest.json uv.lock .gitignore .mcpbignore
+include README.md README.ja.md CHANGELOG.md CHANGELOG.ja.md LICENSE.md pyproject.toml manifest.json uv.lock .gitignore .mcpbignore
+include .claude-plugin/plugin.json
 recursive-include src/actilo *.py
 recursive-include assets *.png
 recursive-include tests *.py

@@ -4,50 +4,26 @@ from __future__ import annotations
 import json
 import time
 
+from installer.i18n import language, tr
 from installer.backend import atomic_write
 from installer.storage import ProcessLock, private_directory
 from actilo.infrastructure.runtime_paths import CONFIG_DIRNAME
 from actilo.product import release_version
 
-TITLE = "本次更新"
-CONTENT = f"""Actilo {release_version()} 本地构建
+TITLE = tr("What's new", "今回の更新")
+CONTENT = tr("""Actilo {0}
 
-交互速度可选 careful、balanced、fast 和 turbo。按标签滚动时逐次核对目标，坐标点击会显示附近可操作的控件。
+The Fluent manager includes English and Japanese, a clear client list, connection and repair cards, and reduced motion.
 
-本版修复了 Win32 窗口截图偶发缺少文字的问题。文件、注册表等操作失败时，MCP 客户端会收到 isError，审计会记录 FAILED。
+Use careful, balanced, fast or turbo. Label-based scrolling rechecks its target. Coordinate clicks can report nearby controls. Win32 window captures include previously missing text where supported.
 
-此前版本的改动
+Tool failures return isError and are audited as FAILED. The installer verifies the integrated Skill and MCP service and preserves rollback data. Desktop and terminal actions run with an ordinary Windows user token.""", """Actilo {0}
 
-🛠 配置与启动
-修复 config.toml 对 Windows 路径的转义，避免写入后下次启动无法读取；auth 默认只监听本机。
+Fluent デザインの管理画面は英語と日本語に対応し、クライアント一覧、接続と修復のカード、アニメーションの軽減を備えています。
 
-🔐 授权与策略
-左右 Ctrl 等修饰键与通用键同等判断，敏感进程名单补充 WSL、bash、rundll32、msiexec 等，注册表操作拒绝通配符。
+操作速度は careful、balanced、fast、turbo から選べます。ラベル指定のスクロールでは対象を再確認し、座標指定のクリックでは付近の候補を返せます。対応する Win32 ウィンドウの画像で文字が欠ける問題を修正しました。
 
-🧭 稳定性
-修正输入聚焦校验、已关闭窗口的重复重试、终端会话清理、跨磁盘升级迁移与不存在盘符的目录校验。
-
-🔄 安装与更新继续自动完成
-安装器同步并验证 Skill、MCP 与主程序后，再启动一次管理面板。受管组件随版本升级，无须手动操作组件升级。
-
-此前重大更新的功能继续保留：
-
-🚀 启动体验全面优化
-重点修复旧版启动缓慢、点击无响应、窗口重复打开与无限重载等问题，优化初始化流程和单实例运行机制。
-
-🔄 安装与更新机制重构
-新版安装器自动处理本项目旧版残留、配置迁移及受管组件同步。MCP、Skill 与启动器随新版本统一安装和升级，无须手动执行组件升级。
-
-🔐 AI 控制与授权升级
-支持 AI 在普通用户权限边界内操作 PowerShell、CMD 和 Windows Terminal；保留“持续全自动 · 完全访问”与“批准一次”模式，禁止自行获取更高级系统权限。
-
-✨ 全新 Actilo 管理界面
-统一品牌名称、简化页面结构、移除冗余设置，优化响应式布局、过渡动画及操作反馈。
-
-⚡ 稳定性与资源使用优化
-改进进程生命周期、依赖加载、错误处理与后台任务，降低无效重载和重复检查。
-
-感谢使用 Actilo！"""
+ツールの失敗は isError として返り、監査に FAILED を記録します。インストーラーは Skill と MCP を検証し、ロールバック用のデータを保持します。デスクトップと端末の操作は通常の Windows ユーザートークンで行います。""", release_version())
 
 
 class ReleaseNotesState:
@@ -59,7 +35,7 @@ class ReleaseNotesState:
         if not self.path.exists():
             return False
         if self.path.stat().st_size > 65536:
-            raise ValueError("更新日志展示记录过大，原记录已保留")
+            raise ValueError(tr("The release notes record is too large. It was kept.", "更新履歴の表示記録が大きすぎます。元の記録は保持しました。"))
         row = json.loads(self.path.read_text(encoding="utf-8"))
         return self.version in row.get("versions", {})
 
@@ -105,7 +81,7 @@ def show_release_notes(owner, *, automatic=False):
                 return None
         except Exception as exc:
             release_display_lock()
-            owner.error("更新日志记录不可读取", str(exc))
+            owner.error(tr("Could not read the release notes record", "更新履歴の表示記録を読み取れませんでした"), str(exc))
             return None
     if getattr(owner, "release_notes_window", None) is not None:
         release_display_lock()
@@ -124,7 +100,7 @@ def show_release_notes(owner, *, automatic=False):
             try:
                 state.record_visible()
             except Exception as exc:
-                owner.error("更新日志记录失败", str(exc))
+                owner.error(tr("Could not save the release notes record", "更新履歴の表示記録を保存できませんでした"), str(exc))
             finally:
                 release_display_lock()
 
@@ -134,8 +110,9 @@ def show_release_notes(owner, *, automatic=False):
     sheet.finished.connect(release_display_lock)
     body = QTextBrowser()
     body.setPlainText(CONTENT)
-    body.setAccessibleName("Actilo 本次重大更新内容")
+    body.setAccessibleName(tr("Actilo release highlights", "Actilo の主な変更点"))
     sheet.body.addWidget(body, 1)
-    sheet.actions(button("查看完整更新日志", lambda: webbrowser.open(REPOSITORY + "/releases/tag/v" + owner.version), icon="link"), None, button("开始使用", sheet.close, primary=True))
+    changelog = "CHANGELOG.ja.md" if language() == "ja" else "CHANGELOG.md"
+    sheet.actions(button(tr("View the full changelog", "変更履歴をすべて表示"), lambda: webbrowser.open(f"{REPOSITORY}/blob/main/{changelog}"), icon="link"), None, button(tr("Get started", "はじめる"), sheet.close, primary=True))
     sheet.show()
     return sheet

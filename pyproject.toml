@@ -5,6 +5,9 @@ description = "Actilo: MCP server that operates the real Windows desktop: genuin
 authors = [
     { name = "Jeomon George", email = "jeogeoalukka@gmail.com" }
 ]
+maintainers = [
+    { name = "Jia001me" }
+]
 readme = "README.md"
 license = { file = "LICENSE.md" }
 keywords = ["windows", "mcp", "ai", "desktop", "ai agent"]
@@ -63,9 +66,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/CyanQX/Actilo"
-Repository = "https://github.com/CyanQX/Actilo"
-Issues = "https://github.com/CyanQX/Actilo/issues"
+Homepage = "https://github.com/Jia001me/Actilo"
+Repository = "https://github.com/Jia001me/Actilo"
+Issues = "https://github.com/Jia001me/Actilo/issues"
 Upstream = "https://github.com/CursorTouch/Windows-MCP"
 
 [project.scripts]

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from actilo.infrastructure.local_storage import atomic_write_bytes
 from actilo.product import CURRENT, EXECUTABLE, Layout, layout_of_receipt
+from installer.i18n import tr
 
 SERVER = CURRENT.server
 ROW = SERVER + "-setup"
@@ -112,7 +113,7 @@ class Configuration:
                 if self.server in existing and not isinstance(existing[self.server], dict):
                     raise ValueError("MCP entry must be an object")
         except Exception as exc:
-            raise ValueError(f"无法读取 {profile.config.name}，原配置未修改。请先修复配置格式。") from exc
+            raise ValueError(tr("Could not read {0}. The original configuration was kept. Fix its format and try again.", "{0} を読み取れませんでした。元の設定は保持されています。形式を修正してください。", profile.config.name)) from exc
 
     def get(self):
         if self.profile.kind != "yaml":
@@ -122,7 +123,7 @@ class Configuration:
             return section.get(self.server)
         matches = [row for patch in self.document if isinstance(patch, dict) for row in patch.get("insert", []) if isinstance(row, dict) and (row.get("id") == self.server + "-setup" or (row.get("name") == "@deepseek-ai/dsh-mcp-client" and row.get("config", {}).get("serverName") == self.server))]
         if len(matches) > 1:
-            raise ValueError("Harness 中有多个 MCP 配置，请先合并重复项。")
+            raise ValueError(tr("Harness has multiple MCP configurations. Merge the duplicates first.", "Harness に複数の MCP 設定があります。重複する設定をまとめてください。"))
         return matches[0] if matches else None
 
     def set(self, value) -> None:
@@ -167,7 +168,7 @@ class Configuration:
 
         text = patch_member(self.original_text, [*self.section_path, self.server], self.get())
         if json5.loads(text, allow_duplicate_keys=False) != self.document:
-            raise ValueError("配置保真校验失败，原文件未修改")
+            raise ValueError(tr("Configuration verification failed. The original file was kept.", "設定を検証できませんでした。元のファイルは保持されています。"))
         return (("\ufeff" if self.had_bom else "") + text).encode("utf-8")
 
 
@@ -230,7 +231,7 @@ class Installer:
         from installer.storage import file_hash
 
         if not self.source_executable.is_file():
-            raise ValueError("服务程序不存在，请使用构建好的 Windows EXE 安装器。")
+            raise ValueError(tr("The service executable is missing. Use the built Windows installer.", "サービスの実行ファイルがありません。Windows インストーラーを使用してください。"))
         self.data.mkdir(parents=True, exist_ok=True)
         bundle = load(self.source_executable.parent)
         if bundle:
@@ -248,7 +249,7 @@ class Installer:
             shutil.copyfile(self.source_executable, temporary)
             expected = file_hash(self.source_executable)
             if file_hash(temporary) != expected:
-                raise ValueError("运行时复制校验失败")
+                raise ValueError(tr("Runtime copy verification failed", "ランタイムのコピーを検証できませんでした"))
             if self.on_write:
                 self.on_write(self.executable, expected)
             try:
@@ -266,29 +267,29 @@ class Installer:
                 except Exception:
                     os.rename(previous, self.executable)
                     raise
-            self._event("runtime", "MCP 运行时已复制并校验")
+            self._event("runtime", tr("MCP runtime copied and verified", "MCP ランタイムをコピーして検証しました"))
             publish_manifest()
         finally:
             temporary.unlink(missing_ok=True)
 
     def install(self, profile: Profile, skill: bool = True, mcp: bool = True) -> dict:
         if not skill and not mcp:
-            raise ValueError("至少选择一项安装内容。")
+            raise ValueError(tr("Select at least one component to install.", "インストールする項目を 1 つ以上選択してください。"))
         before_config = read_file(profile.config)
         config = Configuration(profile, before_config) if mcp else None
         expected = mcp_entry(profile, self.executable)
         old_receipt = read_file(self.receipt_path(profile))
         previous = json.loads(old_receipt) if old_receipt else None
         if previous and layout_of_receipt(previous) != CURRENT:
-            raise ValueError("检测到旧版本接入记录，请先完成迁移后再安装。")
+            raise ValueError(tr("A previous integration receipt was found. Complete migration before installing.", "旧版の連携記録が見つかりました。移行後にインストールしてください。"))
         if previous and previous["config_path"] != str(profile.config):
-            raise ValueError("安装目录与已有记录不同，请先卸载原目录的接入。")
+            raise ValueError(tr("The location differs from the existing receipt. Remove the integration at its original location first.", "場所が既存の記録と異なります。元の場所の連携を先に解除してください。"))
         if mcp:
             self._runtime()
             config.set(expected)
         transaction = self.data / "backups" / uuid.uuid4().hex
         transaction.mkdir(parents=True, exist_ok=False)
-        self._event("backup", "原配置与受管理 Skill 的备份位置已创建")
+        self._event("backup", tr("Backup locations created for the original configuration and managed Skill", "既存の設定と管理対象 Skill のバックアップ先を作成しました"))
         receipt = previous or {"profile": profile.id, "config_path": str(profile.config), "skill_root": str(profile.skill_root), "files": {}, "config_backup": None, "config_originally_exists": before_config is not None}
         changes = []
         if mcp:
@@ -309,7 +310,7 @@ class Installer:
                 record = receipt["files"][relative]
                 before = read_file(destination)
                 if before is not None and digest(before) != record["hash"]:
-                    raise ValueError("旧受管文件已被修改，未清理：" + relative)
+                    raise ValueError(tr("Kept a modified old managed file: ", "変更済みの旧管理ファイルを保持しました: ") + relative)
                 backup = record.get("backup")
                 restored = check_path(Path(backup), self.data / "backups").read_bytes() if backup else None
                 changes.append((destination, before, restored))
@@ -320,12 +321,12 @@ class Installer:
                 relative = source.relative_to(self.skill).as_posix()
                 destination = profile.skill_root / SERVER / relative
                 if destination.is_symlink() or any(parent.is_symlink() or parent.is_junction() for parent in destination.parents if parent != parent.parent):
-                    raise ValueError("Skill 安装路径含符号链接，请改为普通目录。")
+                    raise ValueError(tr("The Skill location contains a symbolic link. Choose a regular directory.", "Skill のパスにシンボリックリンクが含まれます。通常のフォルダーを選択してください。"))
                 content = source.read_bytes()
                 before = read_file(destination)
                 if relative not in receipt["files"]:
                     if previous and before is not None and before != content:
-                        raise ValueError("新版文件与未受管的个人文件冲突：" + relative)
+                        raise ValueError(tr("A new file conflicts with an unmanaged personal file: ", "新しいファイルが管理対象外の個人ファイルと競合しています: ") + relative)
                     backup = transaction / "skill" / relative
                     if before is not None:
                         backup.parent.mkdir(parents=True, exist_ok=True)
@@ -337,12 +338,12 @@ class Installer:
         try:
             for path, before, after in changes:
                 if read_file(path) != before:
-                    raise ValueError(f"{path.name} 在安装时被其他程序修改，请重试。")
+                    raise ValueError(tr("Another program modified {0} during installation. Try again.", "インストール中に別のプログラムが {0} を変更しました。再試行してください。", path.name))
                 self._write(path, after)
                 applied.append((path, before, after))
-                self._event("config" if path == profile.config else "skill", "MCP 配置已合并" if path == profile.config else "Skill 文件已写入并复读校验")
+                self._event("config" if path == profile.config else "skill", tr("MCP configuration merged", "MCP 設定を統合しました") if path == profile.config else tr("Skill files written and verified", "Skill ファイルを書き込んで検証しました"))
                 if read_file(path) != after:
-                    raise ValueError("落盘校验失败")
+                    raise ValueError(tr("Verification of written files failed", "書き込んだファイルを検証できませんでした"))
             if self.version:
                 from installer.bundle import BUNDLE_FILE
                 from installer.storage import file_hash
@@ -363,10 +364,10 @@ class Installer:
     def uninstall(self, profile: Profile) -> dict:
         receipt_file = self.receipt_path(profile)
         if not receipt_file.is_file():
-            raise ValueError("未找到本安装器的安装记录，未修改已有配置。")
+            raise ValueError(tr("No receipt for this installer was found. The existing configuration was kept.", "このインストーラーの記録が見つかりません。既存の設定は保持されています。"))
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
         if receipt["config_path"] != str(profile.config) or receipt["skill_root"] != str(profile.skill_root):
-            raise ValueError("目录与安装记录不同，未修改配置。")
+            raise ValueError(tr("The location differs from the installation receipt. The configuration was kept.", "場所がインストール記録と異なります。設定は保持されています。"))
         # A receipt written before 1.9.14 owns the old server name and Skill directory.
         layout = layout_of_receipt(receipt)
         retained = []
@@ -385,22 +386,22 @@ class Installer:
                 original = Configuration(profile, backup_content(receipt["config_backup"]), layout)
                 config.set(original.get())
                 if read_file(profile.config) != current_content:
-                    raise ValueError("配置被其他程序修改，请重试。")
+                    raise ValueError(tr("Another program modified the configuration. Try again.", "別のプログラムが設定を変更しました。再試行してください。"))
                 self._write(profile.config, config.encode())
                 receipt.pop("mcp", None)
             else:
-                retained.append("MCP 配置已被修改，已保留")
+                retained.append(tr("Kept the modified MCP configuration", "変更済みの MCP 設定を保持しました"))
         for relative, record in list(receipt["files"].items()):
             destination = profile.skill_root / layout.server / relative
             if not destination.resolve().is_relative_to((profile.skill_root / layout.server).resolve()):
-                raise ValueError("Skill 文件路径超出安装目录。")
+                raise ValueError(tr("The Skill file path is outside its installation directory.", "Skill のファイルパスがインストール先の外にあります。"))
             content = read_file(destination)
             if content is None or digest(content) == record["hash"]:
                 before = backup_content(record["backup"])
                 self._write(destination, before)
                 receipt["files"].pop(relative)
             else:
-                retained.append(f"{relative} 已被修改，已保留")
+                retained.append(tr("Kept the modified file {0}", "変更済みのファイル {0} を保持しました", relative))
         if retained:
             self._write(receipt_file, json.dumps(receipt, ensure_ascii=False, indent=2).encode("utf-8"))
         else:

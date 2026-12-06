@@ -1,301 +1,91 @@
-# 更新日志
-
-## 1.2.919（新界面版）— 2026-12-06
-
-- 管理器界面全面重构为 Windows 11 Fluent 风格的浅蓝扁平设计：浅蓝底色、白色卡片、晴空蓝 #1E88E5 主色、8px 圆角与细边框，全部改为单色填充，不再使用渐变与玻璃材质。主按钮底色取同色系深一档的 #1976D2，白字对比度满足 WCAG AA；正文、次要文字、状态标签与复选框边框在浅色和深色主题下均有对比度测试。
-- 主窗口改为平铺布局：左侧直接列出全部编程端，勾选即选择，右侧以彩色标签显示“可安装 / 已安装 / 未检测”，不再藏在下拉弹层里；右侧顶部三张概览卡片分别显示已检测编程端、已安装 Skill 和 MCP 验证结果，并就近提供“安装状态”“智能修复”“验证 MCP 连接”；底部操作栏显示当前已选的编程端。窗口变窄时自动改为上下堆叠，操作栏停靠在窗口底部。
-- 弹窗统一为标题、内容卡片和底部命令栏三段式；设置菜单改为带分组的浮出菜单；外观、审批页使用设置卡片与开关；技术详情改为可展开的折叠栏。标题栏颜色随主题与窗口底色一致。
-- 外观设置精简为浅色、深色、跟随系统三种主题。暖色护眼主题、“视觉强度/玻璃拟态”选项及玻璃按钮交互预览页（`--glass-demo`）已移除；此前保存为暖色的主题和日志背景会自动按浅色读取，设置文件仍保留旧字段，便于回退到旧版管理器。
-
-- 新增四种交互速度和 13 工具的精简档。按标签滚动时逐次核对目标，坐标点击会返回附近的可操作控件。
-- 修复 Win32 窗口截图偶发缺少文字和测试夹具退出后短时占用桌面锁的问题。加入分档桌面回归、真实命中率和 UIA 事件基准。
-
-- MCP 客户端现在可以用 `isError` 判断 FileSystem、Registry、Process、Clipboard、Scroll 的参数和执行错误，以及 App 的明确失败。审计会将这些调用记录为 `FAILED`。依赖错误文本的客户端请先检查 `isError`。文件搜索无匹配、进程列表为空仍是有效的查询结果。
-
-- 提速：一次 Click 实测约 1.1 秒降到约 0.5 秒，Shortcut 约 0.6 秒降到约 0.23 秒，Type 约 0.27 秒降到约 0.18 秒（同一台机器、同一真实窗口、前后对照）。主要来源：动作后“有没有窗口/标题/焦点变化”的检测，有变化立即返回，没变化只等静默窗口（默认 150 毫秒，环境变量 `ACTILO_SETTLE_MS` 可调），不再固定等满 0.5 秒；自然鼠标的滑行时长由 0.22–0.8 秒缩为 0.04–0.28 秒，点击前停留 40 毫秒→15 毫秒、按住 50 毫秒→25 毫秒，并去掉按下前对目标的重复校验（每次按下前仍校验一次）。精度机制不变：逐帧反馈、按下前命中测试、被用户打断即停。
-- 防止 Ctrl+A 选中整页：`Type(clear=True)` 与按标签的键盘替换在发送 Ctrl+A／Backspace 之前先确认焦点确实落在可输入控件上（等待至多 0.2 秒让焦点落定）；点偏到按钮、网页正文等已确认不可输入的控件时返回 `NOT_A_TEXT_FIELD`，不发送任何按键。无法判断焦点（自绘编辑器、远程桌面）时行为不变。`Shortcut` 的 Ctrl+A 不拦截，但焦点不在文本框时会在结果里提醒，避免接着 Ctrl+C 复制整页。
-- 修复 `Shortcut` 把大写字母解析成带 Shift：`Ctrl+A` 此前实际发送 Ctrl+Shift+A（Chrome 的“搜索标签页”、Word 的“全部大写”）。有修饰键时字母不区分大小写，需要 Shift 请显式写 `shift+`。
-- “无变化”提示由约 35 个 token 缩短为约 20 个，并写明检测窗口，便于判断是否需要 `WaitFor`。
-
-## 1.9.14 — 2026-12-02
-
-- GitHub 仓库改名为 [CyanQX/Actilo](https://github.com/CyanQX/Actilo)。安装包为 `Actilo_1.9.14_setup.exe`，程序为 `Actilo.exe`，完整便携包与标记文件使用 Actilo 名称。Python 包、控制台命令、MCP 注册名和 Skill 目录使用 `actilo`，环境变量使用 `ACTILO_` 前缀。安装器按已有 AppId 识别旧版，便携程序兼容读取此前的标记文件。
-- 安装器自动迁移 1.9.13 及更早版本：先停止可确认归属的旧进程，再把 `~/.windows-mcp` 整体重命名为 `~/.actilo`（只改名，不复制、不合并、不删除；信任与审批数据随目录一起移动），随后按旧名字备份并移除受管的 `windows-mcp` MCP 条目与 Skill 文件、退役旧程序与旧运行时目录，再以新名字重新接入并做真实连接验证。失败或回滚时目录名与全部旧文件原样恢复；新旧状态目录同时存在内容、或旧版安装事务尚未结束时，在改动任何文件之前中止并说明原因。
-- 数据目录不改名：已有安装继续使用原数据目录（它可能同时是安装目录，也可能是自选路径），新安装默认使用 `%LOCALAPPDATA%\Actilo`，已保存的路径不会被改写。接入回执新增 `layout` 字段声明所用命名，不再依赖版本号推断，新旧名字可以在同一目录中安全共存。
-- 更新通道提示：已发布的 1.9.13 及更早版本把下载源写死为旧仓库名，仓库改名为 Actilo 后无法再自动更新，请从新仓库手动下载一次 `Actilo_1.9.14_setup.exe`，安装器会自动完成迁移。
-- 精简文档：移除开发说明（CLAUDE.md）及二次开发表述，README 仅保留用户需要的源码运行方式。测试套件不再写入真实用户目录。
-- 修复配置写入：`config.toml` 中的路径、主机、密钥、IP 白名单、CORS 来源与工具名统一经 JSON 转义，`C:\Users\…` 不再因 `\U` 等非法转义使下次 `serve` 解析失败；写入改为临时文件加 `os.replace` 的原子替换。`auth` 的默认监听地址由 `0.0.0.0` 改为 `127.0.0.1`，非回环绑定仍须显式配置认证、TLS 与 IP 白名单。
-- 修复遥测客户端获取：工具在注册阶段捕获了尚未创建的客户端，开启 `ANONYMIZED_TELEMETRY` 后仍不会上报，现改为调用时再获取。错误事件不再把异常文本重复作为 `traceback` 字段上报，改为附带异常类型。遥测仍默认关闭，不改变未开启用户的行为。
-- 修复 `Act(action="focus", via="input")`：焦点校验改读元素自身的聚焦属性，聚焦成功不再被判为“未验证”。
-- 窗口树：已关闭的窗口不再重试；去掉重复的指数退避，单窗口最长等待由约 7 秒降为约 3.5 秒；控件帮助文本保留中日韩等非 ASCII 字符，仅剔除控制与私有区字符；`can_select_multiple` 不再被误写入 `is_selection_required`。
-- 授权：左右 Ctrl／Shift／Alt 先归一再匹配敏感快捷键，`lctrl+esc` 与 Ctrl+Esc 同等对待；敏感进程名单补充 wsl、bash、mintty、git-bash、rundll32、msiexec 与 powershell_ise。普通用户权限上限与 fail-closed 策略不变。
-- 注册表：改用 `-LiteralPath`，并拒绝值名（设置时含路径）中的 `*`、`?`、`[` 通配符，避免通配符展开后批量读取、写入或删除。
-- 终端：等待进程退出超时时，仍会关闭作业、回收读线程与标准输入并释放会话名额，不再因卡住的进程永久占用 16 个会话额度。
-- 应用启动：桌面线程已是 MTA 时，解析 `.lnk` 快捷方式不再因 `RPC_E_CHANGED_MODE` 失败。
-- 桌面操作：拒绝负数标签索引；Ctrl+V 失败时仍恢复原剪贴板，避免粘贴的敏感文本残留；窗口置前后按线程逐个分离 `AttachThreadInput`，一个线程已退出不再中断其余分离；标注图片改为顺序绘制并记录失败；`multi_select` 不再使用可变默认参数。
-- 网关与会话：被取消的调用在审计中记为 `CANCELLED`，不再停留在 `REQUESTED`；会话清理遍历前在锁内取快照；Snapshot 保留策略拒绝与桌面忙碌错误的 `code`；Terminal 管理器的延迟创建加锁；Scrape 的滚动百分比改读节点元数据。
-- WatchDog：事件处理器注册失败后清除已记录的句柄，允许后续重试并跳过拆除。
-- 安装器与更新：旧程序所在磁盘与事务目录不同（如 `D:\Actilo`）时，改在原目录内就地退役，不再因跨盘 `os.replace` 触发 `WinError 17`；所选盘符不存在时返回明确错误，不再卡死目录校验；客户端检测使用设置副本，未保存的路径不再写回设置；JSONC 配置为空、仅空白或仅注释时可创建对象；更新进程检测忽略 `AccessDenied`，读取 `result.json` 固定使用 UTF-8。
-- CI：多命令 PowerShell 步骤启用 `$PSNativeCommandUseErrorActionPreference`，前一条命令失败不再被后一条成功命令掩盖。
-- 新增与更新遥测、注册表、管理器设置、多工具、授权范围与 JSONC 补丁的回归测试。更新首次启动说明、README、Skill、发行清单和安装包版本为 1.9.14，工具数量与协议兼容保持不变。
-
-## 1.9.13 — 2026-11-15
-
-- 合并 CLI 与服务模块重构：将认证、授权管理、诊断及登录启动任务拆分为独立模块，集中管理 MCP 生命周期和服务实例，保留现有命令、协议名称与工具接口。
-- 合并工具注册、注解、布尔值／列表解析、Snapshot 状态检查和权限参数预处理，减少分散的重复逻辑。授权派发、普通用户权限上限和持续全自动机制继续生效。
-- 拆分桌面区域裁剪、截图捕获和 UI Automation 节点元数据处理，复用阶段计时器，并将控件分类集合移至模块级，减少遍历时的重复构造。
-- 安装器、审批、信任及网络授权共用原子写入函数；保留排他临时文件创建、落盘同步与失败清理，新增临时文件保留、同步失败和替换失败回归，防止覆盖其他写入者的数据。
-- 更新管理器首次启动说明、README、Skill、发行清单和安装包版本为 1.9.13。保留安装成功验证后启动一次管理器、受管 Skill/MCP 随版本自动同步，以及低于 1.7.0 的 GitHub 手动下载引导。
-
-## 1.9.11 — 2026-11-14
-
-- 修复更新安装时管理器提前启动：Inno Setup 的非 `postinstall` 启动项早于 `ssPostInstall` 验证执行，导致管理器遇到安装事务标记，弹出“安装／恢复尚未完成”。更新启动移至 `ssDone`，且必须已成功提交验证；首次安装的启动复选框也受成功状态约束。
-- 安装器完成全部受管 Skill、MCP 与主程序同步后，仅启动一次普通管理面板，不再通过旧 `--finish-installer-update` 路径重复同步。安装期间的 AI 阻断、事务备份、失败回滚与普通用户权限上限保留。
-- 真实安装验收不再关闭更新后的自动启动，覆盖交互更新、`/SILENT` 和 `/VERYSILENT`，核对管理器可见时间晚于已签名事务验证时间、无安装恢复误提示且仅启动一个管理器。验收脚本限定在临时 GitHub Windows runner，避免误改开发机实际安装。
-- 更新日志、低版本手动升级引导和验收记录使用当前发行版本，避免补丁包仍显示 1.9.10。
-
-## 1.9.10 — 2026-11-14
-
-- 产品显示、窗口、快捷方式、安装／卸载信息和正式安装包统一为 Actilo；保留 windows-mcp 协议及磁盘兼容标识，版本统一为 1.9.10。正式安装包：Actilo_1.9.10_setup.exe。
-- 旧版兼容启动器也写入 Actilo 产品信息、1.9.10 文件版本、图标和普通用户执行清单；真实便携包验收同时核对 PE 产品与版本。构建脚本统一解析相对输出路径，避免资源路径被重复拼接。
-- 新增普通用户 token、完整性级别、UIAccess 与目标进程检查；提升的 AI 运行时直接拒绝执行，安装维护与工具执行隔离。Terminal 支持 PowerShell／pwsh／CMD、隔离会话、有界输出、退出码、超时和取消；Windows Terminal 宿主仍通过 App 和 UI 工具交互。Job Object 不作为完整安全沙箱宣传。
-- 同用户／会话 Windows 命名互斥从 Qt 导入前占用，后续启动仅激活已有窗口；新增有界阶段启动诊断。
-- 重复启动通过 Windows 原生事件唤醒，事件先于 Qt 导入创建并保留通知；移除并发替换唤醒文件导致的 WinError 5，审批通知仍从签名请求存储读取，不改变授权状态。
-- 后台检查或维护期间关闭窗口时保留退出请求，不再弹出阻塞消息框；当前任务及衔接的回滚完成后自动退出，任务失败则保留错误供核对，避免反复点击关闭。
-- 安装器优先可写 D:\Actilo，空间或写入条件不满足则回退；默认勾选启动和桌面快捷方式。新版预检查以有效收据和项目 AppId 确认归属，签名事务备份后清理旧组件，安装、同步、真实连接验证与可恢复回滚统一执行。
-- 低于 1.7.0 的更新分流到 GitHub 手动下载引导；明确已分发旧二进制无法因仓库变化自动获得新弹窗。
-- 本项目卸载记录仍在而旧目录已不存在时允许安全重装；安装进程只有完成同步验证才返回成功，预检查失败写入独立诊断并返回失败状态。
-- 清理旧依赖后逐层移除清单范围内的空目录，修复同一构建重装时空目录阻挡受管组件同步；回滚先恢复所需父目录，再校验并恢复旧文件。
-- 旧接入清理后重新安装时，若客户端完整配置语义未变，校验后保留原始字节，避免 JSONC 注释丢失和重复空行；配置有实际变化时保留新内容。
-- 关闭持续全自动时，HTTP(S)“批准一次”绑定精确调用、浏览器上下文和当前页面，调用结束即失效；修复一次批准隐式留下 8 小时站点授权。安装预检查同步退役经清单校验的旧程序运行依赖，验证失败可从事务备份恢复。
-- 首次管理面板可见后展示“本次重大更新”，按用户和版本原子记录；关于可手动查看。界面新增 Actilo 品牌栏和窄窗口响应式布局。
-
-以下修复由未独立发布的 1.8.0 开发阶段合并纳入：
-
-- 自定义/便携目录按当前 Windows SID 的实际目录所有权核验，修复配置别名和隔离主目录导致的 OTHER_USER_PATH 误判；保留其他账户目录保护。更新后检查失败先完整回滚，旧程序无法重启时记录具体原因，不再二次崩溃；更新助手通过已验证计划返回结构化失败，普通 GUI 只显示一次可读错误。
-
-- 审批界面收敛为“持续全自动 · 完全访问”单开关，操作员点击立即持久保存/撤销；移除二次“操作授权”和保存按钮。新 schema 4 显式放行当前账户文件范围、互联网和高风险能力；旧 schema 2/3 不自动扩权。关闭时保留精确的一次性批准，高风险操作也可逐次确认。请求摘要/可展开参数、状态过渡动画与减少动态效果选项同步更新。
-- 浏览器和网页读取实时使用完全访问状态，开启时可访问本机及内网 HTTP(S) 服务，关闭后已有浏览器也立即恢复地址检查；运行时代码变更自动触发 Windows 安装包验收。
-
-- 安装版与推荐便携包切换到完整运行目录，版本化保存 Python/Qt/原生依赖，正常启动不再反复解压单文件包。更新、审批、握手与捕获辅助进程清除继承的打包器私有环境，安装程序也显式重置新进程环境，修复旧临时目录消失后的 python312.dll 加载错误。
-- 安装完成即同步本实例已管理的 Skill、MCP 配置与共享服务；普通启动补齐同步，执行真实连接核验和失败回滚。移除独立“升级现有受管接入至此版本”入口；保留首次安装、智能修复与对个人修改的冲突保护。
-- 运行目录加入逐文件大小与 SHA-256 清单，复制后校验、不可变版本目录与共享 EXE/清单事务快照；旧版便携更新器通过一次性离线迁移包进入新的运行目录；兼容启动器改用 Windows .NET Framework，移除卡巴斯基截图中被删除的 Python 单文件兼容打包链路。
-- 提前占用管理器单实例锁；基础设施导出、配置格式库延迟加载，原生辅助命令避开 UI/服务 SDK 导入。空闲事件轮询降至 250 毫秒，审批文件检查移至后台，撤销记录扫描移出 UI 线程，复用图标与单次任务内重复校验，避免重复后台更新查询。
-- 增加自动同步、目录完整性、旧版迁移、环境隔离与真实打包验收，更新 README 和离线使用说明。
-
-## 1.7.0 — 2026-11-14
-
-- 修复已勾选全自动却反复审批：新增显式保存的 schema 3 持续全自动，覆盖当前安装实例所有连接客户端、应用、HTTP(S) 出网和本机已启用能力。没有 8 小时上限，跨重连、服务或电脑重启，直到手动关闭或撤销。
-- 修复过期审批清理误删 operator-trust.json / network-grants.json：仅清理请求 ID 命名的审批记录，不再按审批 TTL 删除持久配置，且容量统计排除非请求 JSON；覆盖三种授权模式及站点授权保留回归。
-- 设置页无需待审请求即可启用；已开启时勾选框仍可编辑，取消勾选并保存即可关闭。仅打开、刷新或未保存的勾选不改变实际权限，定时刷新保留未保存选择。
-- 重复 RequestApproval 在持续模式下直接返回 TRUSTED，不生成新请求或弹窗；旧待审请求退役，不补发一次性批准。空页面或已覆盖请求不再暂停正常桌面操作，审批设置及所属弹窗本身仍禁止 MCP 操作。
-- 持续模式保留本机能力开关、文件范围和受保护配置；未启用 R3 仍阻止。每次派发重新检查撤销，保留外部输入接管、取消和未决 UIA 动作约束。
-- 旧 schema 2 继续按原会话、应用和期限使用，旧记录不会自动扩权；升级后本机操作员保存一次新设置。CLI 新增 trust --mode automatic，保留临时范围模式。
-- 同步工具说明、静态清单、README、Skill 与管理器离线说明；补充跨进程重启/撤销、多客户端、多应用、网络、能力限制和真实 Qt/Win32 窗口属性回归。
-
-## 1.6.1 — 2026-11-14
-
-- manifest 导出将操作员指定的输出路径与 JSON 内容分离，内容中的路径字符串仅作为数据写入；补充输出路径回归。
-- 发布校验改为明确分段读取 README 工具目录，移除有歧义的锚点/分支正则，覆盖无末尾换行场景。
-- Watch 事件回归等待订阅注册完成后才发事件，修复 CI 的固定 30 毫秒竞争。
-- Dependabot 使用 lockfile-only 保留已审定的依赖范围并更新锁定版本，避免 WinRT epoch 版本触发“清单内容未变化”的更新器失败；继续保留每日依赖检查。
-- 冻结 EXE 的原生辅助命令直接分发，不再导入完整 MCP/UIA 服务；安装包验收实际向同一个辅助进程发送两次请求。
-
-## 1.6.0 — 2026-11-14
-
-### 第六批：视觉复核、捕获复用与桌面协调
-
-- 原生窗口捕获采用单个串行常驻辅助进程，复用解释器/导入；每次重新取帧，WGC 会话仍逐次创建。请求编号与有界响应、12 秒超时、Job Object 整体回收、关闭清理；失败不自动重发，下一明确请求可重建。OCR/探测保持独立一次性进程。
-- 视觉点击到达后、按下前本地复核最多 33×33 图像像素邻域；处理 ROI、缩放、负坐标。内容改变不派发按下，要求重新观察；复核后再次检查窗口/前台/遮挡。像素一致不是控件身份保证。
-- 同一登录会话的新版进程通过命名互斥量协调桌面线程工作。冲突工作尚未开始即返回 DESKTOP_BUSY；实际未结束的 UIA 工作继续持有，进程退出释放，不自动补点，也不隔离其他软件输入。
-- 未变图片且无 OCR 时省略 PNG 编码；参考图按每会话 8 张/1600 万像素限额回收。Session 返回进程/桌面协调状态，Visual 返回耗时，增加只读窗口捕获基准脚本。
-- 补充跨进程互斥、遗弃恢复、进程复用/崩溃/超时/并发、有界响应和局部视觉复核测试，以及真实 Win32 窗口验收。
-
-### 第五批：自然移动与动态目标控制
-
-- 新增默认 natural 鼠标控制器：距离/目标大小自适应时长、五次平滑速度、90 Hz 调度目标、实际光标反馈和有限修正；保留 legacy 固定时序。区分输入接受与投递，容许短暂队列延迟，目标/光标最多三次重新规划并受协作时间预算限制。
-- 控件引用跟踪保留原身份，UIA 与 WinEvent 事件触发定向刷新，约 100 毫秒回读兜底；目标移动时调整路径，替换/隐藏/禁用/持续不稳定时停止，按下前再次命中检查。跟踪无需截图或模型逐帧调用。
-- 悬停默认 400 毫秒，点击约 50 毫秒按压；拖拽保留 duration。新增独立消息线程的外部输入监测，手势期间检测到其他输入后停止并释放本次按钮，暂停当前客户端，Session 显示接管原因；明确用户继续后 resume。
-- 新增 `[interaction] pointer_motion/hover_ms/human_takeover`、`--pointer-motion`、`WINDOWS_MCP_POINTER_MOTION`；Session 显示实际配置及 last_pointer_motion，Execute.dispatch.motion 返回采样、重规划、耗时和停止原因，不把回读误差当成点击准确率。
-- 修正真实回归发现的原生 ComboLBox 归属：通过 GetComboBoxInfo 验证它是已批准窗口中具体组合框的列表，仍核对原窗口、进程生存期与敏感目标；不放宽到整个进程。
-- 增加动态目标、悬停及独立进程输入接管的真实 Win32 测试。可显式使用 `--fixture-cursor` 在专用窗口期间设定光标范围并恢复原限位；普通单测继续禁止未替换的真实输入。
-- 视觉裸坐标不能跟踪控件身份，UIA 阻塞无法硬中断；配合下述第六批的局部视觉核对和跨进程协调。
-
-### 第四批：统一鼠标输入与执行策略
-
-- 新增 `[interaction] mode="pointer"`、`--interaction-mode pointer` 和 `WINDOWS_MCP_INTERACTION_MODE`。Execute 自动点击/双击/右键/悬停可优先真实鼠标；显式 physical/semantic 模式优先，默认 semantic 和其他动作保持兼容。Session 返回实际 interaction_mode。
-- 公开 Move 拖拽改为 SendInput，与点击、悬停统一后端；确认起点及落点，保留显式起点和时长，失败/取消后释放本次按住的按钮。移除旧拖拽入口的固定 0.5 秒等待。
-- 控件引用点击、输入前的控件点击、标签移动/拖放目标和视觉点击加入移动后的目标复核；每次鼠标按下前重新检查，避免使用移动开始时的旧判断。裸坐标不具备控件身份保证。
-- 输入等待分段检查取消与授权撤销；取消后禁止 SetCursorPos 修正。SendInput 部分接受时，对本次已接受且仍按住的按钮/按键进行清理，拒绝清理仍报告失败。
-- Execute 增加 dispatch 边界计数，移除执行前预置 input_dispatched。记录实际接受的原生事件及已进入的 UIA 调用；无动作、派发失败、部分输入、未决动作和已派发未验证分别处理，后续错误不抹去已发生的输入。
-- 普通单测默认封住未替换的系统输入 API；新增目标移动/替换/禁用/遮挡、双击间复核、取消与部分输入清理、配置优先级，以及专用 Win32 窗口的真实点击/拖拽回归测试。
-- 与第五、第六批一并纳入 1.6.0。
-
-## 1.5.0 — 2026-10-27
-
-合并前三批引擎、文本效率与窗口视觉升级，保留 31 个兼容工具及安装管理器。**升级提示：旧版全局全自动授权失效，须重新确认会话和应用范围；HTTP 出网需独立授权。** 安装包包含 WGC 与本地 OCR 绑定，OCR 引擎、语言和 Windows 包标识条件仍须满足。
-
-- 发行校验只读取 README 的“工具一览”，避免将 profile 或其他功能表格误识别为工具；增加独立回归检查。
-
-### 第三批：窗口视觉与原生配套
-
-- 对应清单 32：`Visual` 增加 HWND WGC、PrintWindow 与前台桌面裁剪回退，报告实际后端。WGC/PrintWindow 在有超时的辅助进程中运行，用 Windows Job Object 回收辅助进程及其子进程；UIA 查询和输入仍在桌面线程。捕获前后检查进程生存期和物理窗口范围，被遮挡窗口可观察但物理点击仍要求前台和无遮挡。
-- 对应 33、34：可选本地 Windows OCR/Tesseract 适配返回词框、语言和不可用原因；增加 ROI、最大图片宽度、SHA-256/缩略图变化比较和未变图片省略。每次仍签发当前会话的新视觉引用，ROI 与缩放正确映射回物理屏幕；变化提示不作为业务验证。Windows OCR 需要包标识及可用语言，Tesseract 需要额外引擎与语言包，本机尚不具备实际识别条件。
-- 对应 41：增加 full（31）、ui-core（12）、browser（5）工具 profile，支持可信配置与 CLI；自定义过滤只能进一步缩小精简 profile。profile 不构成权限或操作系统沙箱。
-- 对应 44、45、46：`connectors` 输出已发现的 WinGet MCP 配置片段与 File Explorer/Settings 原生发现指引；`--probe` 仅执行 WinGet 初始化和 tools/list，不搜索、安装软件或改客户端配置。本机已验证 WinGet 的 find/install 工具清单，未安装 ODR，File Explorer/Settings 仍待合适宿主验收，不宣称已接通。
-- 对应 47、59：增加独立 native-helper 与 `doctor`，报告实际包标识、OCR 语言/引擎、WGC 依赖、桌面会话、DPI、浏览器依赖和原生 connector 条件。Session 状态包含原生组件能力，取消/恢复/确认未决动作不等待这些探测。增加 capture/ocr 可选依赖与可选打包开关，未制作 MSIX；EXE 安装版与便携版由发行流水线构建并验收。
-- 对应 48：清单包含实际 SDK 生成的完整 initialize、tools/list、输入/输出模式与 annotations；`manifest --profile ... --output ...` 生成对应 profile，`serve --static-manifest ...` 拒绝 SDK/模式漂移与动态过滤。清单须随依赖和工具描述重新生成；未执行 ODR 注册、原生宿主适配或 Agent Connector containment。
-- 对应 60：安装后健康检查校验完整初始化响应、工具 JSON Schema 及 Session 输出和身份，单独报告可选 OCR 缺失。保留旧版简短清单兼容；新版完整清单启用严格检查。新增合成图像、超时回收、profile/静态清单、OCR 契约、安装协议和专用桌面窗口验收。
-
-### 第二批：操作效率与文本能力
-
-- 对应清单 19–23：接入原生 UIA TextPattern，通过 `Observe(target=..., detail="text"/"selection")` 读取文本/选区；`Execute` 增加 select_text、replace_text、delete_text、append_text。支持准确文本及一基 occurrence，或 provider 的 unit/index/count；重复匹配未明确选择时拒绝。局部修改要求可编辑属性、前台、焦点、选区和原文核对，并读回完整文本验证；不重写整篇富文档，不自动重放。密码控件和不暴露 TextPattern 的控件明确拒绝。
-- `Observe(target=...)` 可观察控件子树；`mode="refresh"` 可批量回读同窗口最多 100 个已有目标并生成范围内增量，明确标记 known_targets_only，不宣称检查了新增/移除控件。actions 改为可执行动作名，原 UIA pattern 名单独放在 capabilities，禁用/只读控件减少可写动作。
-- 对应 27、30：Watch 使用订阅信号唤醒，element_state 只回读原控件；已知属性事件仅刷新相关控件，结构变化/队列溢出/未知目标和最长 1.5 秒的兜底轮询执行有界扫描。事件本身不算成功，持续事件也不会推迟兜底扫描。
-- 对应 28、29：增加只读 UIA 基准脚本和 provider 调用统计；可选 strategy="cached" 使用两层缓存，保持顺序、数量和深度边界。实测资源管理器、Chrome、WPS、Electron 窗口；缓存减少往返但不保证耗时下降，默认仍保留 bounded。已进入 provider 的调用仍不能强行取消。
-- 对应 31：Playwright 每个 frame 一次批量取元数据，保留可见性、数量、frame 导航与唯一 locator 检查；根据实际角色返回动作，跨 frame 的密码字段也会抑制原始 aria snapshot。
-- 对应 36、37：Observe/Execute/Verify/Watch 返回字段级输出模式，保留顶层对象响应；expected 使用明确的文件/控件/窗口条件类型，浏览器单独使用 url/text/value/checked 条件。缺字段、拼错字段、空状态、错误布尔值及无效哈希在授权/派发前拒绝。
-- 增加范围匹配、文本变化/选区变化拒绝、增量与缓存等价、事件丢失、输入输出契约和真实 WPF 文本操作回归；测试夹具的 .NET 编译器仅用于验收，不增加服务运行依赖。随本版统一打包；本机已安装程序由用户通过更新流程升级。
-
-### 第一批：引擎与授权边界
-
-- `Wait` 改为 1–60 秒的可取消异步等待；`WaitFor` 将单次桌面查询与异步间隔分开，排队执行时重新检查会话取消和截止时间。
-- 跟踪 UIA 辅助线程超时后的执行状态：返回 `ACTION_IN_PROGRESS`，阻止后续桌面动作重叠；`Session` 可查询晚到完成/异常类型，原会话在独立核对后显式 acknowledge，cancel/resume 不隐式解锁或宣称撤回动作。
-- `NativeAPI` 覆盖写入改为同目录临时文件、flush/fsync、内容校验和原子替换；Windows 替换保留原文件 DACL 等元数据，并为部分失败保留恢复副本。新建仍为独占创建，失败清理临时文件。
-- 全自动授权升级为 schema 2，绑定服务器生成的客户端会话、具体应用身份、工具/可选动作和时效。管理器从签名待审请求选择范围；CLI 增加 `trust --request-id` 或显式 session/application 参数。默认 8 小时，兼容的 forever 仅取消额外时限，不跨客户端会话。**旧版无范围授权需重新由操作员确认，不会自动迁移为宽泛权限。**
-- UIA 与物理输入共享派发检查，重新核对应用、敏感目标、撤销与窗口/进程生存期。命令行等敏感目标和运行/搜索类快捷键升为 R3；释放按键和鼠标的清理事件仍允许。此加固降低同桌面自动化风险，不构成操作系统沙箱。
-- 鼠标无法到达指定点时，在按下按钮前返回 `INPUT_TARGET_UNREACHABLE`；多次点击之间若光标移走则停止后续点击，避免点到旧位置。
-- 增加独立、签名、会话绑定的 HTTP origin 授权；Scrape、浏览器导航、重定向和子资源在 DNS/请求前检查，R2 信任不能放行出网。浏览器单跳请求禁用自动重定向，顶层 GET 显式逐跳跟随，表单/子资源重定向暂时拒绝，避免 Playwright 路由只拦截首跳的缺口。操作员批准所示 origin 后有效最长 8 小时，增加 `network` 查询/撤销命令及 `policy.allowed_network_origins` 可信预设，保留原 SSRF/内网保护。
-- 新增取消/线程可用性、晚到动作、原子写入故障、范围越界、敏感目标和重定向的非交互回归；同步管理器、Skill、README 与工具清单。随本版统一发布安装版与便携版。
-
-## 1.4.5 — 2026-10-24
-
-- 修复安装版静默更新在进入安装页前退出的问题：交互更新保留自动进度页，静默模式由安装引擎自行推进，不再重复跳页或发送下一步。
-- 正式安装包增加 `/SILENT`、`/VERYSILENT` 两种真实更新验收，使用管理器更新参数核对程序替换、原安装目录和系统卸载注册。
-- Skill 明确全自动生效后只能通过“操作授权… → 撤销授权”恢复逐次审批，与已锁定的勾选框保持一致。README、版本与下载说明同步更新。
-
-## 1.4.4 — 2026-10-24
-
-- 将固定布局和授权改动正式打包发布，解决源码已更新但本机和正式安装包仍停留在旧界面的问题；四个方向的标题与边界拖动均验收为不可移动。
-- “设置”“关于”改用独立的透明导航控件，移除按钮外框、材质按压和点击变深效果，保留键盘访问。
-- “关于”按顺序调整为关于软件、使用政策、隐私政策、许可证、第三方声明、AI使用免责声明。用户条款并入使用政策，补充生成内容标识义务、服务适用范围、隐私处理说明及不得排除的法定责任。
-- README 同步 main 最新功能与固定布局截图，补全外观、路径检测及授权入口说明，修正安装步骤编号；展示 GitHub 自动检查状态和正式下载入口，明确源码进展与已发布安装包的版本，并要求后续功能变更同步维护 README 和更新日志。
-- 管理器改为固定三面板布局：左侧安装目标、右上安装与维护、右下安装操作，移除拖拽、换位、浮动和边缘隐藏；兼容忽略旧停靠布局记录。“设置”“关于”改为透明无边框。
-- 修复全局主题、日志背景及视觉强度下拉重复弹出；连接与日志数字改为只读显示，通过加减按钮调整。高级设置增加右侧“检测”，自动填入已安装程序路径，支持选择真实文件夹后检测并说明未安装状态。
-- 设置菜单移除“操作授权”。全自动生效后锁定已选勾选框，仅通过审批窗口下方“操作授权… → 撤销授权”关闭，移除多余说明；保存默认审批和批准单次操作不再隐式撤销持续授权。
-- 关于页面提供关于软件、使用政策、隐私政策、许可证、第三方声明与 AI使用免责声明，按实际本地处理、可选遥测、第三方连接及适用法律说明，并保留 MIT、Qt 和第三方许可原文入口。隐私联系邮箱为 jingyanx2@gmail.com。
-
-## 1.4.3 — 2026-10-24
-
-- 管理器使用浅白背景，“安装目标”“安装与维护”改为直角边框。编程端选项移除 OpenCode，新增 Zcode、Trae；下拉弹层相对入口居中、内部滚动，同一入口再次点击收起，已安装项目显示圆点。
-- 安装目录详情按内容高度展开，安装状态简化为名称、状态和“详情”；详情中的滚轮不会带动外层页面。“查看操作预览”按钮改为“开始”，预览与确认流程保持原样。
-- 管理器左上角新增独立“设置、关于”一行，“操作审批”移入设置，安装操作区只保留安装与卸载。设置菜单统一左对齐，更新提示改为按钮内部固定位置的右侧红点，不再挤压行宽或显示错位的 new 标签。
-- 可从“设置 → 操作审批”在任务开始前勾选全自动并保存默认审批，无需等待待审请求；取消勾选并保存可恢复逐次审批。保存后关闭审批窗口，避免暂停后续桌面输入。
-- “本机操作审批”新增“全自动”勾选项。默认不勾选时只批准当前调用；勾选并确认“批准并开启全自动”后，后续鼠标、键盘和网页等 R2 操作持续自动执行，重连仍生效，直到手动撤销。取消、拒绝、过期或仅勾选均不授予持续权限，R3 仍单独审批。
-- 同步更新服务说明、RequestApproval 提示和 Skill：检测到有效持续授权或 `TRUSTED` 后直接继续执行，避免反复向用户请求批准。
-- 修复静态检查发现的后台任务生命周期、异步清理、验收异常处理和重复分支；构建依赖固定至已核对的 Action 提交，发布脚本直接使用 Python 执行。
-
-## 1.4.2 — 2026-10-17
-
-- 新增“操作授权”：本机操作员可在设置 → 操作授权（或操作审批窗口的“操作授权…”）中自行开启“仅本次会话 · 8 小时”或“永久 · 直到手动撤销”的完全授权。授权记录由审批密钥 HMAC 签名，保存在受保护的本机配置目录，任何 MCP 工具都无法创建、延长或篡改；开启后鼠标、键盘、窗口切换等 R2 操作直接执行，撤销后立即恢复逐次审批。
-- R3 能力（PowerShell、注册表写入、结束进程等）不在完全授权范围内，仍须在服务配置中单独开启 `policy.allow_r3`；`RequestApproval` 在完全授权生效时返回 `TRUSTED`，`Session` 状态新增 `trust_mode`，避免无意义的审批弹窗。
-- 使用政策同步更新：默认逐次批准，完全授权只能由本机用户显式开启并应始终可撤销，AI 仍不得自行授予或绕过审批。
-
-## 1.4.1 — 2026-10-16
-
-- 修复安装目标与安装操作上下嵌套时，只有拖动安装操作右侧才会触发收起的问题。左右侧按整个区域滑入：左侧同列的安装目标与安装操作一起移动外框、标题和全部内容，实时回收整侧空间；不在阈值处直接隐藏，松手后整体滑入或回弹。整侧只留一个居中把手，可点击或拖出恢复；保存整侧组合与原尺寸，兼容最大化和还原。
-- 自动检查官方稳定版并在“检查更新”旁显示红色 new，已经打开的菜单与更新页也会刷新。只有用户点击“更新安装”后才下载，校验 SHA-256 与程序格式后启动更新。
-- 安装版升级直接显示更新进度页，保留原安装位置与系统卸载入口，不再逐页经过安装向导；旧版管理器调用新版安装包也能识别已安装状态。首次安装仍提供许可证、路径选择和安装向导。更新完成自动打开管理器，在日志上方显示并验证受管 Skill + MCP 的升级；便携版保留旁边 data、按原流程校验 ZIP 并可回滚替换。
-
-- “全选可安装项”右侧新增“清除所选”，一次取消当前全部勾选，保留弹层；不触碰已安装的 Skill、MCP 配置和安装记录，空选时停用清除与安装按钮。
-- 修复贴边收起只移动局部内容、外框和空位残留：完整面板随拖动滑入，真实布局同步回收；最小尺寸之外拖出超过四成后松手收起，未达到则回弹。边缘把手支持点击展开和跟随拖动拉出，保留所有原控件及任务状态。
-- 修复安装操作嵌在左列下方时被误判为左右缩放，导致最大化后还原出现大块空白、无法向下缩小和收起的问题。根据实际相邻面板识别分隔边，分别记住普通窗口与最大化时的高度；窗口切换会清理拖动和动画的临时约束。浮动安装操作恢复紧凑尺寸，上下边缘也支持继续缩小后收起。
-- 悬浮面板拖回时显示圆角落位框，松手按框的位置停靠；支持边缘、面板内分隔及标签合并，空间不足时使用标签合并避免挤大窗口，Esc 可取消本次拖动。
-- 统一外观下拉列表：移除系统弹出容器上下多余线条，弹层和选项采用圆角；悬停、选中使用主题文字色，滚轮不切换选项，Esc 关闭不提交。
-- 以 3D 触感玻璃拟态替换上一版液态玻璃材质：新增原生 `TactileGlassButton` 和五层材质变量，统一胶囊按钮、面板银白倒角与选中控件；保留常规外观。鼠标及触控按下产生克制的实体反馈，键盘焦点单独显示，支持禁用、加载、防重复触发和减少动画。
-- 新增 `--glass-demo` 独立交互预览，也可从设置 → 外观进入。重点展示圆形上箭头、Upload 胶囊及六种状态；文件通过真实选择器选取，在本地显示名称并流式计算 SHA-256，不提供服务器上传。提供窄窗口、深色背景与高 DPI 验收入口。
-- 日志操作区新增“撤销”。安装期间可停止后续步骤、关闭本次连接检查并按快照撤回整批安装；安装完成后可预览并撤回最近一次安装。恢复 Skill、MCP 配置与安装记录；后续个人修改、快照损坏、文件占用与共享服务引用均受保护，无法完整撤销时列出原因，保留恢复记录。
-- 高级设置改为“添加文件夹”，保留所选目录并在后台查找对应编程端；扫描限制在该目录内，不启动程序，不跟随链接，Codex 仍只识别桌面程序。保存后刷新可安装目标。
-- 外观选项在点击“完成”后统一保存；取消或关闭不应用草稿。下拉框忽略滚轮切换，保留页面滚动；“视觉强度”提供常规与玻璃拟态，默认布局重置移至下方并随“完成”执行。
-- 配置与恢复使用编程端名称、中文备份类型、时间与状态；单目标不再显示多余下拉框。恢复预览明确连接前后变化，升级预览精简分层，路径与文件校验按需展开。
-- 重绘全局多选控件，移除重复说明与常驻标题操作，保留拖拽、停靠和审批；此前本地预览的改进统一纳入 1.4.1 正式版。
-
-## 1.3.5 — 2026-10-15
-
-- 修复 DeepSeek Harness 自定义安装位置漏检：读取当前用户与系统两种注册表视图中的安装位置和程序图标路径，验证实际桌面 EXE；忽略失效记录、无关软件及卸载程序，不要求 Harness 加入 PATH。保留手动指定路径和既有 MCP 配置保护。
-- 任务进度移至安装日志上方，首次自动检测保持安静；手动检测、安装、卸载、验证、修复和更新开始时显示。成功约 8 秒后淡出内容并保留固定行高，日志不再因隐藏进度条上下跳动；失败信息保留，新任务取消上一任务的隐藏计时。
-- 底部安装操作区保留安装和卸载按钮。拖动分隔边缩至最小尺寸后继续向边缘拖动，面板随拖动逐步滑入；达到阈值后松手收起，未达到阈值则平滑返回，点击或拖出边缘把手恢复。兼容自由停靠、浮动、换位、布局保存和减少动画。
-- 高级设置重新分为连接与日志、编程端程序路径两组，增加内边距、字段间距、清晰的数值加减按钮和程序浏览选择；Codex 桌面端提示只显示在 Codex 项，其他编程端使用对应说明。
-- 移除主窗口内重复的品牌与版本横栏，仅保留系统标题栏；设置和操作审批收纳至安装与维护面板标题处。
-- 新增自定义安装检测、滑入阈值与回弹、进度淡出占位和高级设置验收；Windows 发布流水线增加高级设置、真实任务结束后的进度隐藏和拖动前后原生截图检查。继续提供安装向导 EXE 和解压即用 ZIP，保留全部 31 个工具。
-
-## 1.3.0 — 2026-10-15
-
-- 界面层升级为 Qt 6 / PySide6 Essentials；统一浅蓝液态与柔光玻璃视觉，强化标题、按钮、多选弹层和弹窗的层级，日志默认使用浅蓝背景。
-- 三个面板支持拖拽调整、自由停靠、换位、独立浮动和边缘吸附；缩到最小尺寸后继续拖动可贴边收起，点击或拖出把手恢复；保存布局、校正离屏浮窗并支持重置。
-- 新增外观页面：浅蓝、暖色护眼、深色和系统主题，日志独立背景与自定义颜色、玻璃强度、减少动画。外观即时保存，不重建服务或重新检测客户端。
-- 设置按“外观、高级设置、配置与恢复、安装目录、检查更新、日志与诊断、关于”排列；版本升级合并至检查更新，新版本标记红色 new；错误报告先进入诊断页预览再导出；隐藏外部接管菜单，保留底层兼容与防覆盖保护。
-- 检测、安装、卸载、真实连接验证、修复和更新改为基于实际完成节点与下载字节的单向 0–100% 进度，平滑显示，等待阶段不伪造进展，失败不会显示成功。
-- 安装状态改为客户端、Skill、MCP 配置、版本、问题建议与最近验证结论；路径和技术数据按需展开。验证和修复按目标数量适配弹窗，并展示真实结果和逐文件确认。
-- 多选刷新保留弹层、焦点和选择；日志采用有界批量追加并保留滚动位置；高级设置仅在目录或客户端检测配置变化时重新扫描，清除旧界面技术与重复初始化路径。
-- 关于页收纳项目许可、Qt 与第三方声明、使用政策；保留精确参数、会话绑定、时效及一次性本机审批，不将界面美化变更为权限放宽。
-- 持续提供安装向导 EXE（安装位置选择、开始菜单、系统卸载）及内置运行环境的便携 ZIP；便携 data、配置保护、事务回滚、31 个 MCP 工具及 Codex 桌面端支持保持兼容。
-
-## 1.2.2 — 2026-10-15
-
-### 安装版与便携版
-
-- 正式安装包统一命名为 `Windows-MCP-Setup-v1.2.2-x64.exe`：增加安装向导、安装位置选择、开始菜单入口和 Windows 系统卸载程序，默认按当前用户安装。
-- 新增 `Windows-MCP-Portable-v1.2.2-x64.zip`，完整解压后双击 `Windows-MCP.exe` 打开同一个安装与维护页面，无需另装 Python。
-- 便携模式使用程序旁的 `data` 保存设置、日志、备份、收据、运行时与加密审批；管理器和复制出的 MCP 服务使用相同目录。Skill 与客户端配置仍写入官方用户目录。
-- 便携标记仅允许固定模式，拒绝符号链接和目录重解析；保护私有数据免受 MCP 工具访问。已接入后移动目录会停止并提示，避免继续写入旧路径。
-- 安装版更新使用校验后的安装向导，便携版更新先验证整个 ZIP，再验证并替换内部程序；两种模式均保留个人数据。
-- GitHub 发布流程自动构建两种格式，实际验证自选路径安装、系统卸载注册与卸载、便携数据隔离、五客户端安装/卸载、真实 MCP 握手和全部 31 个工具。
-- README 更新为两种下载方式、接入与卸载指南，以及完整工具表。以 1.2.2 作为正式下载版本，旧 1.2.1 Release 在新版验收完成后移除。
-
-## 1.2.1 — 2026-10-15
-
-### 安装与维护管理器
-
-- 将原安装助手升级为原生 CustomTkinter 安装与维护管理器；默认浅蓝色 Fluent 界面，支持浅色、深色与跟随系统。
-- 左侧改为唯一多选安装下拉框，移除大标题、编号牌和常驻五张工具卡片。保留右侧状态、三个维护入口、实时日志及固定底部按钮。
-- Codex 目标明确为桌面端：检测 Windows 应用包或真实 GUI 程序，不依赖、不安装、不调用 Codex CLI。保留 Claude Code、官方 DeepSeek Harness、OpenCode、Gemini CLI 的目录和配置支持。
-- 分离客户端存在性、安装完整性和最近一次连接结果。只有检测到且尚未接入的目标可安装；已安装、部分安装、外部接入和异常目标在 UI 与普通安装服务中均禁止覆盖安装。
-- 提供独立卸载目标窗口，默认不勾选；提供修复、外部接管、统一升级、恢复的操作预览与确认，并在执行前重新检查文件散列。
-
-### 数据保护与维护
-
-- 维护任务使用跨进程锁、私有交易快照、写入记录、落盘校验和失败回滚；可查看未完成交易并恢复，保留用户后来修改的冲突内容。
-- JSON/JSONC 只修改 Windows-MCP 对应成员，保留其他成员及注释；继续使用 TOML/YAML 保真解析和原有备份格式。
-- 保留原低层安装 API 的幂等行为；对外普通安装入口再次安装已接入目标会拒绝，不改配置与收据。
-- 共享运行时在其他客户端或未知配置仍有引用时保留。升级全部受管接入共用一个事务，失败整体回滚；运行时被占用时登记延迟清理，不终止无关客户端。
-- 旧版安装收据继续识别；只有明确修复或升级时才写入带版本和运行时散列的新收据。配置恢复仅恢复 Windows-MCP 项，保留后来新增的个人设置。
-
-### 真实验证、更新与诊断
-
-- 安装后实际执行 MCP stdio 握手，核对服务版本、完整的 31 个工具及 Session READY；界面标注最近一次验证时间，不显示虚假的常驻运行状态。
-- 构建前清理缓存，构建后逐模块比较 EXE 冻结字节码与当前源码，拒绝残留旧代码的构建物；Windows CI 自测结果支持非 UTF-8 控制台。
-- 从本项目官方 GitHub Release 查询更新，检查资产来源、大小、程序格式和 SHA-256。缺少校验值或下载不完整时不替换当前程序。
-- 更新经用户确认后关闭管理器，由新程序的独立助手替换、重启、统一升级接入并验证；保留旧程序回滚副本，不原地覆盖正在运行的 EXE。
-- 新增日志历史、查询、复制、轮转、脱敏报告预览和导出；默认不包含完整配置、访问凭证、浏览器数据、私人文件或机器唯一标识。
-- 设置中增加实际路径、自定义数据目录、受支持客户端环境变量、程序路径、检查超时、日志保留、主题和许可证信息。
-
-### 本机审批体验
-
-- 打包版 RequestApproval 自动打开或唤醒可见的本机审批中心，显示原会话、工具、原始参数、精确操作散列和剩余时间。
-- 用户可“批准一次”或“拒绝”；仍保持原会话、原参数、短期有效、一次消费。完整参数以当前用户 DPAPI 加密并纳入签名，不向 MCP 返回原始敏感内容。
-- 正在查看的请求过期或被使用后，审批窗口不会自动跳到另一项操作；其他请求必须重新选择并核对。
-- 窗口版 `Windows-MCP.exe approve <ID>` 直接打开审批界面，解决无控制台输入导致的反复 PowerShell 操作。控制台服务的人工 approve 命令保持兼容。
-- 审批窗口打开时，MCP 原生桌面输入暂停；AI 不能通过点击或快捷键操作自己的本机审批界面。作出人工决定后窗口关闭，再重试原调用。
-
-### 兼容性与验证范围
-
-- 保留 `--serve`、`--self-test`、31 个工具、MCP 协议与原有权限分级，R3 默认禁用。安装器维护不扩张服务权限。
-- 自动化安装与 EXE 验收使用隔离用户目录。具体执行结果、EXE SHA-256、构建环境和视觉验收截图随 Release 附件提供。
-- Windows 11 为本地验收平台；Windows 10、物理混合 DPI 多显示器和所有第三方客户端版本组合不作未测试的兼容承诺。Codex 桌面端的用户配置与同一用户其他 Codex 客户端共享。
+# Changelog
+
+**English** · [日本語](CHANGELOG.ja.md)
+
+## 1.2.919 — English and Japanese edition · 2026-12-06
+
+- The public setup wizard offers English and Japanese. The Fluent manager, built-in policies, portable guide, and project documentation are available in both languages.
+- Added a Claude Code plugin manifest for a locally installed Actilo.exe and the ui-core stdio profile. Jia001me maintains the plugin. The project retains its original copyright and dependency notices.
+- Windows 11 Fluent layout with client selection, three overview cards, a docked action bar, grouped settings and responsive stacking. Themes are light, dark and system, with a separate log background and reduced motion.
+- Four input speed presets and a 13-tool fast profile. Label scrolling rechecks the target. Fixed missing Win32 text in window captures and a desktop lease test race.
+- FileSystem, Registry, Process, Clipboard and Scroll errors, along with explicit App failures, return MCP isError and are audited as FAILED. A valid empty result remains successful.
+- Post-action settling uses a bounded quiet period, and natural pointer segments are shorter. Type(clear=True) checks for an editable target before Ctrl+A. Shortcut respects an explicitly requested Shift instead of inferring it from a capital letter.
+
+## 1.9.14 · 2026-12-02
+
+- Renamed the installed program, package and MCP identity to Actilo. The existing AppId stays stable. Migration verifies and backs up transaction-owned files, supports portable legacy markers and restores the original state on failure.
+- Keep the configured data directory and move legacy state only after ownership checks. Added explicit layout information to receipts and blocked conflicts before writes.
+- Fixed TOML path quoting and made authorization bind to loopback by default. Corrected UIA focus verification, closed-window retries, CJK help texts, modifier normalization, literal registry paths and terminal timeout cleanup.
+- Improved clipboard restoration, audit cancellation, watcher recovery, multi-drive installation, JSONC preservation and update failure reporting. Telemetry remained opt-in.
+
+## 1.9.13 · 2026-11-15
+
+- Modularized CLI and service setup, consolidated MCP tool registration, and separated capture and UIA metadata. Shared atomic writes preserve replacement and cleanup guarantees. Verified installation still launches one manager and synchronizes managed integrations.
+
+## 1.9.11 · 2026-11-14
+
+- Moved the manager launch after the verified installer commit. Covered interactive, silent and very silent update modes on disposable Windows runners.
+
+## 1.9.10 · 2026-11-14
+
+- Adopted the Actilo product display while supporting earlier disk and protocol identities. Introduced ordinary-user token checks and isolated, bounded Terminal sessions.
+- Improved native single-instance startup and diagnostics, signed installation transactions, rollback, shortcut defaults and updates on custom directories. Versions earlier than 1.7.0 use manual migration.
+- Added schema 4 Full access with protected local approval controls. Changed the recommended installation and portable bundles to a versioned support directory with per-file checks. Updates synchronize existing integrations and verify live MCP connections.
+
+## 1.7.0 · 2026-11-14
+
+- Introduced persistent, installation-scoped schema 3 automatic approvals, including supported HTTP(S) origins. Fixed request expiry cleanup, revocation checks and protection for existing scoped grants.
+
+## 1.6.1 · 2026-11-14
+
+- Validated static manifest output paths and release tool catalogs, synchronized event tests, and exercised repeat native helper requests in a frozen build.
+
+## 1.6.0 · 2026-11-14
+
+- Added a reusable bounded capture helper, local pixel rechecks, duplicate-image suppression and cross-process desktop coordination. New jobs return DESKTOP_BUSY before acting if the desktop is occupied.
+- Added adaptive natural pointer motion, bounded dynamic tracking, takeover detection and explicit resume. Unified native drag and pointer execution, revalidated targets before pressing, and reported dispatch and cleanup evidence.
+
+## 1.5.0 · 2026-10-27
+
+- Added HWND-bound capture with WGC and PrintWindow fallback, region mapping, local OCR and optional Microsoft connectors. Published tool profiles and generated static manifests.
+- Added partial observation refresh, text ranges, Event Watch and typed verification. Added managed browser and scoped native file channels, with local operator approval and audit evidence.
+
+## 1.4.5 · 2026-10-24
+
+- Improved setup paths, legacy fallback and manager verification.
+
+## 1.4.4 · 2026-10-24
+
+- Refined manager views, operation feedback and installation validation.
+
+## 1.4.3 · 2026-10-24
+
+- Added offline usage, privacy, license, third-party and AI disclosures to the manager and verified the packaged resources.
+
+## 1.4.2 · 2026-10-17
+
+- Updated the installer and repaired configuration and compatibility issues.
+
+## 1.4.1 · 2026-10-16
+
+- Improved update transactions, runtime checks, rollback and manager startup and appearance.
+
+## 1.3.5 · 2026-10-15
+
+- Expanded connection diagnostics, client maintenance and isolated release checks.
+
+## 1.3.0 · 2026-10-15
+
+- Improved the manager dashboard, theme and update flow, and packaged real connection checks.
+
+## 1.2.2 · 2026-10-15
+
+- Added the per-user installation wizard and portable distribution, with preserved local data and opt-in launch actions.
+
+## 1.2.1 · 2026-10-15
+
+- Introduced the installation and maintenance manager with client discovery, backup and recovery, connection validation, updates, and local approval controls.
 
 ## 1.1.1
 
-- 提供 31 个 Windows 自动化工具、语义执行与结果核对、受限文件操作、独立 Playwright 会话和一次性本地审批。
-- 提供首版 Windows EXE 安装助手，为五种客户端安装 Skill 与内置 MCP 服务，支持配置备份、接入卸载和连接检查。
-- 既有 v1.1.1 发布标签与资产保持原样；1.2.1 使用独立版本和发布记录。
+- Earlier service release with Windows UI Automation, native inputs and MCP tools.

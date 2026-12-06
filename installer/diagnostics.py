@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from installer.i18n import tr
 from installer.storage import private_directory
 
 
@@ -92,4 +93,4 @@ class EventLog:
         return rows[:10000]
 
     def report(self, states: dict, health: dict | None = None) -> dict:
-        return self.redactor.clean({"schema": 1, "application_version": self.version, "platform": {"system": platform.system(), "release": platform.release(), "version": platform.version(), "python": platform.python_version()}, "session_id": self.session_id, "included_data": ["程序与系统版本", "脱敏检测结论", "连接检查结果", "最近事件"], "targets": {key: value.to_dict() for key, value in states.items()}, "health": health or {}, "events": self.events[-200:], "excludes": ["完整客户端配置", "凭证", "浏览器数据", "私人文件", "机器唯一识别码"], "environment": {"native_windows": os.name == "nt"}})
+        return self.redactor.clean({"schema": 1, "application_version": self.version, "platform": {"system": platform.system(), "release": platform.release(), "version": platform.version(), "python": platform.python_version()}, "session_id": self.session_id, "included_data": [tr("Application and Windows versions", "アプリと Windows のバージョン"), tr("Redacted diagnostic results", "機密情報を除いた診断結果"), tr("Connection check results", "接続確認の結果"), tr("Recent events", "最近のイベント")], "targets": {key: value.to_dict() for key, value in states.items()}, "health": health or {}, "events": self.events[-200:], "excludes": [tr("Full client configuration", "クライアント設定の全文"), tr("Credentials", "資格情報"), tr("Browser data", "ブラウザーのデータ"), tr("Private files", "個人ファイル"), tr("Unique machine identifiers", "端末の一意識別子")], "environment": {"native_windows": os.name == "nt"}})

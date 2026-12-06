@@ -17,6 +17,7 @@ import time
 import uuid
 import struct
 import zlib
+from installer.i18n import tr
 
 # The runtime embedded in this bridge is built with the current names ...
 MANIFEST = "Actilo.bundle.json"
@@ -79,12 +80,14 @@ def manual_upgrade_guide():
     import ctypes
     from actilo.product import release_version, installer_name
     version = release_version()
-    text = (f"发现重大版本更新：Actilo v{version}\n当前版本低于 v1.7.0 或无法可靠识别。"
-            f"为确保迁移稳定，不执行静默原地更新。请前往 GitHub 下载 {installer_name(version)} 并手动安装。"
-            "\n选择“是”前往 GitHub 下载；选择“否”稍后再说。")
-    if ctypes.windll.user32.MessageBoxW(None, text, "Actilo · 重大版本更新", 0x24) == 6:
+    text = (tr("""Major update available for Actilo v{0}.
+The current version is older than 1.7.0 or could not be identified. Download {1} from GitHub and install it manually.
+Choose Yes to open GitHub or No to update later.""", """Actilo v{0} へのメジャーアップデートがあります。
+現在のバージョンは 1.7.0 より前か、判定できませんでした。GitHub から {1} をダウンロードして手動でインストールしてください。
+GitHub を開くには「はい」、後で更新するには「いいえ」を選択してください。""", version, installer_name(version)))
+    if ctypes.windll.user32.MessageBoxW(None, text, tr("Actilo · Major update", "Actilo · メジャーアップデート"), 0x24) == 6:
         import webbrowser
-        webbrowser.open("https://github.com/CyanQX/Actilo/releases/latest")
+        webbrowser.open("https://github.com/Jia001me/Actilo/releases/latest")
 
 
 def safe(path, root=None):
@@ -184,7 +187,7 @@ def migrate(executable, source, arguments, launch=subprocess.Popen):
             parts = ()
         if not parts or parts < (1, 7, 0):
             write_json(plan.parent / "result.json", {"ok": False, "manual_upgrade_required": True,
-                "error": "MANUAL_UPGRADE_REQUIRED", "url": "https://github.com/CyanQX/Actilo/releases/latest"})
+                "error": "MANUAL_UPGRADE_REQUIRED", "url": "https://github.com/Jia001me/Actilo/releases/latest"})
             manual_upgrade_guide()
             return 1
     else:

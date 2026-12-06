@@ -47,13 +47,13 @@ class Session:
 
 
 def release(content, digest=True):
-    asset = {"name": "Windows-MCP-Setup-1.3.0.exe", "size": len(content), "browser_download_url": "https://github.com/CyanQX/Actilo/releases/download/v1.3.0/Windows-MCP-Setup-1.3.0.exe"}
+    asset = {"name": "Windows-MCP-Setup-1.3.0.exe", "size": len(content), "browser_download_url": "https://github.com/Jia001me/Actilo/releases/download/v1.3.0/Windows-MCP-Setup-1.3.0.exe"}
     if digest:
         asset["digest"] = "sha256:" + hashlib.sha256(content).hexdigest()
     return {"tag_name": "v1.3.0", "draft": False, "prerelease": False, "assets": [asset], "body": "Release notes"}
 
 
-@pytest.mark.parametrize("url", ["http://github.com/CyanQX/Actilo/releases/download/a/b", "https://github.com/evil/Actilo/releases/download/a/b", "https://github.com.evil.test/CyanQX/Actilo/releases/download/a/b", "https://github.com/CyanQX/Actilo/releases/download/a/b?token=x"])
+@pytest.mark.parametrize("url", ["http://github.com/Jia001me/Actilo/releases/download/a/b", "https://github.com/evil/Actilo/releases/download/a/b", "https://github.com.evil.test/Jia001me/Actilo/releases/download/a/b", "https://github.com/Jia001me/Actilo/releases/download/a/b?token=x"])
 def test_update_source_scope(url):
     with pytest.raises(ManagerError, match="UPDATE_SOURCE_INVALID"):
         official_url(url)
@@ -102,7 +102,7 @@ def test_pre_17_major_upgrade_requires_manual_download_without_staging(tmp_path,
     service = UpdateService(tmp_path, version, Session(Response(metadata)))
     result = service.check()
     assert result["kind"] == "manual" and result["name"] == "Actilo_1.9.10_setup.exe"
-    assert result["url"] == "https://github.com/CyanQX/Actilo/releases/latest"
+    assert result["url"] == "https://github.com/Jia001me/Actilo/releases/latest"
     with pytest.raises(ManagerError, match="MANUAL_UPGRADE_REQUIRED"):
         service.download(result)
 
@@ -112,7 +112,7 @@ def test_local_12919_uses_the_current_installer_for_official_updates(tmp_path):
     row["tag_name"] = "v1.9.14"
     asset = row["assets"][0]
     asset["name"] = "Actilo_1.9.14_setup.exe"
-    asset["browser_download_url"] = "https://github.com/CyanQX/Actilo/releases/download/v1.9.14/" + asset["name"]
+    asset["browser_download_url"] = "https://github.com/Jia001me/Actilo/releases/download/v1.9.14/" + asset["name"]
     result = UpdateService(tmp_path, "1.2.919", Session(Response(row))).check()
     assert result["available"] and result["kind"] == "installer"
     assert not (tmp_path / "updates").exists()

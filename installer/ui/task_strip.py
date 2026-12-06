@@ -2,6 +2,7 @@
 from PySide6.QtCore import QTimer, QPropertyAnimation, QEasingCurve, Qt
 from PySide6.QtWidgets import QWidget, QProgressBar, QGraphicsOpacityEffect
 
+from installer.i18n import tr
 from installer.ui.theme import column, label, row, theme
 
 HEIGHT = 34
@@ -18,13 +19,13 @@ class TaskStrip(QWidget):
         body.addWidget(self.content)
         stack = column(self.content, 0, 6)
         stack.setContentsMargins(2, 2, 2, 4)
-        self.status = label("准备就绪", "caption", role="secondary")
+        self.status = label(tr("Ready", "準備完了"), "caption", role="secondary")
         self.percent = label("0%", "caption", role="accent")
         stack.addWidget(row(self.status, None, self.percent))
         self.bar = QProgressBar()
         self.bar.setRange(0, 10000)
         self.bar.setTextVisible(False)
-        self.bar.setAccessibleName("当前任务完成进度")
+        self.bar.setAccessibleName(tr("Current task progress", "現在のタスクの進捗"))
         stack.addWidget(self.bar)
         self.opacity = QGraphicsOpacityEffect(self.content)
         self.content.setGraphicsEffect(self.opacity)

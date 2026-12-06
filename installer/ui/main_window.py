@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QSize, QTimer, QVariantAnimation, QEasingCurve, S
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractButton, QLabel, QMainWindow, QWidget, QApplication, QScrollArea, QFrame
 
+from installer.i18n import tr
 from installer.diagnostics import EventLog
 from installer.health import HealthChecker
 from installer.models import SelectionModel, IntegrationStatus, Presence
@@ -51,7 +52,7 @@ class MainWindow(QMainWindow):
         self.release_checking = False
         self.task_progress = TaskProgress()
         self.reload_service(initial=True)
-        mode = "本地预览" if executable.name.lower() == "actilo-preview.exe" else "便携版" if settings.portable_data else ""
+        mode = tr("Local preview", "ローカルプレビュー") if executable.name.lower() == "actilo-preview.exe" else tr("Portable", "ポータブル版") if settings.portable_data else ""
         self.setWindowTitle(f"{NAME}  v{self.version}" + (" · " + mode if mode else ""))
         self.setWindowIcon(QIcon(str(base / "installer/resources/actilo.ico")))
         available = self.screen().availableGeometry()
@@ -61,8 +62,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         layout = column(root, 0, 0)
         from installer.ui.settings_dialog import About, SettingsHub
-        self.settings_button = NavigationButton("设置", lambda: SettingsHub(self), self.theme.icon("settings"))
-        self.about_button = NavigationButton("关于", lambda: About(self), self.theme.icon("info"))
+        self.settings_button = NavigationButton(tr("Settings", "設定"), lambda: SettingsHub(self), self.theme.icon("settings"))
+        self.about_button = NavigationButton(tr("About", "概要"), lambda: About(self), self.theme.icon("info"))
         self.settings_button.setProperty("iconName", "settings")
         self.about_button.setProperty("iconName", "info")
         brand = QLabel()
@@ -78,7 +79,7 @@ class MainWindow(QMainWindow):
         try:
             require_standard()
         except ExecutionDenied:
-            warning = notice("当前程序权限高于 AI 允许范围：AI 执行将被拒绝。请正常重新启动客户端与 Actilo。", "warning")
+            warning = notice(tr("Actilo is elevated. AI actions are blocked. Restart Actilo and the client as an ordinary user.", "Actilo は昇格しています。AI 操作は実行できません。クライアントと Actilo を通常の権限で起動し直してください。"), "warning")
             holder = QWidget()
             column(holder, 0, 0).setContentsMargins(16, 0, 16, 8)
             holder.layout().addWidget(warning)
@@ -102,22 +103,22 @@ class MainWindow(QMainWindow):
         left_body.addSpacing(6)
         left_body.addWidget(divider())
         left_body.addSpacing(6)
-        self.paths_button = button("查看安装路径", self.show_paths, icon="folder", subtle=True)
+        self.paths_button = button(tr("View installation paths", "インストール先を表示"), self.show_paths, icon="folder", subtle=True)
         self.paths_button.setContentAlignment(Qt.AlignmentFlag.AlignLeft)
         left_body.addWidget(self.paths_button)
-        self.workspace.add("targets", "编程端", left, trailing=self.selector.tools)
+        self.workspace.add("targets", tr("Clients", "クライアント"), left, trailing=self.selector.tools)
 
         right = QWidget()
         right.setMinimumSize(510, 300)
         right_body = column(right, 0, 12)
         from installer.ui.dialogs import Targets
-        tiles = (("clients", "编程端", "apps", "安装状态", "search", lambda: self.scan(details=True)),
-                 ("mcp", "MCP 连接", "plug", "验证 MCP 连接", "link", lambda: Targets(self, "verify")),
-                 ("skill", "Skill", "skill", "智能修复", "repair", lambda: Targets(self, "repair")))
+        tiles = (("clients", tr("Clients", "クライアント"), "apps", tr("Installation status", "インストール状態"), "search", lambda: self.scan(details=True)),
+                 ("mcp", tr("MCP connection", "MCP 接続"), "plug", tr("Verify MCP connection", "MCP 接続を検証"), "link", lambda: Targets(self, "verify")),
+                 ("skill", "Skill", "skill", tr("Smart repair", "スマート修復"), "repair", lambda: Targets(self, "repair")))
         self.tiles = {key: MetricTile(title, icon, text, action_icon, callback) for key, title, icon, text, action_icon, callback in tiles}
-        self.tiles["clients"].set_value("–", "检测中")
-        self.tiles["skill"].set_value("–", "检测中")
-        self.tiles["mcp"].set_value("未验证", role="secondary")
+        self.tiles["clients"].set_value("–", tr("Detecting", "検出中"))
+        self.tiles["skill"].set_value("–", tr("Detecting", "検出中"))
+        self.tiles["mcp"].set_value(tr("Unverified", "未検証"), role="secondary")
         overview = row(*(self.tiles[key] for key in ("clients", "skill", "mcp")), spacing=12)
         right_body.addWidget(overview)
         self.action_buttons = [self.tiles[key].action for key in ("clients", "mcp", "skill")]
@@ -128,9 +129,9 @@ class MainWindow(QMainWindow):
         self.progress = self.task_strip.bar
         self.status_label, self.percent_label = self.task_strip.status, self.task_strip.percent
         self.logs = LogView()
-        self.undo_button = button("撤销", self.undo_install, icon="restore", compact=True, subtle=True)
-        log_tools = row(self.undo_button, button("复制", self.logs.copy_all, icon="copy", compact=True, subtle=True), button("清空", self.logs.clear, icon="delete", compact=True, subtle=True), spacing=2)
-        log_body.addWidget(row(label("安装日志", "section", selectable=False), None, log_tools))
+        self.undo_button = button(tr("Undo", "取り消す"), self.undo_install, icon="restore", compact=True, subtle=True)
+        log_tools = row(self.undo_button, button(tr("Copy", "コピー"), self.logs.copy_all, icon="copy", compact=True, subtle=True), button(tr("Clear log", "ログを消去"), self.logs.clear, icon="delete", compact=True, subtle=True), spacing=2)
+        log_body.addWidget(row(label(tr("Installation log", "インストールログ"), "section", selectable=False), None, log_tools))
         log_body.addSpacing(4)
         task_holder = QWidget()
         column(task_holder, 0, 0).setContentsMargins(0, 0, 6, 0)
@@ -141,28 +142,28 @@ class MainWindow(QMainWindow):
         log_wrap.layout().addWidget(self.logs)
         log_body.addWidget(log_wrap, 1)
         right_body.addWidget(log_card, 1)
-        self.workspace.add("maintenance", "安装与维护", right)
+        self.workspace.add("maintenance", tr("Setup and maintenance", "セットアップとメンテナンス"), right)
 
         footer = QWidget()
         footer.setMinimumWidth(510)
         footer_body = column(footer, 0, 0)
         footer_body.setContentsMargins(18, 0, 14, 0)
-        self.selection_title = label("未选择编程端", "strong", selectable=False)
-        self.selection_detail = label("在左侧勾选要安装的编程端", "caption", role="secondary", selectable=False)
+        self.selection_title = label(tr("No clients selected", "クライアントが選択されていません"), "strong", selectable=False)
+        self.selection_detail = label(tr("Select clients to install", "インストールするクライアントを選択してください"), "caption", role="secondary", selectable=False)
         summary = QWidget()
         summary_body = column(summary, 0, 1)
         summary_body.addStretch()
         summary_body.addWidget(self.selection_title)
         summary_body.addWidget(self.selection_detail)
         summary_body.addStretch()
-        self.install_button = button("安装 Skill + MCP", self.install, primary=True)
-        self.uninstall_button = button("卸载 Skill + MCP", lambda: Targets(self, "uninstall"))
+        self.install_button = button(tr("Install Skill + MCP", "Skill + MCP をインストール"), self.install, primary=True)
+        self.uninstall_button = button(tr("Uninstall Skill + MCP", "Skill + MCP をアンインストール"), lambda: Targets(self, "uninstall"))
         footer_row = row(summary, None, self.uninstall_button, self.install_button, spacing=8)
         footer_body.addWidget(footer_row, 1)
         for control in (self.uninstall_button, self.install_button):
             control.ensurePolished()
         footer.setMinimumWidth(max(510, footer_row.sizeHint().width() + 32))
-        self.workspace.add("actions", "安装操作", footer)
+        self.workspace.add("actions", tr("Installation actions", "インストール操作"), footer)
         self.progress_animation = QVariantAnimation(self)
         self.progress_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.progress_animation.valueChanged.connect(self._animate_progress)
@@ -214,7 +215,7 @@ class MainWindow(QMainWindow):
         if self.settings.value["theme"] == "system":
             self.apply_appearance()
 
-    def run(self, work, done=None, *, rescan=True, title="正在执行维护任务", show_progress=True):
+    def run(self, work, done=None, *, rescan=True, title=tr("Running maintenance", "メンテナンスを実行しています"), show_progress=True):
         if self.busy:
             return False
         self.busy = True
@@ -237,7 +238,7 @@ class MainWindow(QMainWindow):
                 value = work()
                 states = None
                 if rescan:
-                    report(0.9, "正在核对最终安装状态")
+                    report(0.9, tr("Checking final installation state", "インストール後の状態を確認しています"))
                     service.progress = segment(report, 0.9, 0.99)
                     states = service.inspect_all()
                 self.events.put(("history", service.latest_install()))
@@ -245,7 +246,7 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 outcome = ("error", str(exc))
                 try:
-                    service.log.emit("operation", "操作未完成", level="ERROR", error_code=getattr(exc, "code", type(exc).__name__), detail=str(exc), traceback=traceback.format_exc())
+                    service.log.emit("operation", tr("Operation incomplete", "操作は未完了です"), level="ERROR", error_code=getattr(exc, "code", type(exc).__name__), detail=str(exc), traceback=traceback.format_exc())
                 except OSError:
                     pass  # A full/unavailable log disk must not strand the UI as busy.
             finally:
@@ -271,7 +272,7 @@ class MainWindow(QMainWindow):
             self.progress_animation.setEndValue(target)
             self.progress_animation.setDuration(260)
             self.progress_animation.start()
-        self.status_label.setText(("正在安全退出 · " if self.close_requested else "") + self.task_progress.message)
+        self.status_label.setText((tr("Closing safely · ", "安全に終了しています · ") if self.close_requested else "") + self.task_progress.message)
 
     def poll(self):
         self.poll_activation()
@@ -313,7 +314,7 @@ class MainWindow(QMainWindow):
                     self.close_requested = False
                     self.task_progress.complete(False)
                     self.task_strip.complete(False)
-                    self.error("操作未完成", value)
+                    self.error(tr("Operation incomplete", "操作は未完了です"), value)
                 else:
                     result, states, callback = value
                     cancelled = isinstance(result, list) and bool(result) and all(isinstance(item, dict) and item.get("cancelled") for item in result)
@@ -322,7 +323,7 @@ class MainWindow(QMainWindow):
                         self.close_requested = False
                     self.task_progress.complete(not failed)
                     if cancelled:
-                        self.task_progress.message = "安装已撤销，已恢复到安装前"
+                        self.task_progress.message = tr("Installation undone. Original files and settings were restored.", "インストールを取り消して元のファイルと設定を復元しました。")
                     self.task_strip.complete(not failed)
                     if states is not None:
                         self.accept_states(states)
@@ -331,7 +332,7 @@ class MainWindow(QMainWindow):
                         try:
                             callback(result)
                         except Exception as exc:
-                            self.error("结果页面未能打开", str(exc))
+                            self.error(tr("Could not open results", "結果画面を開けませんでした"), str(exc))
                 self.update_controls()
                 if self.close_requested and not self.busy:
                     QTimer.singleShot(0, self.close)
@@ -347,20 +348,20 @@ class MainWindow(QMainWindow):
                 try:
                     self.service.process_pending_cleanup()
                 except Exception as exc:
-                    self.service.log.emit("cleanup", "延迟清理尚未完成，保留运行时", level="WARNING", detail=str(exc))
+                    self.service.log.emit("cleanup", tr("Deferred cleanup is still pending. The runtime was kept.", "後で行う整理が完了していません。ランタイムは保持されています。"), level="WARNING", detail=str(exc))
             states = self.service.inspect_all()
-            self.service.log.emit("scan", "安装状态检查完成", level="SUCCESS")
+            self.service.log.emit("scan", tr("Installation check complete", "インストール状態の確認が完了しました"), level="SUCCESS")
             return states
         def done(states):
             self.accept_states(states)
             if details:
                 from installer.ui.dialogs import StatusDialog
                 StatusDialog(self)
-        return self.run(work, done, rescan=False, title="正在逐项检查客户端、Skill 和 MCP", show_progress=not quiet)
+        return self.run(work, done, rescan=False, title=tr("Checking each client, Skill and MCP connection", "クライアント、Skill、MCP を確認しています"), show_progress=not quiet)
 
     def startup_sync(self):
         return self.run(self.service.synchronize_installed, rescan=True,
-                        title="正在核对并同步已安装接入", show_progress=False)
+                        title=tr("Verifying and synchronizing installed integrations", "インストール済みの連携を確認して同期しています"), show_progress=False)
 
     def check_update_hint(self):
         if self.release_checking or self.update_release is not None:
@@ -387,19 +388,19 @@ class MainWindow(QMainWindow):
         states = self.selection.states
         detected = sum(s.presence == Presence.DETECTED for s in states.values())
         installed = sum(s.status == IntegrationStatus.INSTALLED_MANAGED for s in states.values())
-        self.tiles["clients"].set_value(str(detected), f"/ {len(states)} 个已检测")
-        self.tiles["skill"].set_value(str(installed), "个已安装")
+        self.tiles["clients"].set_value(str(detected), tr("/ {0} detected", "/ {0} 件を検出", len(states)))
+        self.tiles["skill"].set_value(str(installed), tr("installed", "件インストール済み"))
         results = list(self.service.health_results.values())
         latest = max(results, key=lambda value: value["checked_at"]) if results else None
         if latest:
-            self.tiles["mcp"].set_value("通过" if latest["ok"] else "未通过", "最近一次验证", role="success" if latest["ok"] else "error")
+            self.tiles["mcp"].set_value(tr("Passed", "成功") if latest["ok"] else tr("Failed", "失敗"), tr("Last check", "前回の確認"), role="success" if latest["ok"] else "error")
         else:
-            self.tiles["mcp"].set_value("未验证", "", role="secondary")
+            self.tiles["mcp"].set_value(tr("Unverified", "未検証"), "", role="secondary")
 
     def render_selection(self):
         names = [self.selection.states[key].display_name for key in sorted(self.selection.selected) if key in self.selection.states]
-        self.selection_title.setText(f"已选择 {len(names)} 个编程端" if names else "未选择编程端")
-        detail = "、".join(names) if names else "在左侧勾选要安装的编程端"
+        self.selection_title.setText(tr("Clients selected: {0}", "選択中のクライアント {0} 件", len(names)) if names else tr("No clients selected", "クライアントが選択されていません"))
+        detail = "、".join(names) if names else tr("Select clients to install", "インストールするクライアントを選択してください")
         self.selection_detail.setText(self.selection_detail.fontMetrics().elidedText(detail, Qt.TextElideMode.ElideRight, 260))
         self.selection_detail.setToolTip("、".join(names))
 
@@ -409,7 +410,7 @@ class MainWindow(QMainWindow):
 
     def update_controls(self):
         self.undo_button.setEnabled((self.install_cancel is not None and not self.install_cancel.is_set()) if self.busy else self.undo_transaction is not None)
-        self.undo_button.setText("正在撤回…" if self.install_cancel is not None and self.install_cancel.is_set() else "撤销")
+        self.undo_button.setText(tr("Undoing…", "取り消しています…") if self.install_cancel is not None and self.install_cancel.is_set() else tr("Undo", "取り消す"))
         self.install_button.setEnabled(bool(self.selection.selected) and not self.busy)
         self.uninstall_button.setEnabled(not self.busy and any(state.receipt_valid for state in self.selection.states.values()))
         for widget in self.action_buttons:
@@ -422,7 +423,7 @@ class MainWindow(QMainWindow):
             return
         ids = sorted(self.selection.selected)
         from installer.ui.dialogs import Preview
-        self.run(lambda: self.service.preview("install", ids), lambda plan: Preview(self, "确认安装 Skill + MCP", plan, lambda: self.start_install(ids, plan["digest"])), rescan=False, title="正在核对安装预览")
+        self.run(lambda: self.service.preview("install", ids), lambda plan: Preview(self, tr("Confirm Skill + MCP installation", "Skill + MCP のインストールを確認"), plan, lambda: self.start_install(ids, plan["digest"])), rescan=False, title=tr("Checking the installation preview", "インストールのプレビューを確認しています"))
 
     def start_install(self, ids, digest):
         if self.busy:
@@ -437,16 +438,16 @@ class MainWindow(QMainWindow):
                 def undo():
                     plan = self.service.preview_undo_install(batch_id)
                     return self.service.undo_install(batch_id, plan["digest"])
-                self.run(undo, lambda rows: Results(self, "撤销安装结果", rows), title="正在撤回刚刚完成的安装")
+                self.run(undo, lambda rows: Results(self, tr("Undo installation result", "インストールの取り消し結果"), rows), title=tr("Undoing the installation that just finished", "直前のインストールを取り消しています"))
             elif any(not row.get("ok") for row in results):
-                Results(self, "安装结果", results)
-        self.run(lambda: self.service.install_targets(ids, digest=digest, cancel=cancel), finished, title="正在安装 Skill 和 MCP")
+                Results(self, tr("Installation results", "インストール結果"), results)
+        self.run(lambda: self.service.install_targets(ids, digest=digest, cancel=cancel), finished, title=tr("Installing the Skill and MCP", "Skill と MCP をインストールしています"))
 
     def undo_install(self):
         if self.busy:
             if self.install_cancel is not None:
                 self.install_cancel.set()
-                self.status_label.setText("正在停止安装并恢复快照…")
+                self.status_label.setText(tr("Stopping installation and restoring snapshots…", "インストールを中止し、スナップショットを復元しています…"))
                 self.update_controls()
             return
         transaction = self.undo_transaction
@@ -454,8 +455,8 @@ class MainWindow(QMainWindow):
             return
         from installer.ui.dialogs import Preview, Results
         def preview(plan):
-            Preview(self, "撤销最近一次安装", plan, lambda: self.run(lambda: self.service.undo_install(transaction, plan["digest"]), lambda rows: Results(self, "撤销安装结果", rows), title="正在恢复安装前的文件和配置"))
-        self.run(lambda: self.service.preview_undo_install(transaction), preview, rescan=False, title="正在核对可撤销的安装")
+            Preview(self, tr("Undo last installation", "前回のインストールを取り消す"), plan, lambda: self.run(lambda: self.service.undo_install(transaction, plan["digest"]), lambda rows: Results(self, tr("Undo installation result", "インストールの取り消し結果"), rows), title=tr("Restoring pre-installation files and settings", "インストール前のファイルと設定を復元しています")))
+        self.run(lambda: self.service.preview_undo_install(transaction), preview, rescan=False, title=tr("Checking for an installation that can be undone", "取り消せるインストールを確認しています"))
 
     def show_paths(self):
         from installer.ui.settings_dialog import paths
@@ -523,7 +524,7 @@ class MainWindow(QMainWindow):
 
     def error(self, title, message):
         from installer.ui.dialogs import Preview
-        return Preview(self, title, {"问题": message})
+        return Preview(self, title, {tr("Issue", "問題"): message})
 
     def closeEvent(self, event):
         if self.busy:
@@ -537,7 +538,7 @@ class MainWindow(QMainWindow):
         try:
             self.settings.save({**self.settings.value, "layout": self.workspace.snapshot()})
         except Exception as exc:
-            self.error("布局未保存", str(exc))
+            self.error(tr("Layout was not saved", "レイアウトを保存できませんでした"), str(exc))
             event.ignore()
             return
         self.poll_timer.stop()

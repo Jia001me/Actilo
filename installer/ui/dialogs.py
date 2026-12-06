@@ -8,14 +8,15 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QButtonGroup, QDialog, QFileDialog, QFrame, QLineEdit, QPlainTextEdit, QScrollArea, QWidget, QSizePolicy, QLayout, QStyle
 
+from installer.i18n import tr
 from installer.models import IntegrationStatus
 from installer.ui.client_list import status_tone
 from installer.ui.controls import CheckBox
 from installer.ui.theme import Card, backdrop, button, column, label, notice, pill, row
 
-NAMES = {"install": "安装 Skill + MCP", "uninstall": "卸载 Skill + MCP", "repair": "智能修复", "verify": "验证 MCP 连接", "backup": "备份配置", "adopt": "接管外部接入", "upgrade": "升级已安装组件"}
-CLIENT_NAMES = {"claude": "Claude Code", "codex": "Codex 桌面端", "deepseek": "DeepSeek Harness", "opencode": "OpenCode", "gemini": "Gemini CLI", "zcode": "Zcode", "trae": "Trae"}
-PROBLEMS = {"INCOMPLETE_INTEGRATION": "接入不完整", "MANAGED_FILE_MODIFIED": "受管文件已修改", "MCP_ENTRY_MODIFIED": "MCP 配置与记录不一致", "RUNTIME_MISSING": "运行时缺失", "RUNTIME_HASH_MISMATCH": "运行时校验不一致", "LEGACY_RECEIPT": "旧版安装记录", "VERSION_DIFFERS": "接入版本不同", "CONFIG_OR_RECEIPT_INVALID": "配置或记录无效", "SCAN_FAILED": "状态读取失败"}
+NAMES = {"install": tr("Install Skill + MCP", "Skill + MCP をインストール"), "uninstall": tr("Uninstall Skill + MCP", "Skill + MCP をアンインストール"), "repair": tr("Smart repair", "スマート修復"), "verify": tr("Verify MCP connection", "MCP 接続を検証"), "backup": tr("Back up settings", "設定をバックアップ"), "adopt": tr("Adopt external integration", "外部連携を引き継ぐ"), "upgrade": tr("Upgrade installed components", "インストール済みのコンポーネントを更新")}
+CLIENT_NAMES = {"claude": "Claude Code", "codex": tr("Codex desktop", "Codex デスクトップ"), "deepseek": "DeepSeek Harness", "opencode": "OpenCode", "gemini": "Gemini CLI", "zcode": "Zcode", "trae": "Trae"}
+PROBLEMS = {"INCOMPLETE_INTEGRATION": tr("Incomplete integration", "連携が未完了です"), "MANAGED_FILE_MODIFIED": tr("Managed files were modified", "管理対象のファイルが変更されています"), "MCP_ENTRY_MODIFIED": tr("The MCP configuration differs from the receipt", "MCP 設定が連携記録と異なります"), "RUNTIME_MISSING": tr("Runtime missing", "ランタイムがありません"), "RUNTIME_HASH_MISMATCH": tr("Runtime verification mismatch", "ランタイムの検証結果が一致しません"), "LEGACY_RECEIPT": tr("Legacy receipt", "旧版の連携記録"), "VERSION_DIFFERS": tr("Integration version mismatch", "連携のバージョンが異なります"), "CONFIG_OR_RECEIPT_INVALID": tr("Invalid configuration or receipt", "設定または連携記録が無効です"), "SCAN_FAILED": tr("Could not read the state", "状態を読み取れませんでした")}
 
 
 class Detail(QDialog):
@@ -143,52 +144,52 @@ class Preview(Detail):
         content = self.scroll()
         if isinstance(plan, dict) and "targets" in plan and isinstance(plan["targets"], list):
             operation = plan["operation"]
-            summaries = {"install": "安装 Skill 与 MCP 连接", "upgrade": "更新 Skill、MCP 连接与共享服务", "repair": "修复 Skill、MCP 连接与服务", "uninstall": "移除本管理器安装的 Skill 与 MCP 连接", "adopt": "将现有接入纳入管理"}
+            summaries = {"install": tr("Install the Skill and MCP connection", "Skill と MCP 接続をインストール"), "upgrade": tr("Update the Skill, MCP connection and shared service", "Skill、MCP 接続、共有サービスを更新"), "repair": tr("Repair the Skill, MCP connection and service", "Skill、MCP 接続、サービスを修復"), "uninstall": tr("Remove the Skill and MCP connection installed by this manager", "この管理画面でインストールした Skill と MCP 接続を削除"), "adopt": tr("Manage the existing integration", "既存の連携を管理対象に追加")}
             _, group = card(content, tone="selected")
             group.addWidget(row(label(NAMES.get(operation, operation), "section"), None, pill("v" + plan["version"], "accent")))
-            group.addWidget(label(summaries.get(operation, NAMES.get(operation, operation)) + f" · {len(plan['targets'])} 个编程端", "caption", role="secondary", wrap=True))
+            group.addWidget(label(summaries.get(operation, NAMES.get(operation, operation)) + tr(" · Clients: {0}", " · {0} 件のクライアント", len(plan['targets'])), "caption", role="secondary", wrap=True))
             for target in plan["targets"]:
                 _, stack = card(content, spacing=8)
-                stack.addWidget(row(label(target["name"], "strong"), None, pill("待卸载" if operation == "uninstall" else "待更新" if operation == "upgrade" else "待处理", "warning" if operation == "uninstall" else "accent")))
-                disclosure(stack, "安装位置与文件清单", {"Skill 文件夹": target["skill"], "连接配置文件": target["config"], "操作前文件校验": target["fingerprints"]})
+                stack.addWidget(row(label(target["name"], "strong"), None, pill(tr("Will uninstall", "アンインストール予定") if operation == "uninstall" else tr("Will update", "更新予定") if operation == "upgrade" else tr("Pending", "処理待ち"), "warning" if operation == "uninstall" else "accent")))
+                disclosure(stack, tr("Install locations and files", "インストール先とファイル一覧"), {tr("Skill folder", "Skill フォルダー"): target["skill"], tr("Connection configuration file", "接続設定ファイル"): target["config"], tr("Pre-operation file check", "操作前のファイル確認"): target["fingerprints"]})
             if operation == "uninstall":
-                content.addWidget(label("其他软件仍在使用的共享服务会保留。", "caption", role="secondary", wrap=True))
-            disclosure(content, "共享服务与校验详情", {"服务程序": plan["runtime"], "共享服务保留规则": plan["runtime_retention"], "预览校验": plan["digest"]})
+                content.addWidget(label(tr("Shared services still used by other applications are kept.", "他のアプリで使用中の共有サービスは保持します。"), "caption", role="secondary", wrap=True))
+            disclosure(content, tr("Shared service and verification details", "共有サービスと検証の詳細"), {tr("Service executable", "サービスの実行ファイル"): plan["runtime"], tr("Shared service retention policy", "共有サービスの保持ルール"): plan["runtime_retention"], tr("Preview verification", "プレビューの検証"): plan["digest"]})
         elif isinstance(plan, dict) and plan.get("operation") == "restore_config":
             _, group = card(content, spacing=14)
             group.addWidget(label(CLIENT_NAMES.get(plan["target"], plan["target"]), "section"))
             before, after = QWidget(), QWidget()
-            fact(column(before, 0, 6), "当前 MCP 连接", "已配置" if plan["current_entry"] is not None else "未配置")
-            fact(column(after, 0, 6), "恢复后的 MCP 连接", "恢复为备份中的连接" if plan["restore_entry"] is not None else "移除 Actilo 连接", role="warning" if plan["restore_entry"] is None else "success")
+            fact(column(before, 0, 6), tr("Current MCP connection", "現在の MCP 接続"), tr("Configured", "設定済み") if plan["current_entry"] is not None else tr("Not configured", "未設定"))
+            fact(column(after, 0, 6), tr("MCP connection after restore", "復元後の MCP 接続"), tr("Restore the backed-up connection", "バックアップの接続を復元") if plan["restore_entry"] is not None else tr("Remove the Actilo connection", "Actilo の接続を削除"), role="warning" if plan["restore_entry"] is None else "success")
             arrow = label("→", "section", role="tertiary", selectable=False)
             group.addWidget(row(before, arrow, after, spacing=18))
-            group.addWidget(label("保留当前 Skill 和其他软件配置", "caption", role="secondary"))
-            path_field(content, "配置文件", plan["path"])
-            disclosure(content, "查看连接内容与备份编号", {"当前连接": plan["current_entry"] or "无", "恢复后的连接": plan["restore_entry"] or "无（移除此连接）", "备份编号": plan["id"]})
+            group.addWidget(label(tr("Keep the current Skill and other application settings", "現在の Skill と他のアプリの設定を保持します"), "caption", role="secondary"))
+            path_field(content, tr("Configuration file", "設定ファイル"), plan["path"])
+            disclosure(content, tr("Show connection details and backup ID", "接続の詳細とバックアップ ID を表示"), {tr("Current connection", "現在の接続"): plan["current_entry"] or tr("None", "なし"), tr("Restored connection", "復元後の接続"): plan["restore_entry"] or tr("None (remove this connection)", "なし (この接続を削除)"), tr("Backup ID", "バックアップ ID"): plan["id"]})
         elif isinstance(plan, dict) and plan.get("operation") == "undo_install":
-            content.addWidget(label("撤回这次安装，恢复安装前的文件与配置", "section", wrap=True))
+            content.addWidget(label(tr("Undo this installation and restore its original files and settings", "このインストールを取り消し、元のファイルと設定を復元"), "section", wrap=True))
             for key in plan["profiles"]:
                 _, stack = card(content, margin=16)
-                stack.addWidget(row(label(CLIENT_NAMES.get(key, key), "strong"), None, pill("将撤回", "warning")))
-            content.addWidget(label("本次安装的 Skill、MCP 连接和安装记录将撤回。", "caption", role="secondary", wrap=True))
+                stack.addWidget(row(label(CLIENT_NAMES.get(key, key), "strong"), None, pill(tr("Will undo", "取り消し予定"), "warning")))
+            content.addWidget(label(tr("This removes the Skill, MCP connection and receipt created by this installation.", "このインストールで追加した Skill、MCP 接続、連携記録を取り消します。"), "caption", role="secondary", wrap=True))
             if plan.get("conflicts"):
-                content.addWidget(notice("安装后部分内容已变化，无法完整撤销。原内容会保留。", "warning"))
-                disclosure(content, "查看变化的文件", plan["conflicts"])
-            disclosure(content, "查看撤销范围", plan["files"])
+                content.addWidget(notice(tr("Some items changed after installation. A complete undo is unavailable. Existing files will be kept.", "インストール後に一部の項目が変わりました。完全には取り消せません。既存のファイルは保持します。"), "warning"))
+                disclosure(content, tr("Show changed files", "変更されたファイルを表示"), plan["conflicts"])
+            disclosure(content, tr("Show undo scope", "取り消す範囲を表示"), plan["files"])
         elif isinstance(plan, dict):
             for name, value in plan.items():
                 if name in {"digest", "current_hash", "sha256"}:
                     continue
                 if isinstance(value, (dict, list)):
-                    disclosure(content, str(name) + " · 展开详情", value)
+                    disclosure(content, str(name) + tr(" · Show details", " · 詳細を表示"), value)
                 else:
                     fact(content, str(name), value)
         else:
             content.addWidget(label(str(plan), wrap=True))
         content.addStretch()
-        controls = [None, button("取消" if apply else "关闭", self.close)]
+        controls = [None, button(tr("Cancel", "キャンセル") if apply else tr("Close", "閉じる"), self.close)]
         if apply:
-            confirm = button("确认撤销" if isinstance(plan, dict) and plan.get("operation") == "undo_install" else "确认恢复" if isinstance(plan, dict) and plan.get("operation") == "restore_config" else "确认执行", lambda: (self.close(), apply()), primary=True)
+            confirm = button(tr("Confirm undo", "取り消しを確定") if isinstance(plan, dict) and plan.get("operation") == "undo_install" else tr("Confirm restore", "復元を確定") if isinstance(plan, dict) and plan.get("operation") == "restore_config" else tr("Confirm", "実行を確定"), lambda: (self.close(), apply()), primary=True)
             if isinstance(plan, dict) and plan.get("operation") == "undo_install" and plan.get("conflicts"):
                 confirm.setEnabled(False)
             controls.append(confirm)
@@ -197,18 +198,18 @@ class Preview(Detail):
 
 class StatusDialog(Detail):
     def __init__(self, owner):
-        super().__init__(owner, "安装状态", (800, 660))
+        super().__init__(owner, tr("Installation status", "インストール状態"), (800, 660))
         states = owner.selection.states
-        self.body.addWidget(label(f"已安装 {sum(s.receipt_valid for s in states.values())} / {len(states)}", "caption", role="secondary"))
+        self.body.addWidget(label(tr("Installed {0} / {1}", "インストール済み {0} / {1}", sum(s.receipt_valid for s in states.values()), len(states)), "caption", role="secondary"))
         content = self.scroll()
         for key, state in states.items():
             _, stack = card(content, margin=16, spacing=8)
             stack.addWidget(row(label(state.display_name, "strong"), None, pill(state.label, status_tone(state))))
             if state.problem_codes:
-                stack.addWidget(label("\n".join(PROBLEMS.get(code, "需检查：" + code) for code in state.problem_codes), "caption", role="warning", wrap=True))
-            disclosure(stack, "详情", {"安装": state.to_dict(), "连接": owner.service.health_results.get(key)})
+                stack.addWidget(label("\n".join(PROBLEMS.get(code, tr("Check required: ", "要確認: ") + code) for code in state.problem_codes), "caption", role="warning", wrap=True))
+            disclosure(stack, tr("Details", "詳細"), {tr("Installation", "インストール"): state.to_dict(), tr("Connection", "接続"): owner.service.health_results.get(key)})
         content.addStretch()
-        self.actions(None, button("关闭", self.close))
+        self.actions(None, button(tr("Close", "閉じる"), self.close))
 
 
 class Results(Detail):
@@ -218,16 +219,22 @@ class Results(Detail):
         for result in results:
             _, body = card(content, margin=16, spacing=10)
             key = result.get("id")
-            name = owner.selection.states[key].display_name if key in owner.selection.states else "操作结果"
-            outcome = "已撤销" if result.get("cancelled") else "已完成" if result.get("ok") else "未完成"
+            name = owner.selection.states[key].display_name if key in owner.selection.states else tr("Operation result", "操作結果")
+            outcome = tr("Undone", "取り消し済み") if result.get("cancelled") else tr("Complete", "完了") if result.get("ok") else tr("Incomplete", "未完了")
             body.addWidget(row(label(name, "strong"), None, pill(outcome, "neutral" if result.get("cancelled") else "success" if result.get("ok") else "error")))
-            fact(body, "结论", result.get("message") or ("操作已提交，状态已核对" if result.get("ok") else "请查看日志与诊断"))
+            fact(body, tr("Outcome", "結果"), result.get("message") or (tr("Operation committed and state verified", "操作を確定し、状態を確認しました") if result.get("ok") else tr("Check logs and diagnostics", "ログと診断を確認してください")))
             if "tool_count" in result:
-                fact(body, "真实连接核验", f"服务版本 {result.get('server_version') or '未知'} · {result['tool_count']} 个工具 · 会话 {result.get('session_status') or '未就绪'}")
-                fact(body, "验证时间", result["checked_at"])
-            disclosure(body, "展开技术详情", result)
+                fact(body, tr("Live connection check", "実際の接続確認"), tr(
+                    "Service {0} · Tools: {1} · Session {2}",
+                    "サービス {0} · ツール {1} 件 · セッション {2}",
+                    result.get('server_version') or tr("Unknown", "不明"),
+                    result['tool_count'],
+                    result.get('session_status') or tr("Not ready", "準備未完了"),
+                ))
+                fact(body, tr("Verified at", "確認日時"), result["checked_at"])
+            disclosure(body, tr("Show technical details", "技術情報を表示"), result)
         content.addStretch()
-        self.actions(None, button("关闭", self.close))
+        self.actions(None, button(tr("Close", "閉じる"), self.close))
 
 
 class Targets(Detail):
@@ -235,7 +242,7 @@ class Targets(Detail):
         self.operation, self.variables = operation, {}
         eligible = {key: state for key, state in owner.selection.states.items() if (state.status == IntegrationStatus.EXTERNAL if operation == "adopt" else state.receipt_valid if operation in {"uninstall", "repair", "verify", "upgrade"} else state.status != IntegrationStatus.UNKNOWN)}
         super().__init__(owner, NAMES[operation], (640, min(600, 230 + len(eligible) * 62)))
-        self.body.addWidget(label("选择要处理的编程端", "caption", role="secondary"))
+        self.body.addWidget(label(tr("Select clients to manage", "操作するクライアントを選択してください"), "caption", role="secondary"))
         body = self.scroll()
         body.setSpacing(6)
         for key, state in eligible.items():
@@ -253,11 +260,11 @@ class Targets(Detail):
             self.variables[key] = checkbox
             checkbox.toggled.connect(lambda _: self.next_button.setEnabled(any(item.isChecked() for item in self.variables.values())))
         if not eligible:
-            body.addWidget(label("暂无可处理的编程端", role="secondary"))
+            body.addWidget(label(tr("No eligible clients", "処理できるクライアントがありません"), role="secondary"))
         body.addStretch()
-        self.next_button = button("开始验证" if operation == "verify" else "创建备份" if operation == "backup" else "开始", self.preview, primary=True)
+        self.next_button = button(tr("Start verification", "検証を開始") if operation == "verify" else tr("Create backup", "バックアップを作成") if operation == "backup" else tr("Start", "開始"), self.preview, primary=True)
         self.next_button.setEnabled(False)
-        self.actions(None, button("取消", self.close), self.next_button)
+        self.actions(None, button(tr("Cancel", "キャンセル"), self.close), self.next_button)
 
     def preview(self):
         ids = [key for key, value in self.variables.items() if value.isChecked()]
@@ -274,27 +281,27 @@ class Targets(Detail):
                     except Exception as exc:
                         result = {"ok": False, "message": str(exc)}
                     results.append({"id": key, **result})
-                    owner.service.report(len(results) / len(ids), "目标连接检查已返回")
+                    owner.service.report(len(results) / len(ids), tr("Client connection check returned", "クライアントの接続確認結果を取得しました"))
                 return results
-            owner.run(verify, lambda results: Results(owner, "MCP 连接验证结果", results), rescan=False, title="等待真实 MCP 握手返回")
+            owner.run(verify, lambda results: Results(owner, tr("MCP connection results", "MCP 接続の検証結果"), results), rescan=False, title=tr("Waiting for the MCP handshake", "MCP ハンドシェイクを待っています"))
         elif operation == "backup":
-            owner.run(lambda: owner.service.backup(ids), lambda values: Preview(owner, "备份已创建", {"备份数量": len(values), "备份记录": values}), rescan=False, title="正在创建配置快照")
+            owner.run(lambda: owner.service.backup(ids), lambda values: Preview(owner, tr("Backup created", "バックアップを作成しました"), {tr("Backup count", "バックアップ数"): len(values), tr("Backup records", "バックアップの記録"): values}), rescan=False, title=tr("Creating configuration snapshots", "設定のスナップショットを作成しています"))
         else:
             def prepare():
                 if operation == "upgrade" and set(ids) != set(owner.service.upgrade_targets()):
-                    raise ValueError("请勾选全部受管接入，统一升级共享服务。")
+                    raise ValueError(tr("Select all managed integrations to upgrade the shared service together.", "共有サービスをまとめて更新するには、管理対象の連携をすべて選択してください。"))
                 return owner.service.preview(operation, ids)
-            owner.run(prepare, lambda plan: Preview(owner, NAMES[operation] + " · 操作预览", plan, lambda: owner.run(lambda: owner.service.apply_plan(operation, ids, plan["digest"]), lambda results: Results(owner, NAMES[operation] + "结果", results), title="正在" + NAMES[operation])), rescan=False, title="正在准备逐文件操作预览")
+            owner.run(prepare, lambda plan: Preview(owner, NAMES[operation] + tr(" · Preview", " · プレビュー"), plan, lambda: owner.run(lambda: owner.service.apply_plan(operation, ids, plan["digest"]), lambda results: Results(owner, NAMES[operation] + tr(" · Results", " · 結果"), results), title=tr("Running: ", "処理中: ") + NAMES[operation])), rescan=False, title=tr("Preparing a file-by-file preview", "ファイルごとのプレビューを準備しています"))
 
 
 class Diagnostics(Detail):
     def __init__(self, owner, report=False):
-        super().__init__(owner, "日志与诊断", (840, 640))
+        super().__init__(owner, tr("Logs and diagnostics", "ログと診断"), (840, 640))
         self.report_mode, self.value = report, None
         self.query = QLineEdit()
-        self.query.setPlaceholderText("搜索客户端、会话、错误码或日志内容")
-        self.history_button = button("历史日志", lambda: self.mode(False), compact=True, subtle=True)
-        self.report_button = button("错误报告预览", lambda: self.mode(True), compact=True, subtle=True)
+        self.query.setPlaceholderText(tr("Search clients, sessions, error codes or messages", "クライアント、セッション、エラーコード、ログを検索"))
+        self.history_button = button(tr("Log history", "ログ履歴"), lambda: self.mode(False), compact=True, subtle=True)
+        self.report_button = button(tr("Preview error report", "エラーレポートのプレビュー"), lambda: self.mode(True), compact=True, subtle=True)
         self.views = QButtonGroup(self)
         for control in (self.history_button, self.report_button):
             control.setCheckable(True)
@@ -303,7 +310,7 @@ class Diagnostics(Detail):
         self.summary = label("", "caption", role="secondary", wrap=True)
         self.body.addWidget(self.summary)
         self.box = text_box(self.body, "")
-        self.actions(button("复制已预览内容", self.copy, icon="copy"), None, button("关闭", self.close), button("导出已预览内容", self.export, primary=True))
+        self.actions(button(tr("Copy preview", "プレビューをコピー"), self.copy, icon="copy"), None, button(tr("Close", "閉じる"), self.close), button(tr("Export preview", "プレビューをエクスポート"), self.export, primary=True))
         self.search_timer = QTimer(self)
         self.search_timer.setSingleShot(True)
         self.search_timer.timeout.connect(self.refresh)
@@ -320,11 +327,11 @@ class Diagnostics(Detail):
         self.query.setEnabled(not self.report_mode)
         if self.report_mode:
             self.value = service.log.report(self.owner.selection.states, service.health_results)
-            self.summary.setText("错误报告 · 导出前可在此确认全部内容")
+            self.summary.setText(tr("Error report · Review its contents before exporting", "エラーレポート · エクスポート前に内容を確認できます"))
             self.box.setPlainText(json.dumps(self.value, ensure_ascii=False, indent=2))
         else:
             self.value = service.log.history(self.query.text())
-            self.summary.setText(f"{len(self.value)} 条事件")
+            self.summary.setText(tr("Events: {0}", "イベント {0} 件", len(self.value)))
             self.box.setPlainText("\n".join(f"{event['time_iso']}  {event['level']}  {event['message']}  {event.get('error_code') or ''}" for event in self.value))
 
     def copy(self):
@@ -332,12 +339,12 @@ class Diagnostics(Detail):
         QApplication.clipboard().setText(self.box.toPlainText())
 
     def export(self):
-        target, _ = QFileDialog.getSaveFileName(self, "导出已预览的脱敏内容", f"Actilo-report-{datetime.now():%Y%m%d-%H%M%S}.json", "JSON (*.json)")
+        target, _ = QFileDialog.getSaveFileName(self, tr("Export the redacted preview", "機密情報を除いた内容をエクスポート"), f"Actilo-report-{datetime.now():%Y%m%d-%H%M%S}.json", "JSON (*.json)")
         if target:
             from installer.backend import atomic_write
             from installer.storage import check_path
             try:
                 atomic_write(check_path(Path(target)), json.dumps(self.value, ensure_ascii=False, indent=2).encode("utf-8"))
-                self.summary.setText("已导出")
+                self.summary.setText(tr("Exported", "エクスポートしました"))
             except Exception as exc:
-                self.owner.error("导出失败", str(exc))
+                self.owner.error(tr("Export failed", "エクスポートできませんでした"), str(exc))
