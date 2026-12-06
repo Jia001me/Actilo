@@ -12,13 +12,25 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from claude_distribution import ROOT, VERSION, connect, core_files, digest, files, isolated_environment, write_json
+from claude_distribution import ROOT, TEMPLATES, VERSION, connect, core_files, digest, files, isolated_environment, write_json
 
 
-def check_inventory(root):
+DIRECTORY_CONFIG = {"type": "stdio", "command": "node",
+                    "args": ["${CLAUDE_PLUGIN_ROOT}/server/start.cjs"]}
+DIRECTORY_RUNTIME = ".actilo-runtime"
+
+
+def check_inventory(root, *, provisioned=False):
     expected = {name: sha for sha, name in (line.split("  ", 1) for line in
                 (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines())}
-    actual = {p.relative_to(root).as_posix(): digest(p) for p in files(root) if p != root / "SHA256SUMS"}
+    actual = {}
+    for p in files(root):
+        relative = p.relative_to(root)
+        if relative.name == "SHA256SUMS" and len(relative.parts) == 1:
+            continue
+        if provisioned and relative.parts[0] == DIRECTORY_RUNTIME:
+            continue
+        actual[relative.as_posix()] = digest(p)
     if actual != expected:
         raise ValueError(f"Integrity check failed: {[k for k in actual.keys() | expected.keys() if actual.get(k) != expected.get(k)][:10]}")
     return len(actual)
@@ -28,15 +40,41 @@ def launch_config(root, edition):
     desktop = edition == "desktop"
     manifest = json.loads((root / ("manifest.json" if desktop else ".claude-plugin/plugin.json")).read_text(encoding="utf-8"))
     config = manifest["server"]["mcp_config"] if desktop else manifest["mcpServers"]["actilo"]
-    variable = "${__dirname}" if desktop else "${CLAUDE_PLUGIN_ROOT}"
+    if config.get("env") or manifest.get("userConfig") or manifest.get("user_config"):
+        raise ValueError("Claude manifest unexpectedly configures the runtime environment")
+    if desktop:
+        if (config["command"] != "${__dirname}/runtime/Actilo.exe" or
+                config["args"] != ["--serve", "--profile", "ui-core"] or not (root / "runtime/Actilo.exe").is_file()):
+            raise ValueError("MCPB manifest does not bind its packaged executable")
+        variable = "${__dirname}"
+    else:
+        if config != DIRECTORY_CONFIG or not (root / "server/start.cjs").is_file():
+            raise ValueError("Directory manifest does not bind the bundled source launcher")
+        variable = "${CLAUDE_PLUGIN_ROOT}"
     args = [part.replace(variable, str(root)) for part in [config["command"], *config["args"]]]
-    exe = root / ("runtime/Actilo.exe" if desktop else "runtime/python.exe")
-    tail = (["--serve", "--profile", "ui-core"] if desktop else
-            ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/server/entry.py", "serve", "--profile", "ui-core"])
-    if (config["args"] != tail or Path(args[0]).resolve() != exe.resolve() or not exe.is_file() or
-            config.get("env") or manifest.get("userConfig") or manifest.get("user_config")):
-        raise ValueError("Manifest does not bind the local packaged runtime")
+    if not desktop:
+        node = shutil.which("node.exe")
+        if node is None:
+            raise RuntimeError("Windows x64 Node.js 22 or newer must be on PATH to test the Directory plugin")
+        args[0] = node
     return args, manifest
+
+
+def directory_environment(home):
+    env = isolated_environment(home)
+    node = shutil.which("node.exe")
+    if node is None:
+        raise RuntimeError("Windows x64 Node.js 22 or newer must be on PATH to test the Directory plugin")
+    env["PATH"] = os.pathsep.join((str(Path(node).parent), env["PATH"]))
+    return env
+
+
+def provision_directory(root, home):
+    # Exercise dependency installation without a preinstalled Python or uv on PATH.
+    env = directory_environment(home)
+    node = shutil.which("node.exe", path=env["PATH"])
+    subprocess.run([node, str(root / "install-runtime.cjs")], cwd=root, env=env, check=True, timeout=420)
+    return root / DIRECTORY_RUNTIME / digest(root / "RUNTIME.json")[:32]
 
 
 def data(response):
@@ -162,14 +200,16 @@ def check(root, edition, home, human):
     from actilo.desktop.coordination import desktop_lease
     from actilo.infrastructure.profiles import PROFILES
     from actilo.infrastructure.trust import TrustStore
-    count = check_inventory(root)
+    count = check_inventory(root, provisioned=edition == "directory")
     command, manifest = launch_config(root, edition)
     if edition == "directory":
         expected = {p.relative_to(ROOT / "src"): digest(p) for p in core_files()}
         actual = {p.relative_to(root / "server"): digest(p) for p in (root / "server/actilo").rglob("*.py")}
-        if actual != expected or digest(root / "server/entry.py") != digest(ROOT / "packaging/claude/entry.py"):
+        entries = {"server/entry.py": "entry.py", "server/runtime.cjs": "runtime.cjs",
+                   "server/start.cjs": "start.cjs", "install-runtime.cjs": "install-runtime.cjs"}
+        if actual != expected or any(digest(root / file) != digest(TEMPLATES / template) for file, template in entries.items()):
             raise ValueError("Directory source differs from the shared core or fixed entry")
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     # A synthetic full-access grant in the standalone store must not authorize the plugin.
     legacy_store = home / ".actilo/approvals"
     TrustStore(legacy_store).grant_automatic(operator="distribution-test", full_access=True)
@@ -193,7 +233,7 @@ def check(root, edition, home, human):
     worker.wait(8)
     assert before == {p.name: digest(p) for p in files(legacy_store)}
     assert not list(home.rglob(".actilo-user-id"))
-    assert count == check_inventory(root)
+    assert count == check_inventory(root, provisioned=edition == "directory")
     return {"version": VERSION, "edition": edition, "files_checked": count, "server": info,
             "tools": [t["name"] for t in tools], "standalone_grant_unchanged": True,
             "standalone_and_plugin_concurrent": True, "shared_desktop_lease_observed": True,
@@ -218,12 +258,22 @@ def main():
             shutil.copytree(args.package, root)
             edition = "directory"
         home = work / "profile 中文 日本語"
+        if edition == "directory":
+            check_inventory(root)
+            unprovisioned = subprocess.run(launch_config(root, edition)[0], cwd=root, env=isolated_environment(home),
+                                           input="", capture_output=True, text=True, timeout=30)
+            if unprovisioned.returncode == 0 or unprovisioned.stdout or "Run node install-runtime.cjs" not in unprovisioned.stderr:
+                raise RuntimeError(f"Missing dependencies did not fail cleanly: {unprovisioned.stderr}")
+            provision_directory(root, home)
         result = check(root, edition, home, args.human_review)
+        if edition == "directory":
+            result["explicit_install_with_node_and_system_path_only"] = True
+            result["unprovisioned_start_exits_without_mcp_output"] = True
         if args.claude_code:
             if edition != "directory":
                 parser.error("--claude-code checks a Directory plugin")
             cli = str(args.claude_code.resolve(strict=True))
-            env = isolated_environment(home)
+            env = directory_environment(home)
             env.update(CLAUDE_CONFIG_DIR=str(home / "claude-code"), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
                        DISABLE_AUTOUPDATER="1", NO_COLOR="1")
             def invoke(*args):
@@ -244,6 +294,8 @@ def main():
         with connect(launch_config(relocated, edition)[0], home) as client:
             status = data(client.call("Session", {"operation": "status"}))
             assert not status["full_access"] and Path(status["workspace_roots"][0]).parent == authority.parent
+        if not relocated.resolve().is_relative_to(work.resolve()):
+            raise ValueError("Relocated package escaped the test workspace")
         shutil.rmtree(relocated)
         assert all((authority / k).is_file() and digest(authority / k) == v for k, v in records.items())
         result["package_relocation_and_removal_preserved_authority"] = True

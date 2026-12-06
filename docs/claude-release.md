@@ -1,8 +1,36 @@
 # Actilo 1.3.920 的 Claude Windows 发行验证
 
+## Claude Directory 源码候选
+
+`actilo-claude` 分支的 `plugins/claude-directory` 提供同一套 **ui-core** 实现。源码、启动命令、审批、截图助手和工具声明一同进入提交。用户在 Windows x64 上用 Node.js 22 或更高版本，显式运行包内的 `node install-runtime.cjs`。安装器只请求 `RUNTIME.json` 与 `requirements.lock` 中来自 Python Software Foundation 和 PyPI 的固定第三方工件。在解压或安装前验证工件哈希，完成后原子启用该插件目录内的运行依赖。Microsoft app-local DLL 和 Wheel 许可索引随源文件交付。正常启动和 MCP 调用无需联网安装或升级，独立版的授权、配置和 MCPB 安装流程沿用原实现。
+
+在 Windows 标准用户环境中构建和复验时，从仓库根运行以下命令。验证程序在临时配置和受控的 PATH 中使用 Node.js 安装依赖，运行真实 stdio 和 Windows 测试。先安装构建依赖和 Node.js，在 `--claude-code` 后提供本机 Claude Code 的可执行文件路径。
+
+```powershell
+$env:UV_PROJECT_ENVIRONMENT = 'build/claude-venv'
+uv sync --locked --python 3.12.14 --group build --extra dev --extra installer --extra browser --extra capture
+$python = (Resolve-Path build/claude-venv/Scripts/python.exe).Path
+& $python scripts/build_claude_directory.py
+& $python scripts/check_claude_directory_size.py --ref HEAD --output dist/claude/directory-size.json
+& $python scripts/verify_claude_distribution.py plugins/claude-directory --claude-code $cli --output dist/claude/directory-windows-test.json
+```
+
+体积检查读取指定提交的完整 Git ZIP。验证门槛为插件单文件小于 5 MiB、整库 ZIP 小于 50 MiB、解包小于 256 MiB、文件和目录总数小于 10,000。验证工作区改动时先提交本地候选。Directory 对可执行依赖、不可直接追踪的启动命令和 256 KiB 以上非图片文件还有独立的人工审阅规则。`redist/msvcp140.dll` 是原始的 Microsoft 可再发行组件，保留完整签名与字节。[Claude 官方预检规则](https://claude.com/docs/plugins/pre-submission-checklist#repository-and-folder-layout)
+
+| 来源预检项目 | 当前候选的证据 |
+|---|---|
+| 单文件和整库体积 | 发布包保留可读 Actilo 源码和完整许可。四个 app-local DLL 保持原字节。第三方 Windows ABI 安装依赖从精确的锁定地址取得。以 `check_claude_directory_size.py` 和 Portal 来源验证分别确认。 |
+| 启动命令和启动时安装 | Manifest 使用 `node` 运行随包提供的 `server/start.cjs`。只有用户启动 `install-runtime.cjs` 时安装依赖。缺少依赖时启动会显示错误并退出。 |
+| 数据边界 | 安装与启动子进程均使用系统白名单。源码审批、工具授权、数据目录及遥测设置由同一套 Actilo 运行政策处理。 |
+| 分发资格 | 源码候选需要 Windows 上的本地 MCP 权限和 Directory Verified，以上更改可供 Anthropic 审阅。 |
+
+## 原自包含候选的历史记录
+
+以下是旧候选和 MCPB 的验证记录。Directory 历史结果对应当时的自包含版本。相应的旧构建命令在对应 Git 提交复现。
+
 本次使用 Windows 11 x64 的非提权交互会话。工作区起始 HEAD 为 `a7eb62167316b86ae338071a17939a162e95b5a9`。开始时有 163 项已有改动，按 Git 对象比对后，工作文件与扫描基线 `8500f0b9cfcd6e8d0cf23dfa7e419ae7da16c70e` 一致。原来的独立安装器、Manager、根插件以及 full profile 仍供原有集成使用。Directory 提交路径为 `plugins/claude-directory`。
 
-## 构建与复验
+### 原 Windows 自包含候选构建
 
 在 Windows x64 的普通用户桌面会话中，从仓库根运行以下 PowerShell 命令。构建机使用 Git、uv、Node 和 npm。测试账号可以使用单独的临时数据目录。打包器使用官方 MCPB CLI 2.1.2。
 
@@ -28,7 +56,7 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 
 两份产物均附带 Visual C++ 14.51.36247.0 的 x64 CRT 和 OpenMP。构建时校验来自 VS 2026 可再发行目录的四个 DLL，`PE-IMPORTS.json` 记录每个 EXE、DLL、PYD 的常规和延迟导入，许可原件和来源记录在 `THIRD_PARTY` 下。目录版移除了开发用的 PythonWin IDE、服务安装程序和 FastMCP 客户端配置命令，保留 Actilo 的 Windows 审批和截图实现。[Microsoft 可再发行组件清单](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution)
 
-## 单独 Windows 账号的复验
+### 原自包含产物的单独 Windows 账号复验
 
 把产物和 `scripts/Test-ClaudePackage.ps1` 复制到没有安装开发工具的 Windows x64 标准账号。以下命令仅使用系统 PowerShell 和产品自身的运行库。开发机上同样可以运行。无人值守测试用例只操作自己创建的原生测试窗口。
 
@@ -39,7 +67,7 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 
 要验证操作员亲自批准，在开发验证命令末尾添加 `--human-review`，在标记的窗口中核对测试动作，选择 **Approve once**。Claude Desktop 端需在专用测试配置中侧载 MCPB，打开空白记事本文档，在普通聊天中请求观察、输入临时短语并读回。记录客户端版本、会话类型、安装与更新结果。网页版 Chat 的 Directory 本地 MCP 支持范围以平台矩阵为准。[平台矩阵](https://claude.com/docs/plugins/platform-support)
 
-## 本地验证记录
+### 原自包含产物的验证记录
 
 | 验证 | 环境与结果 |
 |---|---|
@@ -55,7 +83,7 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 
 机器可读证据在 `dist/claude`。重点文件为 `mcpb-windows-test.json`、`desktop-client-acceptance.json`、`source-prototype-windows.json`、`directory-windows-test.json`、`standalone-interop.json`、`unit.xml` 和 `desktop-regression-uninterrupted.xml`。两份产物的共同源码提交为 `bfc5fc0d71f654142dbd6833da4de2676a3ff9e9`，Claude 发布分支为 `actilo-claude`。便携 ZIP 解压后的插件路径仍为 `plugins/claude-directory`，归档的 4,722 个文件已逐一与工作目录核对字节。
 
-## Directory 来源验证的大小限制
+### 原 Directory 来源验证的大小限制
 
 正式来源验证读取了正确的分支和目录。提交 `e046592` 的插件包含以下八个超过 5 MiB 的文件。
 
@@ -72,7 +100,7 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 
 同一提交用 `git archive --format=zip` 打包的整库为 98,321,774 字节（93.77 MiB），Git 文件内容合计 268,619,829 字节（约 256.18 MiB）。官方预检要求整库压缩归档小于 50 MiB、解包小于 256 MiB，且插件单文件小于 5 MiB。超过这些限额会在人工审阅之前停止。组织 Verified 是本地 MCP 的另一个发布条件。Windows 自包含产物仍可用于本地安装和功能测试。Directory 版需要 Anthropic 接受符合限额的依赖交付方式，才能进入后续扫描。[官方预检的硬性限制](https://claude.com/docs/plugins/pre-submission-checklist#repository-and-folder-layout)
 
-## 截图 finding 对照
+### 原截图 finding 对照
 
 原截图显示 3 项阻断、10 项标为将被拒绝的发现、6 项警告，并附若干信息项。下表按当时显示的类别记录。折叠条目的具体路径和行号需从 Portal 展开保存。下表列出的源码位置来自本次本地审计。
 
@@ -96,5 +124,5 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 ## 后台最小清单
 
 1. 在 Developer Portal 的 Submissions 核对组织。需要资格时，打开 **Help and appeals → Request verified**，按页面提交付费计划和已证明域名。组织资格由 Anthropic 人工决定。[组织资格](https://claude.com/docs/directory/publish)
-2. 来源使用 `Jia001me/Actilo`、`plugins/claude-directory` 和 `actilo-claude` 三个字段。候选部件满足大小限制后再运行验证。调试期关闭自动发布。若当前条目仍为草稿就修改路径，已提交的条目按官方流程另建正确路径的条目。[提交和验证](https://claude.com/docs/plugins/submit)
-3. 对新提交执行 **Re-validate**，保存展开后的 finding 和安全扫描结果。提交目录中的 `SOURCE.json`、`PE-IMPORTS.json`、依赖哈希和许可供人工审核。确认审核及发布状态后再公开。
+2. 来源使用 `Jia001me/Actilo`、`plugins/claude-directory` 和 `actilo-claude` 三个字段。以最新提交重新运行来源验证。调试期关闭自动发布。若当前条目仍为草稿就修改路径，已提交的条目按官方流程另建正确路径的条目。[提交和验证](https://claude.com/docs/plugins/submit)
+3. 对新提交执行 **Re-validate**，保存展开后的 finding 和安全扫描结果。将 `SOURCE.json`、`RUNTIME.json`、`requirements.lock`、`PE-IMPORTS.json` 和第三方许可供人工审核。确认审核及发布状态后再公开。

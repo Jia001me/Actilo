@@ -178,5 +178,6 @@ experiment
 reports/
 *-tests.xml
 
-# The Directory release contains its complete, reviewed Windows runtime, including win32/lib.
+# The explicitly provisioned Directory runtime belongs to the local installation.
 !plugins/claude-directory/**
+plugins/claude-directory/.actilo-runtime/

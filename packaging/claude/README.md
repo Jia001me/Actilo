@@ -1,11 +1,23 @@
 # Actilo for Windows
 
-Actilo lets Claude Code on a local Windows x64 desktop read controls, request your permission to act, and check what changed. Run Claude as a standard Windows user in an interactive session. The plugin starts its bundled CPython interpreter and loads the Actilo source in this folder. Its twelve ui-core tools communicate with the client over stdio. Python, uv, a separate Actilo installation and API keys are unnecessary on the target machine.
+Actilo lets Claude control a local Windows x64 desktop in Claude Code. It reads controls, opens a Windows approval window for protected actions and verifies results independently. Its twelve ui-core tools use stdio. Use Claude as a standard Windows user in an interactive desktop session.
 
-Ask Claude to observe a disposable document, enter a phrase and verify the resulting text. Use the marked local review window to inspect the exact action. An approval authorizes a single matching operation. Close the window or choose Deny to refuse. Move the pointer to take over during a monitored pointer gesture, or cancel the session to stop cooperative work. App can launch a program under your account. Authorize only the requested application and action.
+## Install the Windows dependencies
 
-The package includes the Windows capture helper, UI Automation, Windows Graphics Capture and PrintWindow. Windows can restrict capture of protected or elevated windows. This release ships without an OCR engine. Results, including screenshot pixels, may be sent to Claude by the host.
+Install [64-bit Node.js 22 or newer](https://nodejs.org/en/download) and make sure the Claude process can find `node` on PATH. Run the following from the installed plugin folder, or from this folder before loading it with Claude Code's `--plugin-dir` option. You need a writable plugin folder and network access for this explicit setup step.
 
-Use the separate MCPB desktop extension for local extension support in ordinary Claude Desktop chats. Directory local MCP availability in Cowork depends on the individual session running locally with access to Windows. The plugin has no remote endpoint.
+```powershell
+node .\install-runtime.cjs
+```
 
-The source, interpreter origin, exact dependency artifacts, third-party notices and file checksums accompany this release. The runtime performs no dependency installation or self-update. The host installs new plugin releases. See PRIVACY.md and SECURITY.md for storage and permission details.
+Setup fetches the exact PSF CPython archive and uv installation wheel in `RUNTIME.json`, plus the exact Windows wheels from PyPI in `requirements.lock`. It verifies SHA-256 hashes, includes the required Microsoft app-local DLLs and installs the dependencies into `.actilo-runtime` in this plugin folder. Prepare each newly installed copy before launching it. The setup step needs no preinstalled Python, uv, Actilo or API key. It does not edit PATH, machine runtimes, approval grants, or Claude settings.
+
+Claude runs the included `server/start.cjs`, which invokes that isolated interpreter on the included `server/entry.py`. Each approval and capture helper uses the same interpreter and source. Launch and tool calls do not install or update dependencies. The source, exact dependencies, native imports, notices and file checksums accompany this release.
+
+## Use Actilo
+
+Ask Claude to observe a disposable document, enter a phrase and read the result back. Use the marked local review window to inspect the exact action. An approval authorizes a single matching operation. Close the review window or choose Deny to refuse. Move the pointer to take over during a monitored pointer gesture, or cancel the session to stop cooperative work. App can launch a program under your account. Authorize only the requested application and action.
+
+Actilo uses Windows UI Automation, Windows Graphics Capture and PrintWindow. Windows can restrict capture of protected or elevated windows. This edition ships without an OCR engine. The host may send results, including screenshot pixels, to Claude. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
+
+Use the separate MCPB desktop extension for local extension support in ordinary Claude Desktop chats. Directory local MCP availability in Cowork depends on the session running locally with access to Windows and the prepared runtime. Actilo has no remote endpoint.

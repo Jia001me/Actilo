@@ -1,8 +1,12 @@
-"""Executed by the plugin's isolated Windows CPython; its ._pth binds the package paths."""
+"""Run the bundled source with the isolated Windows interpreter, including for helpers."""
 
 import sys
-import pywin32_bootstrap  # noqa: F401 -- the wheel's documented DLL registration, without running .pth files
-from actilo.claude_runtime import run
+from pathlib import Path
 
 if __name__ == "__main__":
+    import pywin32_bootstrap  # noqa: F401 -- register the wheel's native DLL directories
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from actilo.claude_runtime import run
+
     run("directory", sys.argv[1:])

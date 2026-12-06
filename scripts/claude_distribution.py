@@ -41,7 +41,7 @@ def install_vc_runtime(directory):
         shutil.copyfile(dll, directory / name)
 
 
-def native_inventory(root, dll_dir):
+def native_inventory(root, dll_dir, *, runtime=None):
     """Record PE normal/delayed imports; a developer machine's VC install cannot satisfy this check."""
     import pefile
     vendor = TEMPLATES / "third-party"
@@ -49,7 +49,8 @@ def native_inventory(root, dll_dir):
     for name, fingerprint in record["files"].items():
         if digest(dll_dir / name) != fingerprint:
             raise ValueError(f"App-local VC dependency is missing or stale: {name}")
-    native = [p for p in files(root / "runtime") if p.suffix.lower() in {".pyd", ".exe", ".dll"}]
+    runtime = runtime if runtime is not None else root / "runtime"
+    native = [p for p in files(runtime) if p.suffix.lower() in {".pyd", ".exe", ".dll"}]
     bundled = {p.name.lower() for p in native}
     system32 = Path(os.environ["SystemRoot"]) / "System32"
     windows, images = set(), {}
@@ -64,7 +65,7 @@ def native_inventory(root, dll_dir):
                 if re.match(r"(?:vcruntime|msvcp|vcomp|mfc|concrt)14", name) or not (system32 / name).is_file():
                     raise ValueError(f"Unprovided native dependency: {path.name} -> {name}")
                 windows.add(name)
-            images[path.relative_to(root).as_posix()] = sorted(imports)
+            images[(Path("runtime") / path.relative_to(runtime)).as_posix()] = sorted(imports)
     write_json(root / "PE-IMPORTS.json", {"images": images, "windows_system32_imports": sorted(windows)})
     notices = root / "THIRD_PARTY"
     notices.mkdir(exist_ok=True)
@@ -130,10 +131,11 @@ def provenance():
             "uv_lock_sha256": digest(ROOT / "uv.lock")}
 
 
-def inventory(root):
+def inventory(root, *, exclude=()):
     target = root / "SHA256SUMS"
     target.write_text("".join(f"{digest(path)}  {path.relative_to(root).as_posix()}\n"
-                              for path in files(root) if path != target), encoding="utf-8", newline="\n")
+                              for path in files(root) if path != target and path.relative_to(root).parts[0] not in exclude),
+                      encoding="utf-8", newline="\n")
 
 
 def isolated_environment(home):

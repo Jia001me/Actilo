@@ -1,4 +1,4 @@
-# A clean Windows x64 account needs only this script and the generated artifact.
+# Smoke-test a Windows x64 package. The Directory test also needs Node.js and network for explicit setup.
 [CmdletBinding(DefaultParameterSetName='MCPB')]
 param(
     [Parameter(Mandatory, ParameterSetName='MCPB')][string]$Mcpb,
@@ -38,10 +38,19 @@ try {
         $arguments = '--serve --profile ui-core'
         $declared = $manifest.tools
     } else {
-        $package = (Resolve-Path -LiteralPath $Directory).Path
-        $exe = Join-Path $package 'runtime/python.exe'
-        $arguments = '-I -B "' + (Join-Path $package 'server/entry.py') + '" serve --profile ui-core'
+        $source = (Resolve-Path -LiteralPath $Directory).Path
+        $package = Join-Path $testRoot 'unpacked plugin'
+        Copy-Item -LiteralPath $source -Destination $package -Recurse
+        if (Test-Path -LiteralPath (Join-Path $package '.actilo-runtime')) {
+            throw 'Pass the original Directory artifact without provisioned dependencies'
+        }
+        $exe = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source
+        $arguments = '"' + (Join-Path $package 'server/start.cjs') + '"'
         $manifest = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $package '.claude-plugin/plugin.json') | ConvertFrom-Json
+        if ($manifest.mcpServers.actilo.command -ne 'node' -or
+            ($manifest.mcpServers.actilo.args -join ' ') -cne '${CLAUDE_PLUGIN_ROOT}/server/start.cjs') {
+            throw 'Unexpected Directory launch configuration'
+        }
         $declared = $manifest.metadata.tools
     }
     $start = New-Object Diagnostics.ProcessStartInfo
@@ -65,6 +74,26 @@ try {
     $start.EnvironmentVariables['APPDATA'] = Join-Path $fixtureHome 'Roaming'
     $start.EnvironmentVariables['TEMP'] = $fixtureHome
     $start.EnvironmentVariables['TMP'] = $fixtureHome
+    if ($PSCmdlet.ParameterSetName -eq 'Directory') {
+        $start.Arguments = '"' + (Join-Path $package 'install-runtime.cjs') + '"'
+        $start.RedirectStandardInput = $false
+        $start.RedirectStandardOutput = $false
+        $start.RedirectStandardError = $false
+        $installer = [Diagnostics.Process]::Start($start)
+        try {
+            if (-not $installer.WaitForExit(420000)) {
+                $installer.Kill()
+                throw 'Directory dependency installation timed out'
+            }
+            if ($installer.ExitCode -ne 0) { throw 'Directory dependency installation failed' }
+        } finally {
+            $installer.Dispose()
+        }
+        $start.Arguments = $arguments
+        $start.RedirectStandardInput = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+    }
     $proc = [Diagnostics.Process]::Start($start)
     $errors = $proc.StandardError.ReadToEndAsync()
     Send-Request @{id=1; method='initialize'; params=@{protocolVersion='2025-11-25'; capabilities=@{}; clientInfo=@{name='windows-package-test';version='1'}}}
