@@ -33,6 +33,7 @@ on:
       - 'tests/test_actilo_migration.py'
       - 'tests/test_generation_migration.py'
       - 'tests/test_legacy_installer_smoke.py'
+      - 'tests/test_installer_ui.py'
       - 'pyproject.toml'
       - 'uv.lock'
       - '.github/workflows/setup.yml'

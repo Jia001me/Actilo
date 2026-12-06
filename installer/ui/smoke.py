@@ -242,7 +242,8 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 initial = {key: panel.geometry() for key, panel in panels.items()}
                 space = window.workspace
                 targets = [(panel.heading, panel.heading.rect().center()) for panel in panels.values()]
-                targets.extend([(space, QPoint(panels["targets"].geometry().right() + 6, 180)), (space, QPoint(panels["maintenance"].geometry().center().x(), panels["actions"].y() - 6))])
+                targets.extend([(space, QPoint(panels["targets"].geometry().right() + 6, 180)),
+                                (window.footer_host, QPoint(panels["actions"].geometry().center().x(), 0))])
                 for delta in (QPoint(-160, 0), QPoint(160, 0), QPoint(0, -160), QPoint(0, 160)):
                     for target_widget, start in targets:
                         end = start + delta
@@ -250,7 +251,11 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                         app.sendEvent(target_widget, QMouseEvent(QEvent.Type.MouseMove, end, target_widget.mapToGlobal(end), Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
                         QTest.mouseRelease(target_widget, Qt.MouseButton.LeftButton, pos=end)
                     require(all(panel.geometry() == initial[key] and panel.isVisible() for key, panel in panels.items()), "Fixed panels moved after directional drag")
-                require(panels["targets"].y() == panels["maintenance"].y() and panels["actions"].x() == panels["maintenance"].x(), "Fixed layout placement changed")
+                left, right, actions = (panels[key].mapTo(window, QPoint()) for key in ("targets", "maintenance", "actions"))
+                if space.compact:
+                    require(left.y() < right.y() and actions.x() == left.x(), "Stacked layout placement changed")
+                else:
+                    require(left.y() == right.y() and actions.x() == right.x(), "Fixed layout placement changed")
                 verified_steps.append("all_four_direction_drags_on_titles_and_borders_leave_panels_fixed")
                 take()
             elif case == "navigation":

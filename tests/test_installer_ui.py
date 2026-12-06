@@ -6,7 +6,7 @@ import threading
 import time
 
 import pytest
-from PySide6.QtCore import Qt, QPoint, QPointF, QEvent, QUrl
+from PySide6.QtCore import Qt, QPoint, QPointF, QEvent, QRect, QUrl
 from PySide6.QtGui import QAccessible, QWheelEvent, QColor, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPlainTextEdit, QProgressBar, QPushButton
@@ -365,10 +365,14 @@ def test_fixed_panels_ignore_title_and_boundary_drags_and_old_layout(window, del
     original_size = window.size()
     window.resize(1000, 680)
     QTest.qWait(30)
-    left, right, actions = (space.panels[key].geometry() for key in ("targets", "maintenance", "actions"))
-    assert left.top() == right.top() and left.bottom() == actions.bottom()
+    left, right, actions = (
+        QRect(panel.mapTo(window, QPoint()), panel.size())
+        for panel in (space.panels[key] for key in ("targets", "maintenance", "actions"))
+    )
+    assert left.top() == right.top() and left.bottom() == right.bottom()
     assert left.right() < right.left() and actions.left() == right.left()
     assert right.bottom() < actions.top()
+    assert window.rect().contains(actions)
     assert actions.height() <= 140 and actions.height() >= window.install_button.height()
     window.resize(original_size)
 
