@@ -24,6 +24,7 @@ jobs:
   release:
     name: Build and create GitHub Release
     needs: [tests, windows_setup]
+    if: needs.windows_setup.outputs.already_published != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -66,6 +67,8 @@ jobs:
     name: Reuse the verified Windows build for this commit
     needs: tests
     runs-on: ubuntu-latest
+    outputs:
+      already_published: ${{ steps.verified.outputs.already_published }}
     permissions:
       contents: read
       actions: read
@@ -79,6 +82,7 @@ jobs:
         run: |
           python - <<'PY'
           import json, os, re, time, urllib.request
+          from urllib.error import HTTPError
           from urllib.parse import quote
           base = "https://api.github.com/repos/" + os.environ["REPOSITORY"]
           def read(path):
@@ -96,6 +100,17 @@ jobs:
           if target["type"] != "commit":
               raise SystemExit("Release tag does not resolve to a commit")
           source_sha = target["sha"]
+          try:
+              published = read("/releases/tags/" + quote(tag, safe=""))
+          except HTTPError as error:
+              if error.code != 404:
+                  raise
+          else:
+              if not published["draft"]:
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      output.write("already_published=true\n")
+                  print("Release was already published: " + published["html_url"])
+                  raise SystemExit(0)
           for attempt in range(60):
               runs = read("/actions/workflows/setup.yml/runs?head_sha=" + source_sha + "&status=completed&per_page=100")["workflow_runs"]
               for run in runs:
@@ -111,6 +126,7 @@ jobs:
           raise SystemExit("No successful Windows installation/portable/UI acceptance exists for this exact commit; release has not been published.")
           PY
       - name: Download the accepted Windows assets
+        if: steps.verified.outputs.already_published != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: actilo-setup
@@ -118,6 +134,7 @@ jobs:
           github-token: ${{ github.token }}
           path: dist/setup
       - name: Pass the same accepted bytes to release verification
+        if: steps.verified.outputs.already_published != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: actilo-setup
