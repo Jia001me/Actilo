@@ -39,7 +39,8 @@ def probe() -> dict:
     identity = package_identity()
     winrt_ocr = all(_installed(name) for name in ("winrt.windows.media.ocr", "winrt.windows.graphics.imaging",
                     "winrt.windows.storage.streams", "winrt.windows.globalization"))
-    executable = shutil.which("tesseract")
+    from actilo import claude_runtime
+    executable = None if claude_runtime.edition else shutil.which("tesseract")
     languages, languages_checked = [], False
     if executable:
         try:

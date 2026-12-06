@@ -80,5 +80,8 @@ def portable_data_directory(executable: Path | None = None, *, frozen: bool | No
 
 
 def configuration_directory() -> Path:
+    from actilo import claude_runtime
+    if claude_runtime.edition:
+        return claude_runtime.data_root() / claude_runtime.edition / "config"
     data = portable_data_directory()
     return data / "config" if data is not None else Path.home() / CONFIG_DIRNAME

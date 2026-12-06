@@ -165,6 +165,15 @@ class ApprovalStore:
                 continue
         return sorted(rows, key=lambda row: row["expires_at"])
 
+    def cancel_session(self, session_id: str) -> None:
+        """Retire pending and approved one-use requests when their session is cancelled."""
+        if self.directory.is_dir():
+            with self._exclusive():
+                for record in self.pending():
+                    if record["session_id"] == session_id:
+                        path = self._path(record["request_id"])
+                        path.rename(path.with_suffix(".rejected"))
+
     def dismiss_automatic(self) -> int:
         """Retire stale sheets covered by a newly saved local automatic preference.
 

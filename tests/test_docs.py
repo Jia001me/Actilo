@@ -95,11 +95,15 @@ def test_user_documents_have_the_expected_locales_and_paths():
         str(p.relative_to(ROOT)).replace("\\", "/")
         for p in ROOT.rglob("*.md")
         if p != ROOT / "design-qa.md"  # Local visual review is a working artifact.
-        # Optional developer-local skills and build output are not product docs.
+        # The generated Directory runtime also contains upstream dependency READMEs.
+        if not p.is_relative_to(ROOT / "plugins/claude-directory")
         if not any(part.startswith(".venv") or part in _NON_DOCUMENT_DIRS for part in p.parts)
     )
     assert markdown == [
         "CHANGELOG.ja.md", "CHANGELOG.md", "LICENSE.md", "README.ja.md", "README.md",
+        "docs/claude-release.md",
+        "packaging/claude/DESKTOP.md", "packaging/claude/PRIVACY.md", "packaging/claude/README.md",
+        "packaging/claude/SECURITY.md", "packaging/claude/SKILL.md",
         "skills/actilo/SKILL.md", "skills/actilo/references/advanced.ja.md", "skills/actilo/references/advanced.md",
     ]
 

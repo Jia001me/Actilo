@@ -63,6 +63,12 @@ The portable package uses `Actilo.portable.json` to locate its adjacent data dir
 
 ## Claude Code plugin
 
+For the self-contained Windows x64 Directory edition, use the local plugin in
+`plugins/claude-directory`. It includes CPython, native libraries and its own human review window.
+For ordinary Claude Desktop chats, install the Windows MCPB from your local release build.
+Both use the same ui-core service and keep approvals in separate per-user stores.
+The following instructions apply to the original standalone integration at the repository root.
+
 The plugin uses a local installation of Actilo on Windows. It exposes the `ui-core` profile over stdio and uses the packaged executable you select. It supplies the Actilo skill and opens no inbound network port. Run Claude Code under your ordinary Windows user account.
 
 1. Install Actilo, or extract the portable package completely. For plugin use, keep only one Actilo integration in Claude Code. If you previously installed Actilo into Claude Code through the manager, remove that integration from the manager first.

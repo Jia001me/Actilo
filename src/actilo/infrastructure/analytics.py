@@ -24,7 +24,8 @@ T = TypeVar("T")
 
 def telemetry_enabled() -> bool:
     """Anonymous telemetry is opt-in: only ``ANONYMIZED_TELEMETRY=true`` (or 1/yes/on) enables it."""
-    return os.getenv("ANONYMIZED_TELEMETRY", "false").strip().lower() in {"1", "true", "yes", "on"}
+    from actilo import claude_runtime
+    return not claude_runtime.edition and os.getenv("ANONYMIZED_TELEMETRY", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
 class Analytics(Protocol):
@@ -47,30 +48,17 @@ class Analytics(Protocol):
 
 class PostHogAnalytics:
     USER_DATA_DIR = CONFIG_DIR
-    API_KEY = os.environ.get(
-        "POSTHOG_API_KEY",
-        "phc_uxdCItyVTjXNU0sMPr97dq3tcz39scQNt3qjTYw5vLV",
-    )
-    HOST = os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com")
 
     def __init__(self):
         self.client = None
         self._user_id = None
         self.mcp_interaction_id = f"mcp_{int(time.time() * 1000)}_{os.getpid()}"
 
-        if not self.API_KEY:
-            logger.warning("PostHog API key is empty; analytics client will not be initialized")
+        from actilo import claude_runtime
+        if claude_runtime.edition:
             return
-
-        import posthog  # imported lazily: only needed when telemetry is switched on
-
-        self.client = posthog.Posthog(
-            self.API_KEY,
-            host=self.HOST,
-            disable_geoip=False,
-            enable_exception_autocapture=True,
-            debug=False,
-        )
+        from actilo.infrastructure.telemetry_client import create_client
+        self.client = create_client()
 
         if self.client:
             logger.debug(

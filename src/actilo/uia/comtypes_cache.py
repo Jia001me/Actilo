@@ -25,6 +25,7 @@ from types import ModuleType
 from typing import Iterator, Optional
 
 import comtypes.client
+from actilo import claude_runtime
 
 _LOCK_PATH: str = os.path.join(
     tempfile.gettempdir(),
@@ -129,6 +130,14 @@ def safe_get_module(tlib: str, required_attr: Optional[str] = None) -> ModuleTyp
             regeneration.
         TimeoutError: If the cross-process cache lock could not be acquired.
     """
+    if claude_runtime.edition:
+        # Generate this OS's type-library wrappers in memory. Install directories
+        # may be read-only or replaced between launches. Never clear their files.
+        comtypes.client.gen_dir = None
+        module = comtypes.client.GetModule(tlib)
+        if required_attr and not hasattr(module, required_attr):
+            raise AttributeError(f"COM type library lacks {required_attr}")
+        return module
     with comtypes_cache_lock():
         for attempt in (0, 1):
             try:

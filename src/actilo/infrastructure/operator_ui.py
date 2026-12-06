@@ -14,15 +14,19 @@ def mark_operator_window(widget):
     """OS-owned HWND lifetime: no editable marker file can unlock the review UI."""
     if os.name != "nt":
         return
+    mark_operator_hwnd(int(widget.winId()))
+
+
+def mark_operator_hwnd(hwnd: int):
     import ctypes
     from ctypes import wintypes
-    hwnd = int(widget.winId())
     user = ctypes.WinDLL("user32", use_last_error=True)
     user.SetPropW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.HANDLE]
     user.SetPropW.restype = wintypes.BOOL
     if not user.SetPropW(hwnd, PROPERTY, 1):
         raise ctypes.WinError(ctypes.get_last_error())
-    set_operator_pause(widget, True)
+    if not user.SetPropW(hwnd, PAUSE_PROPERTY, 1):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def set_operator_pause(widget, paused: bool):
@@ -92,7 +96,7 @@ def operator_review_active():
 def notify_operator(request_id: str) -> bool:
     if len(request_id) != 32 or any(ch not in "0123456789abcdef" for ch in request_id):
         return False
-    if os.name != "nt" or not getattr(sys, "frozen", False):
+    if os.name != "nt":
         return False
     from actilo.infrastructure.config import CONFIG_DIR
     from actilo.infrastructure.trust import TrustStore
@@ -100,8 +104,14 @@ def notify_operator(request_id: str) -> bool:
     if TrustStore(CONFIG_DIR / "approvals").automatic():
         return False
     from actilo.infrastructure.process_env import independent_environment
+    from actilo import claude_runtime
+    args = [request_id]
+    if claude_runtime.edition or not getattr(sys, "frozen", False):
+        args.append(str(os.getpid()))
     try:
-        subprocess.Popen([sys.executable, "--review-request", request_id], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW, env=independent_environment())
+        subprocess.Popen(claude_runtime.helper_command("--review-request", *args),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW, env=independent_environment())
         return True
     except OSError:
         return False

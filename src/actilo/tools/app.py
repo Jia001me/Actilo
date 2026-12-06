@@ -42,6 +42,7 @@ def _launch_executable(
     cwd: str | None,
 ) -> str:
     from actilo.infrastructure.execution_security import require_standard
+    from actilo import claude_runtime
     from actilo.terminal import reject_elevation
     require_standard()
     resolved_executable = _resolve_executable(executable)
@@ -53,6 +54,7 @@ def _launch_executable(
         [str(resolved_executable), *resolved_args],
         cwd=str(resolved_cwd) if resolved_cwd is not None else None,
         shell=False,
+        env=claude_runtime.windows_environment() if claude_runtime.edition else None,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

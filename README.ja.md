@@ -63,6 +63,11 @@ Fluent デザインの管理画面に、対応クライアントと連携の状�
 
 ## Claude Code プラグイン
 
+Windows x64 向けの Directory 版は `plugins/claude-directory` にあります。CPython、ネイティブライブラリ、
+承認画面を同梱しています。Claude Desktop の通常のチャットでは、ローカルでビルドした Windows 用 MCPB を
+インストールしてください。両方が同じ ui-core を使用し、承認は製品ごとに保存します。
+以下はリポジトリ直下の従来の単体版連携を利用する場合の手順です。
+
 このプラグインは Windows 上の Actilo を使用します。指定した実行ファイルから `ui-core` プロファイルを stdio で起動し、Actilo の Skill を追加します。受信用のネットワークポートは開きません。通常の Windows ユーザーとして Claude Code を起動してください。
 
 1. Actilo をインストールするか、ポータブル版をすべて展開します。Claude Code で使う Actilo の連携は 1 つにします。管理画面で Claude Code に接続済みの場合は、プラグインを使う前にその連携を解除します。

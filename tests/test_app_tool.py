@@ -80,6 +80,7 @@ def test_launch_executable_preserves_argv_and_uses_no_shell(
             ],
             "cwd": str(cwd.resolve()),
             "shell": False,
+            "env": None,
             "stdin": app.subprocess.DEVNULL,
             "stdout": app.subprocess.DEVNULL,
             "stderr": app.subprocess.DEVNULL,

@@ -68,6 +68,17 @@ class PolicyGate:
         # are operator-owned data even if the workspace is configured broadly.
         local = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
         self.protected.extend((local / name).resolve() for name in (CURRENT.data_dirname, LEGACY.data_dirname))
+        from actilo import claude_runtime
+        self.edition_storage = [claude_runtime.data_root().resolve()]
+        self.protected.append((Path.home() / CONFIG_DIRNAME).resolve())
+        if claude_runtime.edition:
+            # Both product stores and the running package are operator-owned.
+            import sys
+            package = (Path(sys.executable).parent.parent if getattr(sys, "frozen", False)
+                       else Path(claude_runtime.__file__).resolve().parents[2])
+            self.edition_storage.append(package)
+            self.workspace_storage.add(claude_runtime.data_root().resolve())
+            return
         try:
             manager = json.loads((CONFIG_DIR / "manager.json").read_text(encoding="utf-8"))
             if isinstance(manager, dict) and isinstance(manager.get("data_dir"), str) and Path(manager["data_dir"]).is_absolute():
@@ -103,7 +114,7 @@ class PolicyGate:
         if not full and not any(path.is_relative_to(root) for root in self.roots):
             raise PolicyBlocked("Path lies outside the operator-configured workspace")
         # The dedicated workspace is the sole allowed subtree inside CONFIG_DIR.
-        for protected in ([self.approvals.directory] if full else self.protected):
+        for protected in self.edition_storage + ([self.approvals.directory] if full else self.protected):
             if path.is_relative_to(protected) and not (
                 protected in self.workspace_storage
                 and path.is_relative_to((CONFIG_DIR / "workspace").resolve())
@@ -201,7 +212,7 @@ class PolicyGate:
             if operation in {"read", "list", "search", "info"}:
                 return 0
             if operation in {"delete", "move"}:
-                protected_paths = [self.approvals.directory] if self.trust.full_access() else self.protected
+                protected_paths = self.edition_storage + ([self.approvals.directory] if self.trust.full_access() else self.protected)
                 if any(protected.is_relative_to(path) for protected in protected_paths):
                     raise PolicyBlocked("Cannot remove a directory containing protected configuration")
                 return 3

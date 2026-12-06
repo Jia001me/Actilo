@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import json
 import subprocess
-import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -14,7 +13,8 @@ from PIL import Image
 
 
 def request(payload: dict, *, timeout: float = 12) -> dict:
-    command = [sys.executable, "native-helper"] if getattr(sys, "frozen", False) else [sys.executable, "-m", "actilo.vision.native_worker"]
+    from actilo.claude_runtime import helper_command
+    command = helper_command("native-helper")
     import win32api
     import win32job
     import pywintypes

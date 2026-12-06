@@ -11,10 +11,7 @@ import shlex
 import click
 from click.core import ParameterSource
 
-from actilo.cli.auth import auth
-from actilo.cli.diagnostics import connectors_command, doctor_command, manifest_command, native_helper_command
-from actilo.cli.grants import approve, network_grants, trust
-from actilo.cli.service_task import install, uninstall
+from actilo import claude_runtime
 from actilo.config import enable_debug
 from actilo.desktop.coordination import DesktopBusyError, shared_server_slot
 from actilo.infrastructure import (
@@ -425,6 +422,9 @@ def serve(
     pick = partial(_choose_value, ctx)
     interaction_mode = pick("interaction_mode", interaction_mode, cfg.interaction.mode, "semantic")
     pointer_motion = pick("pointer_motion", pointer_motion, cfg.interaction.pointer_motion, "natural")
+    if claude_runtime.edition:
+        pointer_motion = "natural"
+        cfg.interaction.human_takeover = True
     cfg.interaction.speed = pick("speed", speed, cfg.interaction.speed, "balanced")
     _configure_runtime(cfg, interaction_mode, pointer_motion)
 
@@ -546,9 +546,15 @@ def serve(
         raise
 
 
-for _command in (auth, connectors_command, doctor_command, install, manifest_command,
-                 native_helper_command, approve, network_grants, trust, uninstall):
-    main.add_command(_command)
+if not claude_runtime.edition:
+    from actilo.cli.auth import auth
+    from actilo.cli.diagnostics import connectors_command, doctor_command, manifest_command, native_helper_command
+    from actilo.cli.grants import approve, network_grants, trust
+    from actilo.cli.service_task import install, uninstall
+
+    for _command in (auth, connectors_command, doctor_command, install, manifest_command,
+                     native_helper_command, approve, network_grants, trust, uninstall):
+        main.add_command(_command)
 
 
 if __name__ == "__main__":

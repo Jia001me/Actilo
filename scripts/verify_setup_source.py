@@ -82,6 +82,34 @@ def verify(executable: Path):
     return {"executable": executable.name, "sha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "owned_modules_checked": len(checked), "frozen_bytecode_matches_source": True, "policy_pages_checked": len(legal), "bundled_resources_match_source": True}
 
 
+def verify_claude(executable: Path) -> dict:
+    """Check the actual extension entry, every shipped core module and each adjacent file."""
+    from installer.bundle import verify as verify_bundle
+    verify_bundle(executable.parent)
+    reader = CArchiveReader(str(executable))
+    pyz = reader.open_embedded_archive("PYZ.pyz")
+    entry = ROOT / "packaging/claude/desktop_entry.py"
+    modules = [(entry, marshal.loads(reader.extract(entry.stem)))]
+    for path in (ROOT / "src/actilo").rglob("*.py"):
+        relative = path.relative_to(ROOT / "src").with_suffix("")
+        if "cli" in relative.parts or path.name == "telemetry_client.py":
+            continue
+        name = ".".join(relative.parts).removesuffix(".__init__")
+        if name not in pyz.toc and not path.read_bytes().strip():
+            continue
+        modules.append((path, pyz.extract(name)))
+    for path, code in modules:
+        if code is None or canonical(compile(path.read_bytes(), code.co_filename, "exec", dont_inherit=True)) != canonical(code):
+            raise ValueError(f"Frozen extension source mismatch: {path}")
+    if any(name in {"installer", "actilo.infrastructure.telemetry_client", "posthog"} or
+           name.startswith(("installer.", "actilo.cli.")) for name in pyz.toc):
+        raise ValueError("Extension contains Manager or administration commands")
+    with executable.open("rb") as stream:
+        sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+    return {"sha256": sha256,
+            "owned_modules_checked": len(modules), "frozen_bytecode_matches_source": True}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)

@@ -177,3 +177,6 @@ experiment
 # Local environments and qualification output
 reports/
 *-tests.xml
+
+# The Directory release contains its complete, reviewed Windows runtime, including win32/lib.
+!plugins/claude-directory/**

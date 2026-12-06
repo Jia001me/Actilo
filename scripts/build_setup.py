@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--work", type=Path, default=ROOT / "build" / "setup")
     parser.add_argument("--with-capture", action="store_true", help="Bundle the optional HWND WGC component")
     parser.add_argument("--with-ocr", action="store_true", help="Bundle optional OCR bindings; an engine/package identity is still required")
+    parser.add_argument("--claude-extension", action="store_true", help="Freeze the fixed Claude Desktop entry and its runtime")
     parser.add_argument("--compat-out", type=Path, help="Also build the one-time bridge used by older portable updaters")
     args = parser.parse_args()
     # PyInstaller resolves resource paths relative to the spec directory.
@@ -63,11 +64,17 @@ def main():
         VarFileInfo([VarStruct("Translation", [1033, 1200])])])
     version_file = args.work / "product-version.txt"
     version_file.write_text(str(info), encoding="utf-8")
-    options = [str(ROOT / "installer" / "app.py"), "--onedir", "--contents-directory", contents, "--windowed", "--clean", "--noconfirm", "--name", "Actilo", "--distpath", str(args.out), "--workpath", str(args.work / "analysis"), "--specpath", str(args.work), "--paths", str(ROOT)]
-    options += ["--collect-submodules", "installer"]
+    entry = ROOT / ("packaging/claude/desktop_entry.py" if args.claude_extension else "installer/app.py")
+    options = [str(entry), "--onedir", "--contents-directory", contents, "--windowed", "--clean", "--noconfirm", "--name", "Actilo", "--distpath", str(args.out), "--workpath", str(args.work / "analysis"), "--specpath", str(args.work), "--paths", str(ROOT)]
+    if args.claude_extension:
+        options += ["--collect-submodules", "actilo", "--collect-data", "actilo"]
+        for name in ("installer", "actilo.cli", "actilo.infrastructure.telemetry_client", "posthog", "PySide6", "playwright"):
+            options += ["--exclude-module", name]
+    else:
+        options += ["--collect-submodules", "installer"]
     options += ["--version-file", str(version_file)]
     options += ["--icon", str(ROOT / "installer/resources/actilo.ico")]
-    for module in ("actilo", "fastmcp", "playwright", "comtypes"):
+    for module in (("fastmcp", "comtypes") if args.claude_extension else ("actilo", "fastmcp", "playwright", "comtypes")):
         options += ["--collect-all", module]
     for enabled, modules in ((args.with_capture, ("windows_capture",)),
                               (args.with_ocr, ("pytesseract", "winrt"))):
@@ -82,19 +89,19 @@ def main():
         options += ["--collect-submodules", module]
     options += ["--collect-data", "mcp", "--exclude-module", "mcp.cli"]
     options += ["--recursive-copy-metadata", "actilo"]
-    options += ["--copy-metadata", "pyside6-essentials", "--copy-metadata", "shiboken6"]
-    for module in ("tomlkit", "ruamel.yaml", "json5"):
-        options += ["--copy-metadata", module]
-    for source, destination in ((ROOT / "manifest.json", "."), (ROOT / "LICENSE.md", "."), (ROOT / "installer" / "resources", "installer/resources"), (ROOT / "skills" / "actilo", "skills/actilo")):
-        options += ["--add-data", f"{source}{os.pathsep}{destination}"]
+    if not args.claude_extension:
+        for module in ("pyside6-essentials", "shiboken6", "tomlkit", "ruamel.yaml", "json5"):
+            options += ["--copy-metadata", module]
+        for source, destination in ((ROOT / "manifest.json", "."), (ROOT / "LICENSE.md", "."), (ROOT / "installer" / "resources", "installer/resources"), (ROOT / "skills" / "actilo", "skills/actilo")):
+            options += ["--add-data", f"{source}{os.pathsep}{destination}"]
     PyInstaller.__main__.run(options)
     bundle_root = args.out / "Actilo"
     create(bundle_root, contents, version)
     # Verify actual packed code, including installer modules omitted by the wheel.
     # A version label alone cannot detect stale PyInstaller module caches.
     sys.path.insert(0, str(ROOT))
-    from scripts.verify_setup_source import verify
-    result = verify(bundle_root / "Actilo.exe")
+    from scripts.verify_setup_source import verify, verify_claude
+    result = (verify_claude if args.claude_extension else verify)(bundle_root / "Actilo.exe")
     (args.out / "setup-source-verification.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if args.compat_out:
         from scripts.build_compat import build

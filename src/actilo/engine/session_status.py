@@ -11,6 +11,7 @@ async def run_session_operation(runtime, session, operation: str, action_id: str
     """Apply one Session operation, then report this client's state."""
     if operation == "cancel":
         session.cancel()
+        runtime.policy.approvals.cancel_session(session.session_id)
         if runtime.browser:
             await runtime.browser.close_session(session.session_id)
     elif operation == "resume":

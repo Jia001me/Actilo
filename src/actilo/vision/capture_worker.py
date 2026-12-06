@@ -6,7 +6,6 @@ import atexit
 import json
 import queue
 import subprocess
-import sys
 import threading
 import time
 
@@ -28,8 +27,8 @@ class CaptureWorker:
 
     def _start(self):
         from actilo.infrastructure.process_env import independent_environment
-        command = ([sys.executable, "native-helper", "--stream"] if getattr(sys, "frozen", False)
-                   else [sys.executable, "-m", "actilo.vision.native_worker", "--stream"])
+        from actilo.claude_runtime import helper_command
+        command = helper_command("native-helper", "--stream")
         try:
             self.job = win32job.CreateJobObject(None, "")
             limits = win32job.QueryInformationJobObject(self.job, win32job.JobObjectExtendedLimitInformation)

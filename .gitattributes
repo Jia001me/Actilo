@@ -1,0 +1,2 @@
+# The release inventory covers exact bytes of upstream Python sources and native files.
+plugins/claude-directory/** -text

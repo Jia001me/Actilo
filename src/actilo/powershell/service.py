@@ -99,6 +99,9 @@ def _prepare_env() -> dict[str, str]:
     are supplemented. PATH is special-cased: inherited entries keep their
     priority and registry entries are appended to fill in missing paths.
     """
+    from actilo import claude_runtime
+    if claude_runtime.edition:
+        return claude_runtime.windows_environment()
     env = os.environ.copy()
 
     try:

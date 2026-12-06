@@ -604,7 +604,9 @@ class Desktop:
                     from actilo.infrastructure.app_launch import shortcut_command
                     args, cwd = shortcut_command(target)
                 reject_elevation(subprocess.list2cmdline(args))
+                from actilo import claude_runtime
                 child = subprocess.Popen(args, cwd=cwd, close_fds=True, stdin=subprocess.DEVNULL,
+                                         env=claude_runtime.windows_environment() if claude_runtime.edition else None,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return (f"started {target}", 0, child.pid)
             except OSError as exc:

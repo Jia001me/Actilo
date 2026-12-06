@@ -58,6 +58,10 @@ def _exit_missing_dependency(exc: ModuleNotFoundError) -> NoReturn:
     stream. `uv sync` repairs any declared dependency, so the message points
     there rather than mapping the import name back to its distribution.
     """
+    from actilo import claude_runtime
+    if claude_runtime.edition:
+        click.echo(f"Actilo cannot start: {exc}. Reinstall the complete Claude package.", err=True)
+        sys.exit(1)
     logger.debug("Startup import failed", exc_info=exc)
     click.echo(
         f"actilo: cannot start -- {exc}. The environment looks partially "
