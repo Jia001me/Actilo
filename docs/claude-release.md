@@ -38,3 +38,44 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 ```
 
 要验证操作员亲自批准，在开发验证命令末尾添加 `--human-review`，在标记的窗口中核对测试动作，选择 **Approve once**。Claude Desktop 端需在专用测试配置中侧载 MCPB，打开空白记事本文档，在普通聊天中请求观察、输入临时短语并读回。记录客户端版本、会话类型、安装与更新结果。网页版 Chat 的 Directory 本地 MCP 支持范围以平台矩阵为准。[平台矩阵](https://claude.com/docs/plugins/platform-support)
+
+## 本地验证记录
+
+| 验证 | 环境与结果 |
+|---|---|
+| MCPB 构建和结构 | 官方 CLI 2.1.2 校验并打包。归档含 1,111 个文件，99,883,759 字节。构建器逐文件复核归档。冻结源码校验覆盖 130 个模块。结果记录在包内 `SOURCE.json`、`SHA256SUMS` 和 `PE-IMPORTS.json`。 |
+| 两份产物的 Windows 功能 | Windows 11 x64，普通权限，实验目录和目标窗口包含中日文及空格。均通过实时初始化和 12 项工具对照、UI Automation 读写与独立复读、PrintWindow 和 WGC 截图、受保护审批窗口、关闭拒绝、会话取消后废止批准和拒绝重放。自动化验收在临时配置内走签名存储的正向决策路径。OCR 可用性探测明确返回缺依赖。 |
+| 进程与数据隔离 | 独立 Actilo 和插件并发连接，验证双方看到同一桌面协调锁。预置的独立版 full access 对插件无效，原授权记录哈希一致。移至新路径后启动、移除测试文件后，插件授权存储仍在原位置。退出时捕获子进程已回收。 |
+| Directory 客户端 | Claude Code 2.1.337，临时配置，`plugin validate --strict` 通过。用 `--plugin-dir` 加载后，`mcp list` 显示已连接到包内解释器。报告保留 CLI 输出和平台建议。 |
+| 源码回归 | Ruff 通过。非桌面 pytest 1,326 通过，1 跳过。Balanced 真实桌面回归 47 通过，1 跳过，因为没有排除测试窗口的既有光标限制。测试观察到外部鼠标输入时，前两轮按接管规则取消，保留首次和重跑的 XML。独立的拖动中断回归通过。 |
+| 独立 Actilo | 原 Manager 构建的冻结校验通过，核对 173 个模块和 12 个政策页面。32 工具 stdio、普通权限的 PowerShell、CMD、pwsh、进程超时清理和提权拒绝通过。与桌面功能测试串行复验，排除了同机并行时出现的 `DESKTOP_BUSY`。 |
+| Portal | Developer Portal 的重新验证、安全扫描、人工审核和发布均待执行。截图来自旧基线，仅显示折叠后的 finding 分类。 |
+
+机器可读证据在 `dist/claude`。重点文件为 `mcpb-windows-test.json`、`source-prototype-windows.json`、`directory-windows-test.json`、`standalone-interop.json`、`unit.xml` 和 `desktop-regression-uninterrupted.xml`。
+
+## 截图 finding 对照
+
+原截图显示 3 项阻断、10 项标为将被拒绝的发现、6 项警告，并附若干信息项。下表按当时显示的类别记录。折叠条目的具体路径和行号需从 Portal 展开保存。下表列出的源码位置来自本次本地审计。
+
+| 截图 finding | 改动和本地证据 | Portal 待确认 |
+|---|---|---|
+| 无法确认执行代码，`.claude-plugin/plugin.json` 的 `actilo_executable` | 新目录 manifest 固定指向包内解释器，以及参数数组中的 `server/entry.py`。入口绑定同包可读源码。两个样包的实时 stdio 和 Claude Code 连接已验证。根 manifest 继续供原独立集成使用，提交改用子目录。 | 确认验证的是新路径和新提交，核对技术阻断是否消除。 |
+| 仅 Verified 组织可提交本地 MCP | Directory 的能力依赖真实 Windows 本地 stdio。 | 选中正确组织并确认 Directory Verified。 |
+| 非允许列表文件仅接受 Verified 组织 | 从专用目录提交。目录只生成运行源码、实际依赖、文档、图标、许可及校验。核心和编译依赖按原格式交付。 | Verified 以及编译文件的人工审批。 |
+| 图片或字体可能执行，截图定位根 `manifest.json` | 新目录唯一插件图标在 `.claude-plugin/icon.png`。启动链是 Python EXE 和 Python 文件。根 MCPB manifest 保留在仓库外层。 | 展开原命中路径，若新报告仍报图标，提交 manifest 路径及 PE 清单解释。 |
+| 可能使用用户计算机凭据，5 项拒绝和 2 项警告 | `src/actilo/claude_runtime.py` 在 MCP SDK 导入前筛选环境，`infrastructure/process_env.py` 为助手复用系统变量清单，`powershell/service.py` 在插件模式跳过注册表环境补齐，App 子进程使用同一白名单。原 `installer/backend.py` 的客户端管理、Actilo 管理 CLI、独立上报客户端与 FastMCP 安装 CLI 均未纳入 Directory 运行路径。两种产物都用合成环境和信任状态复测，并且没有发现读取原独立版授权。 | 原截图缺少 7 个子项的路径和行号。逐项对照新报告中的真实命中；项目旧版集成和 SDK 的可选模块需说明是否运行可达。 |
+| `scripts/verify_setup_source.py` 代码不可读 | 文件保留在工程构建链，比对 PyInstaller 提取的 code object 和当前源码编译结果。目录包没有这份脚本。冻结包的源码验证结果仍随包附带。 | 如在提交范围外仍被标记，说明它是构建校验，提供 Git 路径和验证记录。 |
+| 验证器无法检查文件或下载内容，2 项 | 目录内实际提供 81 个哈希锁定的 Windows wheel 的文件、CPython 和原生组件，带来源、许可、PE 导入表与归档清单。生成目录有 4,722 文件、262,585,472 字节。43 文件超过 256 KiB，138 个为 EXE、DLL 或 PYD。最大文件是 OpenCV 的 `cv2.pyd`，86,293,504 字节。 | 本方案超过官方文件数和文件大小门槛，含编译组件和 stdlib ZIP，需要 Anthropic 决定能否接收。 |
+| MCP 服务器命令未被读取，截图定位 `mcpServers.actilo.args` | 固定解释器和源码路径均以 `${CLAUDE_PLUGIN_ROOT}` 起始，实参为字面数组，成功由 Claude Code 解析和启动。 | 目录自动验证可能仍无法顺着原生解释器检查代码，请审阅该 PE 和启动文件。 |
+| 下载后运行，4 项 | 包内无需联网拿代码。构建机验证 PSF 归档和 wheel 哈希后打包。Manager 的运行时自行更新，以及发行构建下载脚本，均不在插件内。 | 展开每个下载命中，核对是仓库外围构建路径、依赖内未用功能，还是实际服务调用。 |
+| 图标未放在标准位置 | `.claude-plugin/icon.png` 和 manifest 路径一致。Claude Code 本地结构验证通过。 | 复核目录预览。 |
+| 服务 env 名称 | 新 manifest 没有 `env` 或凭据用户选项。插件入口配置 FastMCP/OTel 关闭状态，Actilo 运行模式禁用原可选遥测并移除发送客户端。 | 核对新报告；Claude 主机对工具结果的处理独立披露于 `PRIVACY.md`。 |
+| 本地 MCP 不在 claude.ai Chat 上 | Claude Code 已实连。普通 Claude Desktop 聊天用单独的 MCPB。 | 网页 Chat 及不同 Cowork 会话的支持范围，以实际客户端和平台矩阵为准。 |
+
+官方预检对编译文件、过大文件、文件总数以及不可追踪的启动链设有人工保留条件。截图中的账号资格门槛继续适用。CLI 的结构结果由本地执行得出。[Directory 预检](https://claude.com/docs/plugins/pre-submission-checklist) · [Plugin manifest](https://code.claude.com/docs/en/plugins/manifest-reference) · [MCPB 规范](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md)
+
+## 后台最小清单
+
+1. 在 Developer Portal 的 Submissions 核对组织。需要资格时，打开 **Help and appeals → Request verified**，按页面提交付费计划和已证明域名。组织资格由 Anthropic 人工决定。[组织资格](https://claude.com/docs/directory/publish)
+2. 取得发布授权后，提供本地候选分支对应的专用引用，选择 `Jia001me/Actilo` 下的 `plugins/claude-directory`。调试期关闭自动发布。若当前条目仍为草稿就修改路径，已提交的条目按官方流程另建正确路径的条目。[提交和验证](https://claude.com/docs/plugins/submit)
+3. 对新提交执行 **Re-validate**，保存展开后的 finding 和安全扫描结果。提交目录中的 `SOURCE.json`、`PE-IMPORTS.json`、依赖哈希和许可供人工审核。确认审核及发布状态后再公开。

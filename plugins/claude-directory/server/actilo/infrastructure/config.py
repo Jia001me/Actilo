@@ -1,0 +1,349 @@
+"""Configuration loading and merge utilities for actilo."""
+
+from __future__ import annotations
+
+import tomllib
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from actilo.infrastructure.runtime_paths import configuration_directory
+
+
+@dataclass
+class ServerConfig:
+    transport: str = "stdio"
+    host: str = "localhost"
+    port: int = 8000
+    allow_insecure_remote: bool = False
+    auth_key: str | None = None
+    ssl_certfile: str | None = None
+    ssl_keyfile: str | None = None
+    # When True (and transport is streamable-http) FastMCP is run with
+    # stateless_http=True: no Mcp-Session-Id header is issued and the
+    # server does not maintain per-connection session state. Useful for
+    # resilience against server restarts (a reconnecting client is not
+    # rejected with "Session not found") and for horizontal scaling
+    # behind a load balancer.
+    stateless_http: bool = False
+
+
+@dataclass
+class SecurityConfig:
+    ip_allowlist: list[str] = field(default_factory=list)
+    cors_origins: list[str] = field(default_factory=list)
+    oauth_client_id: str | None = None
+    oauth_client_secret: str | None = None
+
+
+@dataclass
+class ToolsConfig:
+    exclude: list[str] = field(default_factory=list)
+    profile: str = "full"
+
+
+@dataclass
+class PolicyConfig:
+    workspace_roots: list[str] = field(default_factory=list)
+    allow_r3: bool = False
+    allow_private_browser: bool = False
+    allowed_network_origins: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class SpeedTiming:
+    travel_cap_s: float
+    dwell_s: float
+    hold_s: float
+    quiet_ms: int
+
+
+SPEEDS = {
+    "careful": SpeedTiming(.28, .015, .025, 300),
+    "balanced": SpeedTiming(.28, .015, .025, 150),
+    "fast": SpeedTiming(.12, .005, .020, 80),
+    "turbo": SpeedTiming(0, 0, .015, 40),
+}
+
+
+@dataclass(frozen=True)
+class MotionSettings:
+    style: str = "natural"
+    hover_ms: int = 400
+    human_takeover: bool = True
+    speed: str = "balanced"
+
+    def __post_init__(self):
+        if self.speed not in SPEEDS:
+            raise ValueError(f"interaction.speed must be one of {', '.join(SPEEDS)}")
+        if self.style not in {"natural", "legacy"}:
+            raise ValueError("pointer_motion must be natural or legacy")
+        if isinstance(self.hover_ms, bool) or not isinstance(self.hover_ms, int) or not 0 <= self.hover_ms <= 2000:
+            raise ValueError("hover_ms must be an integer in 0..2000")
+        if not isinstance(self.human_takeover, bool):
+            raise ValueError("human_takeover must be a boolean")
+
+
+@dataclass
+class InteractionConfig:
+    # Preserve the existing automatic routing unless the operator opts into pointer clicks.
+    mode: str = "semantic"
+    pointer_motion: str = "natural"
+    hover_ms: int = 400
+    human_takeover: bool = True
+    speed: str = "balanced"
+
+    def motion(self, style: str | None = None) -> MotionSettings:
+        return MotionSettings(style or self.pointer_motion, self.hover_ms, self.human_takeover, self.speed)
+
+
+@dataclass
+class ActiloConfig:
+    server: ServerConfig = field(default_factory=ServerConfig)
+    security: SecurityConfig = field(default_factory=SecurityConfig)
+    tools: ToolsConfig = field(default_factory=ToolsConfig)
+    policy: PolicyConfig = field(default_factory=PolicyConfig)
+    interaction: InteractionConfig = field(default_factory=InteractionConfig)
+    source_path: Path | None = None
+
+
+CONFIG_DIR = configuration_directory()
+CONFIG_FILE = CONFIG_DIR / "config.toml"
+
+
+def discover_config_path(explicit_path: str | None) -> Path | None:
+    """Find config path using precedence: explicit > ~/.actilo/config.toml."""
+    if explicit_path:
+        return Path(explicit_path).expanduser()
+
+    if CONFIG_FILE.exists():
+        return CONFIG_FILE
+
+    return None
+
+
+def _list_of_strings(raw: object, key: str) -> list[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or not all(isinstance(i, str) for i in raw):
+        raise ValueError(f"{key} must be an array of strings")
+    return raw
+
+
+def _strict_bool(raw: object, key: str) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    raise ValueError(f"{key} must be a TOML boolean, not {type(raw).__name__}")
+
+
+def _strict_string(raw: object, key: str) -> str:
+    if isinstance(raw, str):
+        return raw
+    raise ValueError(f"{key} must be a TOML string, not {type(raw).__name__}")
+
+
+def _strict_int(raw: object, key: str) -> int:
+    # TOML booleans are a subclass of int; reject them explicitly.
+    if isinstance(raw, bool):
+        raise ValueError(f"{key} must be a TOML integer, not bool")
+    if isinstance(raw, int):
+        return raw
+    raise ValueError(f"{key} must be a TOML integer, not {type(raw).__name__}")
+
+
+def load_config(path: Path | None) -> ActiloConfig:
+    """Load and validate TOML config file. Returns defaults when path is None."""
+    cfg = ActiloConfig()
+    if path is None:
+        return cfg
+
+    if not path.exists():
+        raise FileNotFoundError(f"Config file not found: {path}")
+
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+
+    server = data.get("server", {})
+    security = data.get("security", {})
+    tools = data.get("tools", {})
+    policy = data.get("policy", {})
+    interaction = data.get("interaction", {})
+    if any(not isinstance(section, dict) for section in (server, security, tools, policy, interaction)):
+        raise ValueError("server, security, tools, policy and interaction must be TOML tables")
+    if interaction.keys() - {"mode", "pointer_motion", "hover_ms", "human_takeover", "speed"}:
+        raise ValueError("Unknown interaction settings; supported keys: mode, pointer_motion, hover_ms, human_takeover, speed")
+    if "mode" in interaction:
+        cfg.interaction.mode = _strict_string(interaction["mode"], "interaction.mode")
+        if cfg.interaction.mode not in {"semantic", "pointer"}:
+            raise ValueError("interaction.mode must be semantic or pointer")
+    if "pointer_motion" in interaction:
+        cfg.interaction.pointer_motion = _strict_string(interaction["pointer_motion"], "interaction.pointer_motion")
+    if "speed" in interaction:
+        cfg.interaction.speed = _strict_string(interaction["speed"], "interaction.speed")
+    if "hover_ms" in interaction:
+        cfg.interaction.hover_ms = _strict_int(interaction["hover_ms"], "interaction.hover_ms")
+    if "human_takeover" in interaction:
+        cfg.interaction.human_takeover = _strict_bool(interaction["human_takeover"], "interaction.human_takeover")
+    cfg.interaction.motion()
+
+    _VALID_TRANSPORTS = {"stdio", "sse", "streamable-http"}
+    if "transport" in server:
+        t = _strict_string(server["transport"], "server.transport")
+        if t not in _VALID_TRANSPORTS:
+            raise ValueError(f"server.transport must be one of {_VALID_TRANSPORTS}, got {t!r}")
+        cfg.server.transport = t
+    if "host" in server:
+        cfg.server.host = _strict_string(server["host"], "server.host")
+    if "port" in server:
+        cfg.server.port = _strict_int(server["port"], "server.port")
+        if not 0 <= cfg.server.port <= 65535:
+            raise ValueError("server.port must be between 0 and 65535")
+    if "allow_insecure_remote" in server:
+        cfg.server.allow_insecure_remote = _strict_bool(
+            server["allow_insecure_remote"], "server.allow_insecure_remote"
+        )
+    if "auth_key" in server:
+        cfg.server.auth_key = _strict_string(server["auth_key"], "server.auth_key") or None
+    if "ssl_certfile" in server:
+        raw = _strict_string(server["ssl_certfile"], "server.ssl_certfile") or None
+        if raw:
+            cfg.server.ssl_certfile = str((path.parent / raw).resolve())
+    if "ssl_keyfile" in server:
+        raw = _strict_string(server["ssl_keyfile"], "server.ssl_keyfile") or None
+        if raw:
+            cfg.server.ssl_keyfile = str((path.parent / raw).resolve())
+    if "stateless_http" in server:
+        cfg.server.stateless_http = _strict_bool(server["stateless_http"], "server.stateless_http")
+
+    if "ip_allowlist" in security:
+        cfg.security.ip_allowlist = _list_of_strings(
+            security["ip_allowlist"], "security.ip_allowlist"
+        )
+    if "cors_origins" in security:
+        cfg.security.cors_origins = _list_of_strings(
+            security["cors_origins"], "security.cors_origins"
+        )
+    if "oauth_client_id" in security:
+        cfg.security.oauth_client_id = (
+            _strict_string(security["oauth_client_id"], "security.oauth_client_id") or None
+        )
+    if "oauth_client_secret" in security:
+        cfg.security.oauth_client_secret = (
+            _strict_string(security["oauth_client_secret"], "security.oauth_client_secret") or None
+        )
+
+    if "exclude" in tools:
+        cfg.tools.exclude = _list_of_strings(tools["exclude"], "tools.exclude")
+    if "profile" in tools:
+        from actilo.infrastructure.profiles import PROFILES
+
+        cfg.tools.profile = _strict_string(tools["profile"], "tools.profile")
+        if cfg.tools.profile not in PROFILES:
+            raise ValueError(f"tools.profile must be one of {', '.join(PROFILES)}")
+
+    unknown_policy = policy.keys() - {"workspace_roots", "allow_r3", "allow_private_browser", "allowed_network_origins"}
+    if unknown_policy:
+        raise ValueError(f"Unknown policy settings: {sorted(unknown_policy)}")
+    if "workspace_roots" in policy:
+        roots = _list_of_strings(policy["workspace_roots"], "policy.workspace_roots")
+        if any(not root.strip() for root in roots):
+            raise ValueError("policy.workspace_roots cannot contain empty paths")
+        cfg.policy.workspace_roots = [str((path.parent / Path(root).expanduser()).resolve()) for root in roots]
+    for key in ("allow_r3", "allow_private_browser"):
+        if key in policy:
+            setattr(cfg.policy, key, _strict_bool(policy[key], f"policy.{key}"))
+    if "allowed_network_origins" in policy:
+        from actilo.infrastructure.network import origin
+
+        values = _list_of_strings(policy["allowed_network_origins"], "policy.allowed_network_origins")
+        if any(value != origin(value) for value in values):
+            raise ValueError("policy.allowed_network_origins must contain exact normalized HTTP origins, without paths or wildcards")
+        cfg.policy.allowed_network_origins = values
+
+    cfg.source_path = path
+    return cfg
+
+
+def _toml_str(value: object) -> str:
+    """Return *value* as a valid TOML basic string (escapes backslashes, quotes, control chars)."""
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def write_config(cfg: ActiloConfig, path: Path) -> None:
+    """Serialize *cfg* to TOML at *path*, writing only non-default values."""
+    lines: list[str] = []
+
+    sd, dd = cfg.server, ServerConfig()
+    server_lines: list[str] = []
+    if sd.transport != dd.transport:
+        server_lines.append(f'transport = {_toml_str(sd.transport)}')
+    if sd.host != dd.host:
+        server_lines.append(f'host = {_toml_str(sd.host)}')
+    if sd.port != dd.port:
+        server_lines.append(f"port = {sd.port}")
+    if sd.allow_insecure_remote:
+        server_lines.append("allow_insecure_remote = true")
+    if sd.auth_key:
+        server_lines.append(f'auth_key = {_toml_str(sd.auth_key)}')
+    if sd.ssl_certfile:
+        server_lines.append(f'ssl_certfile = {_toml_str(sd.ssl_certfile)}')
+    if sd.ssl_keyfile:
+        server_lines.append(f'ssl_keyfile = {_toml_str(sd.ssl_keyfile)}')
+    if sd.stateless_http:
+        server_lines.append("stateless_http = true")
+    if server_lines:
+        lines += ["[server]"] + server_lines + [""]
+
+    sec = cfg.security
+    sec_lines: list[str] = []
+    if sec.ip_allowlist:
+        items = ", ".join(_toml_str(ip) for ip in sec.ip_allowlist)
+        sec_lines.append(f"ip_allowlist = [{items}]")
+    if sec.cors_origins:
+        items = ", ".join(_toml_str(o) for o in sec.cors_origins)
+        sec_lines.append(f"cors_origins = [{items}]")
+    if sec.oauth_client_id:
+        sec_lines.append(f'oauth_client_id = {_toml_str(sec.oauth_client_id)}')
+    if sec.oauth_client_secret:
+        sec_lines.append(f'oauth_client_secret = {_toml_str(sec.oauth_client_secret)}')
+    if sec_lines:
+        lines += ["[security]"] + sec_lines + [""]
+
+    if cfg.tools.exclude or cfg.tools.profile != "full":
+        items = ", ".join(_toml_str(t) for t in cfg.tools.exclude)
+        lines += ["[tools]"]
+        if cfg.tools.profile != "full":
+            lines.append(f'profile = {_toml_str(cfg.tools.profile)}')
+        lines += [f"exclude = [{items}]", ""]
+
+    policy_lines = []
+    if cfg.policy.workspace_roots:
+        policy_lines.append("workspace_roots = " + json.dumps(cfg.policy.workspace_roots, ensure_ascii=False))
+    if cfg.policy.allow_r3:
+        policy_lines.append("allow_r3 = true")
+    if cfg.policy.allow_private_browser:
+        policy_lines.append("allow_private_browser = true")
+    if cfg.policy.allowed_network_origins:
+        policy_lines.append("allowed_network_origins = " + json.dumps(cfg.policy.allowed_network_origins))
+    if policy_lines:
+        lines += ["[policy]"] + policy_lines + [""]
+
+    interaction_lines = []
+    defaults = InteractionConfig()
+    for key in ("mode", "pointer_motion", "hover_ms", "human_takeover", "speed"):
+        value = getattr(cfg.interaction, key)
+        if value != getattr(defaults, key):
+            interaction_lines.append(f"{key} = {json.dumps(value)}")
+    cfg.interaction.motion()
+    if cfg.interaction.mode not in {"semantic", "pointer"}:
+        raise ValueError("interaction.mode must be semantic or pointer")
+    if interaction_lines:
+        lines += ["[interaction]", *interaction_lines, ""]
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text("\n".join(lines), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
