@@ -68,7 +68,8 @@ def main():
     options = [str(entry), "--onedir", "--contents-directory", contents, "--windowed", "--clean", "--noconfirm", "--name", "Actilo", "--distpath", str(args.out), "--workpath", str(args.work / "analysis"), "--specpath", str(args.work), "--paths", str(ROOT)]
     if args.claude_extension:
         options += ["--collect-submodules", "actilo", "--collect-data", "actilo"]
-        for name in ("installer", "actilo.cli", "actilo.infrastructure.telemetry_client", "posthog", "PySide6", "playwright"):
+        for name in ("installer", "actilo.cli", "actilo.infrastructure.telemetry_client", "posthog",
+                     "PySide6", "playwright", "win32ui", "win32uiole", "dde"):
             options += ["--exclude-module", name]
     else:
         options += ["--collect-submodules", "installer"]
@@ -96,6 +97,9 @@ def main():
             options += ["--add-data", f"{source}{os.pathsep}{destination}"]
     PyInstaller.__main__.run(options)
     bundle_root = args.out / "Actilo"
+    if args.claude_extension:
+        from claude_distribution import install_vc_runtime
+        install_vc_runtime(bundle_root / contents)
     create(bundle_root, contents, version)
     # Verify actual packed code, including installer modules omitted by the wheel.
     # A version label alone cannot detect stale PyInstaller module caches.

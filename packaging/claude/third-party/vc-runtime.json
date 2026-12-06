@@ -1,0 +1,13 @@
+{
+  "product": "Microsoft Visual C++ v14 Runtime, Windows x64",
+  "file_version": "14.51.36247.0",
+  "source_directory": "Visual Studio 2026/VC/Redist/MSVC/14.51.36231/x64",
+  "redistribution_list": "https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution",
+  "license": "https://visualstudio.microsoft.com/license-terms/vs2026-ga-visualcpp-v14-redist-runtime/",
+  "files": {
+    "msvcp140.dll": "7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca",
+    "vcruntime140_1.dll": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e",
+    "vcruntime140.dll": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
+    "vcomp140.dll": "95d4ce4a6802d1e18b5e0e1722cc30ea72ca7e033f83828f05c0b7b993fe7cbf"
+  }
+}

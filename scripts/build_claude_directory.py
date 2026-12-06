@@ -22,7 +22,8 @@ from packaging.tags import compatible_tags, cpython_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
 from claude_distribution import (
-    ROOT, TEMPLATES, VERSION, core_files, digest, inventory, license_files, provenance, tool_declarations, write_json,
+    ROOT, TEMPLATES, VERSION, core_files, digest, install_vc_runtime, inventory, license_files,
+    native_inventory, provenance, tool_declarations, write_json,
 )
 from verify_claude_distribution import check, check_inventory, launch_config
 
@@ -83,7 +84,7 @@ def extract_python(target, cache):
     # ._pth disables registry, user site, current directory and PYTHONPATH resolution.
     # List the pywin32 wheel's search paths explicitly. The entry registers its DLLs.
     (target / "python314._pth").write_text(
-        "python314.zip\n.\n../server\npackages\npackages/win32\npackages/win32/lib\npackages/pythonwin\n",
+        "python314.zip\n.\n../server\npackages\npackages/win32\npackages/win32/lib\n",
         encoding="ascii")
 
 
@@ -101,7 +102,7 @@ def install_packages(root, locked):
         raise ValueError("Installed Windows dependency versions differ from the lock")
     # Build-only console stubs embed target-specific absolute paths. No runtime command uses them.
     # Keep upstream modules, native libraries, package data and all bundled legal notices.
-    for relative in ("Scripts", "bin", "fastmcp/cli"):
+    for relative in ("Scripts", "bin", "fastmcp/cli", "pythonwin"):
         path = vendor / relative
         if path.is_dir():
             shutil.rmtree(path)
@@ -117,7 +118,7 @@ def install_packages(root, locked):
                 (parent / name).unlink()
         if not any(parent.iterdir()):
             parent.rmdir()
-    for relative in ("PyWin32.chm", "pythonwin/Pythonwin.exe", "win32/pythonservice.exe"):
+    for relative in ("PyWin32.chm", "win32/pythonservice.exe"):
         (vendor / relative).unlink(missing_ok=True)
     for folder in sorted(vendor.rglob("__pycache__"), reverse=True):
         shutil.rmtree(folder)
@@ -151,8 +152,10 @@ def install_packages(root, locked):
 
 def prepare(root):
     extract_python(root / "runtime", ROOT / "build/claude-inputs")
+    install_vc_runtime(root / "runtime")
     locked = locked_requirements()
     install_packages(root, locked)
+    native_inventory(root, root / "runtime")
     for path in core_files():
         target = root / "server" / path.relative_to(ROOT / "src")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -200,8 +203,9 @@ def main():
         root = Path(stage) / "plugin"
         if args.from_prototype:
             check_inventory(args.from_prototype)
-            if json.loads((args.from_prototype / "SOURCE.json").read_bytes())["shared_core_sha256"] != provenance()["shared_core_sha256"]:
-                raise ValueError("Prototype core no longer matches this checkout")
+            source = json.loads((args.from_prototype / "SOURCE.json").read_bytes())
+            if source.get("build_inputs_sha256") != provenance()["build_inputs_sha256"]:
+                raise ValueError("Prototype sources, dependency inputs or packaging scripts differ from this checkout")
             shutil.copytree(args.from_prototype, root)
         else:
             prepare(root)

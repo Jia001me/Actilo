@@ -12,7 +12,7 @@ import zipfile
 from importlib.metadata import distribution, packages_distributions
 from pathlib import Path
 
-from claude_distribution import ROOT, VERSION, digest, files, inventory, license_files, provenance, tool_declarations, write_json
+from claude_distribution import ROOT, VERSION, digest, files, inventory, license_files, native_inventory, provenance, tool_declarations, write_json
 
 sys.path.insert(0, str(ROOT))
 
@@ -93,6 +93,7 @@ def main():
         shutil.copyfile(ROOT / "LICENSE.md", root / "LICENSE")
         shutil.copyfile(ROOT / "installer/resources/third-party-licenses.txt", root / "THIRD-PARTY-LICENSES.txt")
         frozen_notices(root, runtime, bundle)
+        native_inventory(root, root / "runtime" / bundle["contents"])
         shutil.copyfile(ROOT / "packaging/claude/third-party/UIAutomation-LICENSE.txt", root / "THIRD_PARTY/UIAutomation-LICENSE.txt")
         shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", root / "PYTHON-LICENSE.txt")
         shutil.copyfile(ROOT / "packaging/claude/DESKTOP.md", root / "README.md")

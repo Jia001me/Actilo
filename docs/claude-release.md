@@ -26,6 +26,8 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 
 每份产物的 `SOURCE.json` 给出版本和核心摘要，`SHA256SUMS` 列出包内文件。MCPB 另有整包 SHA-256，构建器会将官方打包结果逐文件与 staging 字节比较。冻结程序运行资源目录使用唯一标识，重复构建的归档摘要可能不同。Directory 保留第三方许可及索引、编译扩展、OpenCV、NumPy 和 CPython 运行库。编译组件和包大小仍需 Directory 决定是否接收。
 
+两份产物均附带 Visual C++ 14.51.36247.0 的 x64 CRT 和 OpenMP。构建时校验来自 VS 2026 可再发行目录的四个 DLL，`PE-IMPORTS.json` 记录每个 EXE、DLL、PYD 的常规和延迟导入，许可原件和来源记录在 `THIRD_PARTY` 下。目录版移除了开发用的 PythonWin IDE、服务安装程序和 FastMCP 客户端配置命令，保留 Actilo 的 Windows 审批和截图实现。[Microsoft 可再发行组件清单](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution)
+
 ## 单独 Windows 账号的复验
 
 把产物和 `scripts/Test-ClaudePackage.ps1` 复制到没有安装开发工具的 Windows x64 标准账号。以下命令仅使用系统 PowerShell 和产品自身的运行库。开发机上同样可以运行。无人值守测试用例只操作自己创建的原生测试窗口。

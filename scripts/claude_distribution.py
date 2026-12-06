@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import queue
+import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -27,6 +29,47 @@ def digest(path):
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def install_vc_runtime(directory):
+    vendor = TEMPLATES / "third-party"
+    record = json.loads((vendor / "vc-runtime.json").read_text(encoding="utf-8"))
+    for name, fingerprint in record["files"].items():
+        dll = vendor / "vc-runtime-x64" / name
+        if digest(dll) != fingerprint:
+            raise ValueError(f"Microsoft redistributable input changed: {name}")
+        shutil.copyfile(dll, directory / name)
+
+
+def native_inventory(root, dll_dir):
+    """Record PE normal/delayed imports; a developer machine's VC install cannot satisfy this check."""
+    import pefile
+    vendor = TEMPLATES / "third-party"
+    record = json.loads((vendor / "vc-runtime.json").read_text(encoding="utf-8"))
+    for name, fingerprint in record["files"].items():
+        if digest(dll_dir / name) != fingerprint:
+            raise ValueError(f"App-local VC dependency is missing or stale: {name}")
+    native = [p for p in files(root / "runtime") if p.suffix.lower() in {".pyd", ".exe", ".dll"}]
+    bundled = {p.name.lower() for p in native}
+    system32 = Path(os.environ["SystemRoot"]) / "System32"
+    windows, images = set(), {}
+    for path in native:
+        with pefile.PE(str(path), fast_load=True) as pe:
+            pe.parse_data_directories([1, 13])
+            imports = {entry.dll.decode("ascii").lower() for table in ("DIRECTORY_ENTRY_IMPORT", "DIRECTORY_ENTRY_DELAY_IMPORT")
+                       for entry in getattr(pe, table, [])}
+            for name in imports - bundled:
+                if name.startswith(("api-ms-", "ext-ms-")):
+                    continue
+                if re.match(r"(?:vcruntime|msvcp|vcomp|mfc|concrt)14", name) or not (system32 / name).is_file():
+                    raise ValueError(f"Unprovided native dependency: {path.name} -> {name}")
+                windows.add(name)
+            images[path.relative_to(root).as_posix()] = sorted(imports)
+    write_json(root / "PE-IMPORTS.json", {"images": images, "windows_system32_imports": sorted(windows)})
+    notices = root / "THIRD_PARTY"
+    notices.mkdir(exist_ok=True)
+    for name in ("vc-runtime.json", "Microsoft-VC-runtime-license.docx"):
+        shutil.copyfile(vendor / name, notices / name)
 
 
 def files(root):
@@ -75,9 +118,16 @@ def provenance():
         matches = actual == list(blobs.values())
     if requested and not matches:
         raise ValueError("Requested source commit differs from build inputs")
+    fingerprint = hashlib.sha256()
+    for name in inputs:
+        source = ROOT / name
+        for path in (files(source) if source.is_dir() else [source]):
+            if "__pycache__" not in path.parts and path.suffix != ".pyc":
+                fingerprint.update(f"{path.relative_to(ROOT).as_posix()} {digest(path)}\n".encode())
     return {"version": VERSION, "git_head": head, "source_commit": revision if matches else None,
             "working_tree_modified": bool(git("status", "--porcelain", "--untracked-files=normal")),
-            "shared_core_sha256": sources.hexdigest(), "uv_lock_sha256": digest(ROOT / "uv.lock")}
+            "build_inputs_sha256": fingerprint.hexdigest(), "shared_core_sha256": sources.hexdigest(),
+            "uv_lock_sha256": digest(ROOT / "uv.lock")}
 
 
 def inventory(root):
