@@ -1,0 +1,24 @@
+{
+  "python": {
+    "version": "3.14.7",
+    "abi": "314",
+    "url": "https://www.python.org/ftp/python/3.14.7/python-3.14.7-embed-amd64.zip",
+    "sha256": "d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15",
+    "source": "https://github.com/python/cpython/tree/v3.14.7",
+    "license": "PSF-2.0"
+  },
+  "uv": {
+    "version": "0.12.10",
+    "url": "https://files.pythonhosted.org/packages/a6/88/e980985d93283c546374b6b9dfa486a28091c4c056226711e31bb0f722d1/uv-0.12.10-py3-none-win_amd64.whl",
+    "sha256": "2ad71395c31b5db20c56327f62ee0299f75833308d4413284aba87324d092afa",
+    "source": "https://github.com/astral-sh/uv/tree/0.12.10",
+    "license": "MIT OR Apache-2.0"
+  },
+  "requirements_sha256": "570e86488891ee832f918d4070524f886c5d611c2e16a25aaf2a4160e43c0f01",
+  "redistributable": {
+    "msvcp140.dll": "7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca",
+    "vcruntime140_1.dll": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e",
+    "vcruntime140.dll": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
+    "vcomp140.dll": "95d4ce4a6802d1e18b5e0e1722cc30ea72ca7e033f83828f05c0b7b993fe7cbf"
+  }
+}

@@ -13,14 +13,9 @@
   "mcpServers": {
     "actilo": {
       "type": "stdio",
-      "command": "${CLAUDE_PLUGIN_ROOT}/runtime/python.exe",
+      "command": "node",
       "args": [
-        "-I",
-        "-B",
-        "${CLAUDE_PLUGIN_ROOT}/server/entry.py",
-        "serve",
-        "--profile",
-        "ui-core"
+        "${CLAUDE_PLUGIN_ROOT}/server/start.cjs"
       ]
     }
   },
