@@ -15,7 +15,9 @@ import win32event
 import win32process
 import win32security
 
-from actilo.infrastructure.execution_security import ExecutionDenied, require_standard
+from actilo.infrastructure.execution_security import ExecutionDenied, require_standard, token_status
+
+LUA_TOKEN = 0x4  # Windows' filtered UAC token flag for CreateRestrictedToken.
 
 
 def run_restricted(args):
@@ -30,7 +32,7 @@ def run_restricted(args):
         handles.callback(token.Close)
         administrators = win32security.CreateWellKnownSid(win32security.WinBuiltinAdministratorsSid, None)
         limited = win32security.CreateRestrictedToken(
-            token, win32security.DISABLE_MAX_PRIVILEGE, [(administrators, 0)], [], []
+            token, win32security.DISABLE_MAX_PRIVILEGE | LUA_TOKEN, [(administrators, 0)], [], []
         )
         handles.callback(limited.Close)
         integrity, _ = win32security.GetTokenInformation(limited, win32security.TokenIntegrityLevel)
@@ -72,7 +74,13 @@ def run_restricted(args):
 def main(args):
     if args[:1] == ["--restricted-child"]:
         args = args[1:]
-        state = require_standard()
+        try:
+            state = require_standard()
+        except ExecutionDenied:
+            token = token_status()
+            token.pop("user_sid")
+            print(f"Windows rejected the test token: {token}", flush=True)
+            raise
     else:
         try:
             state = require_standard()
