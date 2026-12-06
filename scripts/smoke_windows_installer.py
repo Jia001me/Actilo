@@ -105,6 +105,9 @@ def main():
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("Use only on a disposable GitHub runner; this test writes the real project AppId")
+    from actilo.product import MAINTAINER
+    from installer.migration import UNINSTALL_KEY, registered_install
+
     expected = hashlib.sha256(args.payload.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory(prefix="actilo-wizard-check-", ignore_cleanup_errors=True) as temporary:
         destination = Path(temporary) / "chosen-install-location"
@@ -124,9 +127,11 @@ def main():
         uninstaller = destination / "unins000.exe"
         assert uninstaller.is_file()
         import winreg
-        key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{B52D94AA-CB15-4BC1-BE81-8AD6A19A0C99}_is1"
+        key = UNINSTALL_KEY
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, access=winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as entry:
             assert str(destination) in winreg.QueryValueEx(entry, "UninstallString")[0]
+            assert winreg.QueryValueEx(entry, "Publisher")[0] == MAINTAINER
+        assert Path(registered_install()["root"]).resolve() == destination.resolve()
         report = Path(temporary) / "installed-validation.json"
         subprocess.run([sys.executable, str(ROOT / "scripts/smoke_setup.py"), str(executable), "--output", str(report)], check=True, timeout=420, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         validation = json.loads(report.read_text(encoding="utf-8"))
