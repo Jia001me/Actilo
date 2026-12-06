@@ -2,7 +2,7 @@
   "name": "actilo",
   "displayName": "Actilo",
   "version": "1.2.919",
-  "description": "Operate Windows apps and verify results through MCP. / MCP で Windows アプリを操作し、結果を確認します。",
+  "description": "Inspect Windows controls, run desktop actions, and verify their results through a local Actilo installation. / ローカルの Actilo で Windows のコントロールを確認し、操作と結果の検証を行います。",
   "author": {
     "name": "Jia001me",
     "url": "https://github.com/Jia001me"
