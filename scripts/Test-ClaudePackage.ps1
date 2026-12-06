@@ -44,7 +44,7 @@ try {
         if (Test-Path -LiteralPath (Join-Path $package '.actilo-runtime')) {
             throw 'Pass the original Directory artifact without provisioned dependencies'
         }
-        $exe = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source
+        $exe = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
         $arguments = '"' + (Join-Path $package 'server/start.cjs') + '"'
         $manifest = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $package '.claude-plugin/plugin.json') | ConvertFrom-Json
         if ($manifest.mcpServers.actilo.command -ne 'node' -or
@@ -62,7 +62,6 @@ try {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
     $start.EnvironmentVariables.Clear()
     foreach ($name in @('SystemRoot','windir','SystemDrive','ProgramData','ProgramFiles','USERNAME','USERDOMAIN')) {
         $value = [Environment]::GetEnvironmentVariable($name)
@@ -94,6 +93,7 @@ try {
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
     }
+    $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
     $proc = [Diagnostics.Process]::Start($start)
     $errors = $proc.StandardError.ReadToEndAsync()
     Send-Request @{id=1; method='initialize'; params=@{protocolVersion='2025-11-25'; capabilities=@{}; clientInfo=@{name='windows-package-test';version='1'}}}
