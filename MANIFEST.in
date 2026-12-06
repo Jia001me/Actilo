@@ -3,7 +3,7 @@ recursive-include src/actilo *.py
 recursive-include assets *.png
 recursive-include tests *.py
 recursive-include tests *.cs
-recursive-include scripts *.py
+recursive-include scripts *.py *.ps1
 recursive-include .github *.yml
 recursive-include skills *.md
 recursive-include installer *.py

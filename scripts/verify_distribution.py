@@ -70,7 +70,10 @@ def verify(dist: Path, tag: str | None = None) -> dict:
             path = "src/" + name
             assert path in members, f"Source distribution is missing: {path}"
             assert archive.extractfile(members[path]).read() == content, f"Source distribution differs: {path}"
-        required = ["README.md", "CHANGELOG.md", "LICENSE.md", "pyproject.toml", "manifest.json", "uv.lock", "MANIFEST.in"]
+        required = [
+            "README.md", "CHANGELOG.md", "LICENSE.md", "pyproject.toml", "manifest.json", "uv.lock", "MANIFEST.in",
+            "scripts/release_gate.ps1", "scripts/desktop_pytest.py",
+        ]
         required.extend(path.relative_to(ROOT).as_posix() for folder in ("assets", "tests", "scripts", ".github", "installer", "skills") for path in (ROOT / folder).rglob("*") if path.is_file() and path.suffix in {".py", ".png", ".svg", ".ico", ".txt", ".json", ".yml", ".md", ".iss", ".isl", ".html", ".cs", ".manifest"} and "__pycache__" not in path.parts)
         for name in required:
             assert name in members, f"Source distribution is missing release file: {name}"

@@ -35,6 +35,16 @@ def run_restricted(args):
             token, win32security.DISABLE_MAX_PRIVILEGE | LUA_TOKEN, [(administrators, 0)], [], []
         )
         handles.callback(limited.Close)
+        # Pipes and subprocesses created by the filtered token need an ordinary
+        # user's default permissions when the runner's defaults name admins.
+        user, _ = win32security.GetTokenInformation(limited, win32security.TokenUser)
+        system = win32security.CreateWellKnownSid(win32security.WinLocalSystemSid, None)
+        acl = win32security.ACL()
+        for principal in (user, system):
+            acl.AddAccessAllowedAce(win32security.ACL_REVISION, win32con.GENERIC_ALL, principal)
+        win32security.SetTokenInformation(limited, win32security.TokenOwner, user)
+        win32security.SetTokenInformation(limited, win32security.TokenDefaultDacl, acl)
+
         integrity, _ = win32security.GetTokenInformation(limited, win32security.TokenIntegrityLevel)
         if int(win32security.ConvertSidToStringSid(integrity).rsplit("-", 1)[1]) > 8192:
             medium = win32security.ConvertStringSidToSid("S-1-16-8192")
