@@ -150,7 +150,14 @@ def test_reinstall_same_bundle_retires_empty_support_tree_before_synchronizing(t
     assert all(service.detector.inspect(key).detected_version == "1.9.10" for key in ("codex", "claude"))
 
 
-def test_reinstall_accepts_valid_stale_registration_without_missing_directory_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("product", "publisher", "owned"), [
+    ("Windows-MCP", "CyanQX", True),
+    ("Actilo", "CyanQX", True),
+    ("Actilo", "Jia001me", True),
+    ("Windows-MCP", "Jia001me", False),
+    ("Actilo", "Another publisher", False),
+])
+def test_reinstall_checks_the_previous_setup_publisher(tmp_path, monkeypatch, product, publisher, owned):
     import winreg
     from contextlib import nullcontext
     from installer.migration import UNINSTALL_KEY
@@ -159,13 +166,17 @@ def test_reinstall_accepts_valid_stale_registration_without_missing_directory_fa
     missing = tmp_path / "removed-old-program"
     key = object()
     rows = [(name, value, winreg.REG_SZ) for name, value in {
-        "DisplayName": "Windows-MCP 1.4.5", "DisplayVersion": "1.4.5", "Publisher": "CyanQX",
+        "DisplayName": f"{product} 1.2.919", "DisplayVersion": "1.2.919", "Publisher": publisher,
         "InstallLocation": str(missing)}.items()]
     open_key, query, enum = winreg.OpenKey, winreg.QueryInfoKey, winreg.EnumValue
     monkeypatch.setattr(winreg, "OpenKey", lambda hive, name, *a, **kw: nullcontext(key) if name == UNINSTALL_KEY else open_key(hive, name, *a, **kw))
     monkeypatch.setattr(winreg, "QueryInfoKey", lambda item: (0, len(rows), 0) if item is key else query(item))
     monkeypatch.setattr(winreg, "EnumValue", lambda item, index: rows[index] if item is key else enum(item, index))
     monkeypatch.setattr("installer.migration.restore_registration", lambda _: [])  # No real registry writes.
+    if not owned:
+        with pytest.raises(ManagerError, match="INSTALL_OWNER_UNCONFIRMED"):
+            prepare(service, tmp_path / "target", payload / "Actilo.exe", stop=lambda _: [])
+        return
     plan = prepare(service, tmp_path / "target", payload / "Actilo.exe", stop=lambda _: [])
     assert SetupJournal.open(service, plan).record["previous_install"]["root"] == str(missing)
     assert rollback(service, plan) == []
