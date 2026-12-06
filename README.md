@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>Actilo 1.2.919</h1>
+  <h1>Actilo 1.3.920</h1>
   <p>Inspect Windows applications, act through MCP, and verify the result.</p>
 </div>
 
@@ -27,7 +27,7 @@ The installation wizard offers English and Japanese. The manager uses Japanese o
 
 | Distribution | Start here | Local data |
 |---|---|---|
-| Installer | Run [Actilo_1.2.919_setup.exe][setup] and select an installation directory | New installations use `%LOCALAPPDATA%\Actilo` for service data and `~/.actilo` for manager settings. Existing installations retain their data directory. |
+| Installer | Run [Actilo_1.3.920_setup.exe][setup] and select an installation directory | New installations use `%LOCALAPPDATA%\Actilo` for service data and `~/.actilo` for manager settings. Existing installations retain their data directory. |
 | Portable | Extract the entire [portable ZIP][portable], then run `Actilo.exe` | The adjacent `data` directory contains settings, logs, backups, receipts, runtime files and approvals. |
 
 To verify a download, run `Get-FileHash -LiteralPath <file> -Algorithm SHA256` and compare the digest with the [release checksum file][sha256].
@@ -56,7 +56,7 @@ The portable package uses `Actilo.portable.json` to locate its adjacent data dir
 
 ### Update, repair or remove
 
-- Use the latest installer on this page to repair an existing installation of 1.2.919. The wizard retains its installation directory. The manager uses this repository's release feed and verifies the SHA-256 digest. Version `1.2.919` sorts below historical `1.9.14`.
+- Use the latest installer on this page to update an existing 1.2.919 installation or repair 1.3.920. The wizard retains its installation directory. The manager uses this repository's release feed and verifies the SHA-256 digest. Version `1.3.920` sorts below historical `1.9.14`.
 - Installation or the next manager launch synchronizes integrations it already manages. Restart connected clients after installing. Custom changes, external entries and uncertain references are preserved for review in **Smart repair**. A failed managed operation rolls back from its transaction snapshot.
 - Use **Verify connection** to check the service version, tool list, profile and readiness. Optional OCR availability is reported separately.
 - Preview restores or undo an installation batch through the manager. The manager reports later edits and shared references before applying changes. To remove a particular integration, choose it in the manager's uninstall dialog.
@@ -225,6 +225,6 @@ The Windows workflow records desktop regression reports, installer and runtime c
 Actilo builds on [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP). The MIT license and original copyright notice are included with the source and distribution; dependency notices are provided in the bundle. [MIT license](LICENSE.md) · [Dependency notices](installer/resources/third-party-licenses.txt)
 
 [release]: https://github.com/Jia001me/Actilo/releases/latest
-[setup]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo_1.2.919_setup.exe
-[portable]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo-PortableBundle-v1.2.919-x64.zip
+[setup]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo_1.3.920_setup.exe
+[portable]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo-PortableBundle-v1.3.920-x64.zip
 [sha256]: https://github.com/Jia001me/Actilo/releases/latest/download/SHA256SUMS.txt

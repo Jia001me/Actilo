@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>Actilo 1.2.919</h1>
+  <h1>Actilo 1.3.920</h1>
   <p>Windows アプリの状態を読み取り、MCP で操作し、結果を確認します。</p>
 </div>
 
@@ -27,7 +27,7 @@ Fluent デザインの管理画面に、対応クライアントと連携の状�
 
 | 配布形式 | 起動方法 | ローカルデータ |
 |---|---|---|
-| インストーラー | [Actilo_1.2.919_setup.exe][setup] を開き、インストール先を選択 | 新規インストールでは `%LOCALAPPDATA%\Actilo` にサービスデータ、`~/.actilo` に管理画面の設定を保存します。既存のインストールでは元のデータフォルダーを引き継ぎます。 |
+| インストーラー | [Actilo_1.3.920_setup.exe][setup] を開き、インストール先を選択 | 新規インストールでは `%LOCALAPPDATA%\Actilo` にサービスデータ、`~/.actilo` に管理画面の設定を保存します。既存のインストールでは元のデータフォルダーを引き継ぎます。 |
 | ポータブル版 | [ZIP][portable] をすべて展開し、`Actilo.exe` を実行 | 隣の `data` フォルダーに設定、ログ、バックアップ、連携記録、ランタイム、承認を保存します。 |
 
 `Get-FileHash -LiteralPath <ファイル> -Algorithm SHA256` で計算した値を [チェックサム][sha256] と照合できます。
@@ -56,7 +56,7 @@ Fluent デザインの管理画面に、対応クライアントと連携の状�
 
 ### 更新、修復、削除
 
-- 既存の 1.2.919 を修復するには、上記の最新インストーラーを実行します。現在のインストール先を引き継ぎます。管理画面の更新機能はこのリポジトリのリリースを参照し、SHA-256 を検証します。バージョン番号の比較では `1.2.919` は過去の `1.9.14` より低くなります。
+- 既存の 1.2.919 を更新したり 1.3.920 を修復したりするには、上記の最新インストーラーを実行します。現在のインストール先を引き継ぎます。管理画面の更新機能はこのリポジトリのリリースを参照し、SHA-256 を検証します。バージョン番号の比較では `1.3.920` は過去の `1.9.14` より低くなります。
 - インストール時または次回の管理画面起動時に、管理済みの連携を同期します。接続中のクライアントは再起動してください。手動編集や外部 MCP エントリーは保持され、**スマート修復**で確認できます。管理操作が失敗した場合はスナップショットから復元します。
 - **接続を検証**でバージョン、ツール、プロファイル、準備状態を確認できます。オプションの OCR は別の結果として表示されます。
 - バックアップの復元やインストールの取り消しは変更内容を確認してから実行できます。管理画面で対象クライアントを選ぶと個別に連携を解除できます。
@@ -223,6 +223,6 @@ Windows のワークフローには、デスクトップの回帰試験、イン
 [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) をもとに開発しています。MIT ライセンスと原著作権表示をソースおよび配布物に同梱しています。[MIT ライセンス](LICENSE.md) · [依存関係のライセンス](installer/resources/third-party-licenses.txt)
 
 [release]: https://github.com/Jia001me/Actilo/releases/latest
-[setup]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo_1.2.919_setup.exe
-[portable]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo-PortableBundle-v1.2.919-x64.zip
+[setup]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo_1.3.920_setup.exe
+[portable]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo-PortableBundle-v1.3.920-x64.zip
 [sha256]: https://github.com/Jia001me/Actilo/releases/latest/download/SHA256SUMS.txt

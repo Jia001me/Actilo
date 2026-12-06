@@ -15,11 +15,11 @@ MAX_PAYLOAD = 600 * 1024 * 1024
 
 
 def uses_pre_17_installer(version: str) -> bool:
-    """The local 1.2.919 build already uses the current Actilo installer and receipts."""
+    """Actilo 1.2.919 and 1.3.920 use the current installer and receipts."""
     from packaging.version import Version
 
     parsed = Version(version)
-    return parsed < Version("1.7.0") and parsed != Version("1.2.919")
+    return parsed < Version("1.7.0") and parsed not in (Version("1.2.919"), Version("1.3.920"))
 
 
 def setup_name(version):

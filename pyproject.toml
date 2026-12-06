@@ -1,6 +1,6 @@
 [project]
 name = "actilo"
-version = "1.2.919"
+version = "1.3.920"
 description = "Actilo: MCP server that operates the real Windows desktop: genuine mouse/keyboard input and UI Automation actions, verified after every step."
 authors = [
     { name = "Jeomon George", email = "jeogeoalukka@gmail.com" }

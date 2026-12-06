@@ -55,7 +55,19 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/src
         run: |
           python scripts/verify_distribution.py --dist dist --tag "$RELEASE_TAG" > dist/distribution-verification.json
-          python -c "from pathlib import Path; import re; text = Path('CHANGELOG.md').read_text(encoding='utf-8'); current = re.search(r'^## .+?(?=^## |\Z)', text, re.M | re.S).group(0); Path('release-notes.md').write_text(current, encoding='utf-8')"
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          sections = []
+          for filename in ("CHANGELOG.md", "CHANGELOG.ja.md"):
+              text = Path(filename).read_text(encoding="utf-8")
+              current = re.search(r"^## .+?(?=^## |\Z)", text, re.M | re.S)
+              if current is None:
+                  raise SystemExit(f"Missing current release notes in {filename}")
+              sections.append(current.group(0).strip())
+          Path("release-notes.md").write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+          PY
 
       - name: Create GitHub Release
         env:

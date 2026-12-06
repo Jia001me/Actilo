@@ -127,8 +127,8 @@ function IsLegacyVersion(Value: String): Boolean;
 var
   Major, Minor, Dot: Integer;
 begin
-  { The local 1.2.919 build uses the current Actilo layout and update protocol. }
-  if Value = '1.2.919' then
+  { These Actilo releases use the current layout and update protocol. }
+  if (Value = '1.2.919') or (Value = '1.3.920') then
   begin
     Result := False;
     Exit;

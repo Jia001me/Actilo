@@ -2,7 +2,7 @@
 
 **English** · [日本語](CHANGELOG.ja.md) · Maintainer [Jia001me](https://github.com/Jia001me)
 
-## 1.2.919 — English and Japanese edition · 2026-12-06
+## 1.3.920 — English and Japanese edition · 2026-12-06
 
 - Setup recognizes installations registered by the current or earlier Actilo publisher. Interactive and silent repairs keep the selected installation directory.
 - The public setup wizard offers English and Japanese. The Fluent manager, built-in policies, portable guide, and project documentation are available in both languages.
