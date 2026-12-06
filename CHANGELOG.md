@@ -4,6 +4,7 @@
 
 ## 1.2.919 — English and Japanese edition · 2026-12-06
 
+- Setup recognizes installations registered by the current or earlier Actilo publisher. Interactive and silent repairs keep the selected installation directory.
 - The public setup wizard offers English and Japanese. The Fluent manager, built-in policies, portable guide, and project documentation are available in both languages.
 - Added a Claude Code plugin manifest for a locally installed Actilo.exe and the ui-core stdio profile. Jia001me maintains the plugin. The project retains its original copyright and dependency notices.
 - Windows 11 Fluent layout with client selection, three overview cards, a docked action bar, grouped settings and responsive stacking. Themes are light, dark and system, with a separate log background and reduced motion.
