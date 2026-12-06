@@ -41,7 +41,7 @@ def install_vc_runtime(directory):
         shutil.copyfile(dll, directory / name)
 
 
-def native_inventory(root, dll_dir, *, runtime=None):
+def native_inventory(root, dll_dir, *, runtime=None, license_file="Microsoft-VC-runtime-license.docx"):
     """Record PE normal/delayed imports; a developer machine's VC install cannot satisfy this check."""
     import pefile
     vendor = TEMPLATES / "third-party"
@@ -69,7 +69,7 @@ def native_inventory(root, dll_dir, *, runtime=None):
     write_json(root / "PE-IMPORTS.json", {"images": images, "windows_system32_imports": sorted(windows)})
     notices = root / "THIRD_PARTY"
     notices.mkdir(exist_ok=True)
-    for name in ("vc-runtime.json", "Microsoft-VC-runtime-license.docx"):
+    for name in ("vc-runtime.json", license_file):
         shutil.copyfile(vendor / name, notices / name)
 
 

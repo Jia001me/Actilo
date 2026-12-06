@@ -19,7 +19,7 @@ from packaging.tags import compatible_tags, cpython_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
 from claude_distribution import (
-    ROOT, TEMPLATES, VERSION, core_files, digest, install_vc_runtime, inventory, license_files,
+    ROOT, TEMPLATES, VERSION, core_files, digest, inventory, license_files,
     native_inventory, provenance, tool_declarations, write_json,
 )
 from verify_claude_distribution import DIRECTORY_CONFIG, DIRECTORY_RUNTIME, check, check_inventory, launch_config, provision_directory
@@ -102,16 +102,18 @@ def prepare(root, *, exercise_runtime):
     requirements = root / "requirements.lock"
     requirements.write_text("".join(f"{p['name']} @ {p['url']} --hash={p['hash']}\n" for p in locked),
                             encoding="utf-8", newline="\n")
-    redist = root / "redist"
-    redist.mkdir()
-    install_vc_runtime(redist)
     record = json.loads((TEMPLATES / "third-party/vc-runtime.json").read_bytes())
+    redistributable = json.loads((TEMPLATES / "directory-vc-runtime.json").read_bytes())
+    if redistributable["entries"].keys() != record["files"].keys():
+        raise ValueError("Microsoft package does not provide the required Windows binaries")
+    redistributable["files"] = record["files"]
+    redistributable["license"] = record["license"]
     write_json(root / "RUNTIME.json", {
         "python": {"version": PYTHON, "abi": "314", "url": PYTHON_URL, "sha256": PYTHON_SHA,
                    "source": f"https://github.com/python/cpython/tree/v{PYTHON}", "license": "PSF-2.0"},
         "uv": {"version": UV, "url": UV_WHEEL, "sha256": UV_SHA,
                "source": f"https://github.com/astral-sh/uv/tree/{UV}", "license": "MIT OR Apache-2.0"},
-        "requirements_sha256": digest(requirements), "redistributable": record["files"],
+        "requirements_sha256": digest(requirements), "redistributable": redistributable,
     })
     for path in core_files():
         target = root / "server" / path.relative_to(ROOT / "src")
@@ -140,7 +142,7 @@ def prepare(root, *, exercise_runtime):
     with tempfile.TemporaryDirectory(prefix="Actilo 測試 日本語 ") as workspace:
         home = Path(workspace) / "profile prototype"
         runtime = provision_directory(root, home)
-        native_inventory(root, runtime, runtime=runtime)
+        native_inventory(root, runtime, runtime=runtime, license_file="Microsoft-VC-runtime-license.txt")
         write_notice_index(root, runtime, locked)
         tools = tool_declarations(launch_config(root, "directory")[0])
         manifest["metadata"] = {"platform": "Windows x64", "profile": "ui-core", "tools": tools}

@@ -214,7 +214,9 @@ def check(root, edition, home, human):
     legacy_store = home / ".actilo/approvals"
     TrustStore(legacy_store).grant_automatic(operator="distribution-test", full_access=True)
     before = {p.name: digest(p) for p in files(legacy_store)}
-    with connect(command, home) as client:
+    credential_probes = {name: f"synthetic-{name}-claude-package-test"
+                         for name in ("ANTHROPIC_API_KEY", "GITHUB_TOKEN", "AWS_SESSION_TOKEN")}
+    with connect(command, home, environment=credential_probes if edition == "directory" else None) as client:
         info = client.initialize["serverInfo"]
         tools = client.tools()
         assert info["version"] == VERSION
@@ -224,6 +226,14 @@ def check(root, edition, home, human):
         result = exercise(client, home, edition, human=human)
         state = data(client.call("Session", {"operation": "status"}))
         worker = psutil.Process(state["capture_worker"]["pid"])
+        if edition == "directory":
+            launcher = psutil.Process(client.process.pid)
+            launcher_environment = launcher.environ()
+            assert {name: launcher_environment.get(name) for name in credential_probes} == credential_probes
+            server, = launcher.children()
+            for process in (server, worker):
+                assert credential_probes.keys().isdisjoint(key.upper() for key in process.environ())
+            result["synthetic_credential_keys_absent_from_server_and_capture_helper"] = sorted(credential_probes)
         with desktop_lease():
             assert data(client.call("Session", {"operation": "status"}))["desktop_coordination"]["busy"]
         standalone = [sys.executable, "-I", "-m", "actilo", "serve", "--profile", "ui-core"]

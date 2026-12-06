@@ -2,7 +2,7 @@
 
 ## Claude Directory 源码候选
 
-`actilo-claude` 分支的 `plugins/claude-directory` 提供同一套 **ui-core** 实现。源码、启动命令、审批、截图助手和工具声明一同进入提交。用户在 Windows x64 上用 Node.js 22 或更高版本，显式运行包内的 `node install-runtime.cjs`。安装器只请求 `RUNTIME.json` 与 `requirements.lock` 中来自 Python Software Foundation 和 PyPI 的固定第三方工件。在解压或安装前验证工件哈希，完成后原子启用该插件目录内的运行依赖。Microsoft app-local DLL 和 Wheel 许可索引随源文件交付。正常启动和 MCP 调用无需联网安装或升级，独立版的授权、配置和 MCPB 安装流程沿用原实现。
+`actilo-claude` 分支的 `plugins/claude-directory` 提供同一套 **ui-core** 实现。源码、启动命令、审批、截图助手和工具声明一同进入提交。用户在 Windows x64 上用 Node.js 22 或更高版本，显式运行包内的 `node install-runtime.cjs`。安装器只请求 `RUNTIME.json` 与 `requirements.lock` 中来自 Python Software Foundation、PyPI 和 Microsoft Visual Studio 下载服务的固定第三方工件。在解压或安装前验证工件哈希，完成后原子启用该插件目录内的运行依赖。Microsoft app-local DLL 从官方固定 VSIX 中提取并逐个校验。源文件包随附 Microsoft 可读许可和 Wheel 许可索引。正常启动和 MCP 调用无需联网安装或升级，独立版的授权、配置和 MCPB 安装流程沿用原实现。
 
 在 Windows 标准用户环境中构建和复验时，从仓库根运行以下命令。验证程序在临时配置和受控的 PATH 中使用 Node.js 安装依赖，运行真实 stdio 和 Windows 测试。先安装构建依赖和 Node.js，在 `--claude-code` 后提供本机 Claude Code 的可执行文件路径。
 
@@ -16,13 +16,13 @@ git -c core.autocrlf=false archive --format=zip --prefix=claude-directory/ -o di
 & $python scripts/verify_claude_distribution.py plugins/claude-directory --claude-code $cli --output dist/claude/directory-windows-test.json
 ```
 
-体积检查读取指定提交的完整 Git ZIP。验证门槛为插件单文件小于 5 MiB、整库 ZIP 小于 50 MiB、解包小于 256 MiB、文件和目录总数小于 10,000。验证工作区改动时先提交本地候选。Directory 对可执行依赖、不可直接追踪的启动命令和 256 KiB 以上非图片文件还有独立的人工审阅规则。`redist/msvcp140.dll` 是原始的 Microsoft 可再发行组件，保留完整签名与字节。[Claude 官方预检规则](https://claude.com/docs/plugins/pre-submission-checklist#repository-and-folder-layout)
+体积检查读取指定提交的完整 Git ZIP。验证门槛为插件单文件小于 5 MiB、整库 ZIP 小于 50 MiB、解包小于 256 MiB、文件和目录总数小于 10,000。验证工作区改动时先提交本地候选。Directory 对可执行依赖、不可直接追踪的启动命令和 256 KiB 以上非图片文件还有独立的人工审阅规则。四个 Microsoft 可再发行组件使用固定 VSIX 来源，保留签名与字节。[Claude 官方预检规则](https://claude.com/docs/plugins/pre-submission-checklist#repository-and-folder-layout)
 
 | 来源预检项目 | 当前候选的证据 |
 |---|---|
 | 单文件和整库体积 | 发布包保留可读 Actilo 源码和完整许可。四个 app-local DLL 保持原字节。第三方 Windows ABI 安装依赖从精确的锁定地址取得。以 `check_claude_directory_size.py` 和 Portal 来源验证分别确认。 |
 | 启动命令和启动时安装 | Manifest 使用 `node` 运行随包提供的 `server/start.cjs`。只有用户启动 `install-runtime.cjs` 时安装依赖。缺少依赖时启动会显示错误并退出。 |
-| 数据边界 | 安装与启动子进程均使用系统白名单。源码审批、工具授权、数据目录及遥测设置由同一套 Actilo 运行政策处理。 |
+| 数据边界 | 安装与启动子进程均使用系统白名单。源码审批、工具授权、数据目录及遥测设置由同一套 Actilo 运行政策处理。Windows 验证给 Node 入口注入合成凭据，直接检查服务和截图助手的进程环境。 |
 | 分发资格 | 源码候选需要 Windows 上的本地 MCP 权限和 Directory Verified，以上更改可供 Anthropic 审阅。 |
 
 ## 原自包含候选的历史记录
