@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QAccessible, QIcon, QColor
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtTest import QTest
 
 from installer.ui.button import Button
@@ -117,11 +118,14 @@ def test_native_set_disabled_survives_loading(control):
 
 
 def test_vector_icon_retains_its_logical_size_and_centre_at_high_dpi(control):
-    control.setIcon(QIcon(str(ROOT / "installer/resources/icons/arrow-up.svg")))
+    source = str(ROOT / "installer/resources/icons/arrow-up.svg")
+    assert QSvgRenderer(source).isValid()
+    control.setIcon(QIcon(source))
     logical = []
     for ratio in (1.0, 1.5, 2.0):
         image = control.tinted_icon(60, QColor("#F4F9FC"), ratio).toImage()
         points = [(x, y) for y in range(image.height()) for x in range(image.width()) if image.pixelColor(x, y).alpha() > 200]
+        assert points, f"The icon must render at device pixel ratio {ratio}"
         left, top = min(x for x, _ in points), min(y for _, y in points)
         right, bottom = max(x for x, _ in points), max(y for _, y in points)
         dpr = image.devicePixelRatio()
