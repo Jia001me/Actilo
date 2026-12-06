@@ -115,7 +115,7 @@ profile 只决定公布哪些工具，不授予额外权限。精简 profile 的
 | File Explorer / Settings | 原生宿主/ODR 发现指引和未就绪诊断 | 实际可用的系统组件、宿主及各自权限；当前未完成连接验收 |
 | ODR / Agent Workspace | 固定 profile 静态清单准备 | 本版未提供 ODR 宿主适配、MSIX 标识或隔离会话运行模式 |
 
-OCR 实际识别尚未在当前验收机通过：该机无包标识、无 Tesseract 引擎。不要将组件探测或握手成功理解为具体应用任务已经完成。
+运行 `actilo doctor` 查看本机可用的 OCR 引擎和语言，再用实际窗口核对识别效果。
 
 ## 安装指南
 
@@ -283,7 +283,7 @@ Windows 11 是当前本地验收平台。Win32 与 WPF 专用夹具、浏览器�
 | `MultiEdit` | 一次填写多个输入框 | 写入 |
 | `Clipboard` | 读取或设置剪贴板文本 | 写入 |
 | `PowerShell` | 执行 PowerShell 命令 | 写入 |
-| `Terminal` | 普通权限 PowerShell / pwsh / CMD 执行及客户端独立交互式会话；有界 stdout/stderr、退出码、取消和超时 |
+| `Terminal` | 普通权限 PowerShell / pwsh / CMD 执行及客户端独立交互式会话；有界 stdout/stderr、退出码、取消和超时 | 写入 |
 | `FileSystem` | 读、写、复制、移动、删除、列目录、搜索、查看文件信息 | 写入 |
 | `Registry` | 读、写、删、列注册表 | 写入 |
 | `Process` | 列出进程或结束进程（系统关键进程和服务器自身受保护） | 写入 |
