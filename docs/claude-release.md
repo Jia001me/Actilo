@@ -51,9 +51,26 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 | 无开发工具的启动命令 | PowerShell 7 按只提供系统目录的 PATH 启动两个归档运行时，均通过 12 工具和 native probe。宿主预装工具仍然存在，独立干净 Windows 镜像待测。宿主 Windows PowerShell 5.1 的执行策略阻止运行脚本。 |
 | 源码回归 | Ruff 通过。非桌面 pytest 1,326 通过，1 跳过。Balanced 真实桌面回归 47 通过，1 跳过，因为没有排除测试窗口的既有光标限制。测试观察到外部鼠标输入时，前两轮按接管规则取消，保留首次和重跑的 XML。独立的拖动中断回归通过。 |
 | 独立 Actilo | 原 Manager 构建的冻结校验通过，核对 173 个模块和 12 个政策页面。32 工具 stdio、普通权限的 PowerShell、CMD、pwsh、进程超时清理和提权拒绝通过。与桌面功能测试串行复验，排除了同机并行时出现的 `DESKTOP_BUSY`。 |
-| Portal | Developer Portal 的重新验证、安全扫描、人工审核和发布均待执行。截图来自旧基线，仅显示折叠后的 finding 分类。 |
+| Portal | 已在 Developer Portal 对 `Jia001me/Actilo` 的 `actilo-claude` 分支、`plugins/claude-directory` 路径执行来源验证。Portal 取到该来源后以 **A file is too large** 终止预检，指出单文件 5 MiB 上限。安全扫描、人工审核和发布仍待执行。 |
 
-机器可读证据在 `dist/claude`。重点文件为 `mcpb-windows-test.json`、`desktop-client-acceptance.json`、`source-prototype-windows.json`、`directory-windows-test.json`、`standalone-interop.json`、`unit.xml` 和 `desktop-regression-uninterrupted.xml`。两份产物的共同源码提交为 `bfc5fc0d71f654142dbd6833da4de2676a3ff9e9`，本地候选分支为 `codex/claude-release-1.3.920`。便携 ZIP 解压后提交的插件路径仍为 `plugins/claude-directory`，归档的 4,722 个文件已逐一与工作目录核对字节。
+机器可读证据在 `dist/claude`。重点文件为 `mcpb-windows-test.json`、`desktop-client-acceptance.json`、`source-prototype-windows.json`、`directory-windows-test.json`、`standalone-interop.json`、`unit.xml` 和 `desktop-regression-uninterrupted.xml`。两份产物的共同源码提交为 `bfc5fc0d71f654142dbd6833da4de2676a3ff9e9`，Claude 发布分支为 `actilo-claude`。便携 ZIP 解压后的插件路径仍为 `plugins/claude-directory`，归档的 4,722 个文件已逐一与工作目录核对字节。
+
+## Directory 来源验证的大小限制
+
+正式来源验证读取了正确的分支和目录。提交 `e046592` 的插件包含以下八个超过 5 MiB 的文件。
+
+| 插件相对路径 | 字节 |
+|---|---:|
+| `runtime/packages/cv2/cv2.pyd` | 86,293,504 |
+| `runtime/packages/cv2/opencv_videoio_ffmpeg500_64.dll` | 30,876,160 |
+| `runtime/packages/numpy.libs/libscipy_openblas64_-b788215d9d47792bcba3a2e2a7114320.dll` | 20,405,760 |
+| `runtime/packages/cryptography/hazmat/bindings/_rust.pyd` | 9,907,712 |
+| `runtime/packages/PIL/_avif.cp314-win_amd64.pyd` | 7,890,432 |
+| `runtime/python314.dll` | 6,785,760 |
+| `runtime/libcrypto-3.dll` | 6,242,552 |
+| `runtime/packages/pydantic_core/_pydantic_core.cp314-win_amd64.pyd` | 5,261,824 |
+
+同一提交用 `git archive --format=zip` 打包的整库为 98,321,774 字节（93.77 MiB），Git 文件内容合计 268,619,829 字节（约 256.18 MiB）。官方预检要求整库压缩归档小于 50 MiB、解包小于 256 MiB，且插件单文件小于 5 MiB。超过这些限额会在人工审阅之前停止。组织 Verified 是本地 MCP 的另一个发布条件。Windows 自包含产物仍可用于本地安装和功能测试。Directory 版需要 Anthropic 接受符合限额的依赖交付方式，才能进入后续扫描。[官方预检的硬性限制](https://claude.com/docs/plugins/pre-submission-checklist#repository-and-folder-layout)
 
 ## 截图 finding 对照
 
@@ -79,5 +96,5 @@ $cli = (Resolve-Path build/claude-tools/node_modules/@anthropic-ai/claude-code-w
 ## 后台最小清单
 
 1. 在 Developer Portal 的 Submissions 核对组织。需要资格时，打开 **Help and appeals → Request verified**，按页面提交付费计划和已证明域名。组织资格由 Anthropic 人工决定。[组织资格](https://claude.com/docs/directory/publish)
-2. 取得发布授权后，提供本地候选分支对应的专用引用，选择 `Jia001me/Actilo` 下的 `plugins/claude-directory`。调试期关闭自动发布。若当前条目仍为草稿就修改路径，已提交的条目按官方流程另建正确路径的条目。[提交和验证](https://claude.com/docs/plugins/submit)
+2. 来源使用 `Jia001me/Actilo`、`plugins/claude-directory` 和 `actilo-claude` 三个字段。候选部件满足大小限制后再运行验证。调试期关闭自动发布。若当前条目仍为草稿就修改路径，已提交的条目按官方流程另建正确路径的条目。[提交和验证](https://claude.com/docs/plugins/submit)
 3. 对新提交执行 **Re-validate**，保存展开后的 finding 和安全扫描结果。提交目录中的 `SOURCE.json`、`PE-IMPORTS.json`、依赖哈希和许可供人工审核。确认审核及发布状态后再公开。
