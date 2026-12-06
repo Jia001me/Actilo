@@ -21,6 +21,17 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+LEGACY_VERSIONS = ("1.5.0", "1.6.0", "1.7.0", "1.9.13")
+
+
+class HistoricalReleaseUnavailable(RuntimeError):
+    """GitHub no longer serves a release or one of its required files."""
+
+
+def require_historical_file(response, version, resource):
+    if response.status_code in (404, 410):
+        raise HistoricalReleaseUnavailable(f"v{version} {resource} returned HTTP {response.status_code}")
+    response.raise_for_status()
 
 
 def run(args, env, *, timeout=300):
@@ -35,7 +46,7 @@ def previous_release(root, version):
     if os.environ.get("GITHUB_TOKEN"):
         session.headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     response = session.get(api + "/releases/tags/v" + version, timeout=(10, 60))
-    response.raise_for_status()
+    require_historical_file(response, version, "release metadata")
     row = response.json()
     name = f"Windows-MCP-Setup-v{version}-x64.exe"
     asset = next(item for item in row["assets"] if item["name"] == name)
@@ -43,12 +54,12 @@ def previous_release(root, version):
     if len(expected) != 64:
         checksum = next(item for item in row["assets"] if item["name"] == "SHA256SUMS.txt")
         manifest = requests.get(checksum["browser_download_url"], timeout=(10, 60))
-        manifest.raise_for_status()
+        require_historical_file(manifest, version, "checksum file")
         expected = next(line.split()[0] for line in manifest.text.splitlines() if line.endswith("  " + name))
     path = root / name
     digest, total = hashlib.sha256(), 0
     with requests.get(asset["browser_download_url"], stream=True, timeout=(10, 90)) as download:
-        download.raise_for_status()
+        require_historical_file(download, version, "setup download")
         with path.open("wb") as stream:
             for block in download.iter_content(1048576):
                 total += len(block)
@@ -58,7 +69,7 @@ def previous_release(root, version):
                 digest.update(block)
     assert total == asset["size"] and digest.hexdigest() == expected
     source = session.get(api + "/zipball/v" + version, timeout=(10, 90))
-    source.raise_for_status()
+    require_historical_file(source, version, "source archive")
     if len(source.content) > 64 * 1048576:
         raise ValueError("Legacy source archive exceeds size limit")
     skill = root / "legacy-skill"
@@ -178,21 +189,45 @@ def check(installer, payload, root, version, *, in_place=False):
             stream.close()
 
 
+def check_matrix(installer, payload, root, *, allow_unavailable=False):
+    verified, unavailable = [], []
+    for version in LEGACY_VERSIONS:
+        # 1.9.13 updates in place, as its manager does during a silent update.
+        try:
+            verified.append(check(installer, payload, root / version, version, in_place=version == "1.9.13"))
+        except HistoricalReleaseUnavailable as failure:
+            if not allow_unavailable:
+                raise
+            unavailable.append({"version": version, "reason": str(failure)})
+    return verified, unavailable
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("installer", type=Path)
     parser.add_argument("--payload", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--allow-unavailable-releases", action="store_true",
+                        help="Run the migration fixtures if GitHub no longer serves old installers.")
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("Use only on a disposable GitHub runner; this test writes the real project AppId")
     with tempfile.TemporaryDirectory(prefix="actilo-legacy-matrix-", ignore_cleanup_errors=True) as directory:
-        rows = [check(args.installer.resolve(), args.payload.resolve(), Path(directory) / version, version) for version in ("1.5.0", "1.6.0", "1.7.0")]
-        # The release before this one, updated in place and silently exactly as its own manager would.
-        rows.append(check(args.installer.resolve(), args.payload.resolve(), Path(directory) / "1.9.13-in-place", "1.9.13", in_place=True))
+        rows, unavailable = check_matrix(args.installer.resolve(), args.payload.resolve(), Path(directory),
+                                         allow_unavailable=args.allow_unavailable_releases)
     version = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["version"]
-    args.output.write_text(json.dumps({"version": version, "actual_legacy_installers": rows}, indent=2), encoding="utf-8")
-    print(json.dumps({"actual_legacy_versions": [row["from_version"] for row in rows], "migration": "PASS"}))
+    record = {"version": version, "actual_legacy_installers": rows, "unavailable_releases": unavailable}
+    if unavailable:
+        reasons = ", ".join(item["reason"] for item in unavailable)
+        print(f"::warning title=Historical installers unavailable::{reasons}", flush=True)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/test_actilo_migration.py",
+                        "tests/test_generation_migration.py"], cwd=ROOT, check=True)
+        record["migration_fixture_tests"] = "PASS"
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a", encoding="utf-8") as stream:
+                stream.write(f"Historical installer downloads unavailable ({reasons}). Migration fixture tests passed.\n")
+    args.output.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    print(json.dumps({"actual_legacy_versions": [row["from_version"] for row in rows], "unavailable_releases": unavailable}))
 
 
 if __name__ == "__main__":
