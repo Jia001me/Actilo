@@ -230,7 +230,10 @@ def check(root, edition, home, human):
             launcher = psutil.Process(client.process.pid)
             launcher_environment = launcher.environ()
             assert {name: launcher_environment.get(name) for name in credential_probes} == credential_probes
-            server, = launcher.children()
+            server = worker.parent()
+            assert server is not None and server.cmdline()[-4:] == [
+                str(root / "server/entry.py"), "serve", "--profile", "ui-core"]
+            assert launcher.pid in {ancestor.pid for ancestor in server.parents()}
             for process in (server, worker):
                 assert credential_probes.keys().isdisjoint(key.upper() for key in process.environ())
             result["synthetic_credential_keys_absent_from_server_and_capture_helper"] = sorted(credential_probes)
