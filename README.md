@@ -3,7 +3,7 @@
   <p>Inspect Windows applications, act through MCP, and verify the result.</p>
 </div>
 
-**English** · [日本語](README.ja.md)
+**English** · [日本語](README.ja.md) · Maintainer [Jia001me](https://github.com/Jia001me)
 
 [![Tests](https://github.com/Jia001me/Actilo/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Jia001me/Actilo/actions/workflows/test.yml)
 [![Windows EXE setup](https://github.com/Jia001me/Actilo/actions/workflows/setup.yml/badge.svg?branch=main)](https://github.com/Jia001me/Actilo/actions/workflows/setup.yml)
@@ -22,6 +22,8 @@ The Fluent manager lists supported clients and their installation status. Its ov
 The installation wizard offers English and Japanese. The manager uses Japanese on Windows with a Japanese display language and English elsewhere. Set `ACTILO_UI_LANGUAGE` to `en` or `ja` before launching to override the manager language. Appearance settings support light, dark and system themes, a separate log background, and reduced motion.
 
 ## Install
+
+![The Actilo Setup language selector](assets/setup-language.png)
 
 | Distribution | Start here | Local data |
 |---|---|---|
@@ -54,7 +56,7 @@ The portable package uses `Actilo.portable.json` to locate its adjacent data dir
 
 ### Update, repair or remove
 
-- Prefer the download links on this page for this distribution. The manager uses this repository's release feed and verifies the SHA-256 digest. Version `1.2.919` sorts below historical `1.9.14`.
+- Use the latest installer on this page to repair an existing installation of 1.2.919. The wizard retains its installation directory. The manager uses this repository's release feed and verifies the SHA-256 digest. Version `1.2.919` sorts below historical `1.9.14`.
 - Installation or the next manager launch synchronizes integrations it already manages. Restart connected clients after installing. Custom changes, external entries and uncertain references are preserved for review in **Smart repair**. A failed managed operation rolls back from its transaction snapshot.
 - Use **Verify connection** to check the service version, tool list, profile and readiness. Optional OCR availability is reported separately.
 - Preview restores or undo an installation batch through the manager. The manager reports later edits and shared references before applying changes. To remove a particular integration, choose it in the manager's uninstall dialog.
@@ -75,7 +77,7 @@ claude --plugin-dir .
 
 3. When prompted, select the full path to your `Actilo.exe`. In Claude Code, check `/mcp` for the plugin's Actilo server. Ask Claude to identify a window before attempting an action.
 
-The plugin maintainer is [Jia001me](https://github.com/Jia001me). Anthropic accepts third-party submissions through its [directory management portal](https://claude.ai/directory/manage). For the local plugin format, see the [Claude Code manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference).
+The plugin starts the chosen Windows executable with the `ui-core` profile. Its configuration and settings are documented in the [Claude Code manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference).
 
 ## Capabilities
 
@@ -203,11 +205,24 @@ Actilo has 32 tools, including 11 read-only tools and 21 tools that can change s
 | `RequestApproval` | Submit a scoped request for a local operator decision | Write |
 | `Visual` | Capture an HWND or region, optionally with local OCR | Read |
 
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `.claude-plugin/` | Claude Code manifest and local MCP configuration |
+| `.github/` | Windows packaging and test workflows |
+| `assets/` | Product artwork and interface previews |
+| `installer/` | Windows setup, manager, and integration migration |
+| `scripts/` | Package building, integrity checks, and smoke tests |
+| `skills/actilo/` | Desktop automation instructions and tool references |
+| `src/actilo/` | Windows automation service, MCP tools, and authorization |
+| `tests/` | Runtime tests, client fixtures, and desktop regression cases |
+
 ## Validation and attribution
 
 The Windows workflow records desktop regression reports, installer and runtime checks, earlier-release migrations, startup measurements and isolated native UI screenshots. The current validation platform is Windows 11. Device-specific DPI, IME and third-party application behavior can vary. Report the version, tool, error code and reproducible steps, with sensitive data removed from logs. [Issue tracker](https://github.com/Jia001me/Actilo/issues)
 
-Maintained by [Jia001me](https://github.com/Jia001me). Actilo builds on [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP). The MIT license and original copyright notice are included with the source and distribution; dependency notices are provided in the bundle. [MIT license](LICENSE.md) · [Dependency notices](installer/resources/third-party-licenses.txt)
+Actilo builds on [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP). The MIT license and original copyright notice are included with the source and distribution; dependency notices are provided in the bundle. [MIT license](LICENSE.md) · [Dependency notices](installer/resources/third-party-licenses.txt)
 
 [release]: https://github.com/Jia001me/Actilo/releases/latest
 [setup]: https://github.com/Jia001me/Actilo/releases/latest/download/Actilo_1.2.919_setup.exe
