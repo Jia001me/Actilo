@@ -75,9 +75,13 @@ def test_download_links_match_the_repo_and_package_version():
     clone = re.search(r"^git clone (https://github\.com/[^/]+/Actilo)\.git$", README, flags=re.M)
     assert clone, "the README must show where to clone this repository"
     version = project["version"]
-    downloads = f"{clone[1]}/releases/download/v{version}/"
-    for artifact in (installer_name(version), portable_bundle_name(version), "SHA256SUMS.txt"):
-        assert downloads + artifact in README
+    artifacts = (installer_name(version), portable_bundle_name(version), "SHA256SUMS.txt")
+    for tag in (f"v{version}", f"ui-v{version}"):
+        downloads = f"{clone[1]}/releases/download/{tag}/"
+        if all(downloads + artifact in README for artifact in artifacts):
+            break
+    else:
+        raise AssertionError("The README must link all three downloads from the same release for this version")
 
 
 def test_readme_is_the_only_user_document():

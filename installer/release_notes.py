@@ -78,7 +78,7 @@ def show_release_notes(owner, *, automatic=False):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QTextBrowser
     from installer.ui.dialogs import Detail
-    from installer.ui.theme import button, row
+    from installer.ui.theme import button
     import webbrowser
     from actilo.product import REPOSITORY
 
@@ -136,6 +136,6 @@ def show_release_notes(owner, *, automatic=False):
     body.setPlainText(CONTENT)
     body.setAccessibleName("Actilo 本次重大更新内容")
     sheet.body.addWidget(body, 1)
-    sheet.body.addWidget(row(button("查看完整更新日志", lambda: webbrowser.open(REPOSITORY + "/releases/tag/v" + owner.version)), None, button("开始使用", sheet.close, primary=True)))
+    sheet.actions(button("查看完整更新日志", lambda: webbrowser.open(REPOSITORY + "/releases/tag/v" + owner.version), icon="link"), None, button("开始使用", sheet.close, primary=True))
     sheet.show()
     return sheet

@@ -8,114 +8,167 @@ from html import escape
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QPoint, QTimer, QObject, QRunnable, QThreadPool, Signal, Slot
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, QPoint, QRectF, QTimer, QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtGui import QColor, QPainter, QPen
 from shiboken6 import isValid
-from PySide6.QtWidgets import QColorDialog, QDialog, QFileDialog, QLineEdit, QProgressBar, QTabWidget, QTextBrowser
+from PySide6.QtWidgets import QColorDialog, QDialog, QFileDialog, QLineEdit, QProgressBar, QTabWidget, QTextBrowser, QWidget
 
 from installer.settings import ENV_KEYS
 from installer.detection import find_client_in_folder
 from installer.models import Presence
 from installer.storage import check_path
-from installer.ui.controls import GlassCheckBox as QCheckBox
+from installer.ui.controls import Switch, StepValue
 from installer.ui.controls import ChoiceBox as QComboBox
-from installer.ui.controls import StepValue
 from installer.ui.dialogs import CLIENT_NAMES, Detail, Diagnostics, Preview, Targets
-from installer.ui.theme import GlassFrame, button, column, label, row
+from installer.ui.overview import IconChip
+from installer.ui.theme import Card, Flyout, button, colors, column, divider, label, pill, row
 from installer.updates import UpdateService, start_update
 from actilo.product import REPOSITORY
 
+MENU = (
+    (("外观", "appearance"), ("高级设置", "settings")),
+    (("操作审批", "shield"),),
+    (("配置与恢复", "restore"), ("安装目录", "folder")),
+    (("检查更新", "update"), ("日志与诊断", "document")),
+)
+
 
 class SettingsHub(QDialog):
+    """A Fluent menu flyout anchored under the 设置 navigation item."""
     def __init__(self, owner):
         super().__init__(owner, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         self.owner = owner
         self.setWindowTitle("设置")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        frame = GlassFrame(self, popup=True)
-        column(self, 5, 0).addWidget(frame)
-        body = column(frame, 12, 4)
-        body.addWidget(label("设置", size=14, bold=True))
-        actions = [("外观", "settings", lambda: Appearance(owner)), ("高级设置", "settings", lambda: Preferences(owner)), ("操作审批", "shield", owner.open_operator), ("配置与恢复", "restore", lambda: Backups(owner)), ("安装目录", "folder", lambda: Preferences(owner, paths=True)), ("检查更新", "update", lambda: Updates(owner)), ("日志与诊断", "document", lambda: Diagnostics(owner))]
+        frame = Flyout(self)
+        column(self, 0, 0).addWidget(frame)
+        body = column(frame, Flyout.MARGIN + 4, 2)
+        actions = {"外观": lambda: Appearance(owner), "高级设置": lambda: Preferences(owner), "操作审批": owner.open_operator, "配置与恢复": lambda: Backups(owner),
+                   "安装目录": lambda: Preferences(owner, paths=True), "检查更新": lambda: Updates(owner), "日志与诊断": lambda: Diagnostics(owner)}
         self.names = []
         self.controls = {}
-        for name, icon, action in actions:
-            self.names.append(name)
-            control = button(name, lambda invoke=action: (self.close(), invoke()), icon=icon, compact=True)
-            control.setMinimumWidth(240)
-            control.setContentAlignment(Qt.AlignmentFlag.AlignLeft)
-            self.controls[name] = control
-            body.addWidget(control)
-            if name == "检查更新":
-                owner.release_checked.connect(self.release_hint)
+        for index, group in enumerate(MENU):
+            if index:
+                body.addSpacing(3)
+                body.addWidget(divider())
+                body.addSpacing(3)
+            for name, icon in group:
+                self.names.append(name)
+                control = button(name, lambda invoke=actions[name]: (self.close(), invoke()), icon=icon, compact=True, subtle=True)
+                control.setMinimumWidth(212)
+                control.setFixedHeight(36)
+                control.setContentAlignment(Qt.AlignmentFlag.AlignLeft)
+                self.controls[name] = control
+                body.addWidget(control)
+        owner.release_checked.connect(self.release_hint)
         self.release_hint(owner.update_release)
         self.approval_hint(owner.pending_approvals)
         owner.approvals_changed.connect(self.approval_hint)
         self.adjustSize()
         bounds = owner.screen().availableGeometry()
-        point = owner.settings_button.mapToGlobal(QPoint(0, owner.settings_button.height() + 5))
+        anchor = owner.settings_button
+        point = anchor.mapToGlobal(QPoint(anchor.width() + Flyout.MARGIN, anchor.height() + 2 - Flyout.MARGIN))
+        point.setX(point.x() - self.width())
         self.move(max(bounds.left(), min(point.x(), bounds.right() - self.width())), max(bounds.top(), min(point.y(), bounds.bottom() - self.height())))
         owner.dialogs.append(self)
         self.finished.connect(lambda _: owner.dialogs.remove(self) if self in owner.dialogs else None)
         self.show()
 
     def release_hint(self, release):
+        if not isValid(self):
+            return
         control = self.controls["检查更新"]
         available = bool(release and release.get("available"))
         control.setNotificationDot(available)
         control.setAccessibleDescription("有新版本可用" if available else "")
 
     def approval_hint(self, count):
+        if not isValid(self):
+            return
         control = self.controls["操作审批"]
         control.setEnabled(self.owner.approval_store is not None)
         control.setNotificationDot(count > 0)
         control.setAccessibleDescription(f"{count} 个待审操作" if count else "可提前设置默认审批方式")
 
+
+class ColorSwatch(QWidget):
+    """The chosen log colour as a rounded chip followed by its hex code."""
+    def __init__(self, value):
+        super().__init__()
+        self.value = value
+        self.setFixedSize(104, 28)
+        self.setAccessibleName("日志自定义颜色")
+
+    def set_color(self, value):
+        self.value = value
+        self.setAccessibleDescription(value.upper())
+        self.update()
+
+    def text(self):
+        return self.value.upper()
+
+    def paintEvent(self, event):
+        c = colors()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(c["border"]), 1))
+        painter.setBrush(QColor(self.value))
+        painter.drawRoundedRect(QRectF(.5, 4.5, 19, 19), 5, 5)
+        painter.setPen(QColor(c["secondary"]))
+        painter.setFont(self.font())
+        painter.drawText(QRectF(28, 0, self.width() - 28, self.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.value.upper())
+
+
+def setting_row(layout, icon, title, *controls):
+    """One Fluent settings card: glyph, title, then the control on the right."""
+    item = Card()
+    body = column(item, 0, 0)
+    body.setContentsMargins(16, 10, 14, 10)
+    content = row(IconChip(icon, 32), label(title, "strong", selectable=False), None, *controls, spacing=12)
+    content.setMinimumHeight(40)
+    body.addWidget(content)
+    layout.addWidget(item)
+    return item
+
+
 class Appearance(Detail):
     def __init__(self, owner):
-        super().__init__(owner, "外观", (700, 650))
+        super().__init__(owner, "外观", (620, 440))
         self.draft = copy.deepcopy(owner.settings.value)
-        self.body.setContentsMargins(24, 22, 24, 22)
         body = self.scroll()
-        card = GlassFrame()
-        group = column(card, 20, 16)
-        body.addWidget(card)
+        body.setSpacing(6)
         self.controls = {}
-        for key, title, values in (("theme", "全局主题", [("浅白玻璃", "light"), ("暖色护眼", "warm"), ("深色", "dark"), ("跟随系统", "system")]), ("log_background", "日志背景", [("浅白", "blue"), ("暖色", "warm"), ("深色", "dark"), ("自定义颜色", "custom")])):
+        for key, title, icon, values in (("theme", "应用主题", "appearance", [("浅色", "light"), ("深色", "dark"), ("跟随系统", "system")]),
+                                         ("log_background", "日志背景", "document", [("浅色", "blue"), ("深色", "dark"), ("自定义颜色", "custom")])):
             choice = QComboBox()
             for text, value in values:
                 choice.addItem(text, value)
             current = owner.settings.value["theme"] if key == "theme" else owner.settings.value["appearance"][key]
-            choice.setCurrentIndex(choice.findData(current))
+            choice.setCurrentIndex(max(0, choice.findData(current)))
+            choice.setFixedWidth(200)
             self.controls[key] = choice
-            group.addWidget(row(label(title, size=13, bold=True), None, choice))
-            choice.setMinimumWidth(290)
-        self.color_button = button("选择日志自定义颜色", self.choose_color)
-        group.addWidget(row(None, self.color_button))
-        self.strength = QComboBox()
-        self.strength.addItem("常规", 0)
-        self.strength.addItem("玻璃拟态", 65)
-        self.strength.setCurrentIndex(0 if owner.settings.value["appearance"]["glass_strength"] == 0 else 1)
-        self.strength.setMinimumWidth(290)
-        group.addWidget(row(label("视觉强度", size=13, bold=True), None, self.strength))
-        def demo():
-            from installer.ui.glass_demo import open_demo
-            open_demo(owner)
-        group.addWidget(row(None, button("玻璃按钮交互预览", demo)))
-        self.reduced = QCheckBox("减少动画")
+            setting_row(body, icon, title, choice)
+        self.swatch = ColorSwatch(self.draft["appearance"]["log_custom_color"])
+        self.color_button = button("选择颜色…", self.choose_color, compact=True)
+        setting_row(body, "appearance", "日志自定义颜色", self.swatch, self.color_button)
+        self.reduced = Switch("减少动画")
         self.reduced.setChecked(owner.settings.value["appearance"]["reduce_motion"])
-        group.addWidget(self.reduced)
+        motion = Card()
+        motion_body = column(motion, 0, 0)
+        motion_body.setContentsMargins(16, 10, 14, 10)
+        motion_body.addWidget(row(IconChip("refresh", 32), self.reduced, spacing=12))
+        body.addWidget(motion)
         body.addStretch()
-        self.notice = label("", role="secondary", wrap=True)
+        self.notice = label("", "caption", role="error", wrap=True)
         self.body.addWidget(self.notice)
-        self.body.addWidget(row(None, button("取消", self.close), button("完成", self.save, primary=True)))
+        self.actions(None, button("取消", self.close), button("完成", self.save, primary=True))
 
     def choose_color(self):
         color = QColorDialog.getColor(QColor(self.draft["appearance"]["log_custom_color"]), self, "日志背景颜色")
         if color.isValid():
             self.draft["appearance"]["log_custom_color"] = color.name()
-            self.color_button.setText("自定义颜色 · " + color.name().upper())
+            self.swatch.set_color(color.name())
             choice = self.controls["log_background"]
             choice.blockSignals(True)
             choice.setCurrentIndex(choice.findData("custom"))
@@ -127,7 +180,7 @@ class Appearance(Detail):
         try:
             value = copy.deepcopy(self.owner.settings.value)
             value["theme"] = self.controls["theme"].currentData()
-            value["appearance"].update(log_background=self.controls["log_background"].currentData(), log_custom_color=self.draft["appearance"]["log_custom_color"], glass_strength=self.strength.currentData(), reduce_motion=self.reduced.isChecked())
+            value["appearance"].update(log_background=self.controls["log_background"].currentData(), log_custom_color=self.draft["appearance"]["log_custom_color"], reduce_motion=self.reduced.isChecked())
             self.owner.settings.save(value)
             self.owner.apply_appearance()
             self.close()
@@ -177,52 +230,53 @@ class PathDetection(QRunnable):
 class Preferences(Detail):
     def __init__(self, owner, paths=False):
         self.paths_mode = paths
-        super().__init__(owner, "安装目录" if paths else "高级设置", (820, 740))
-        self.body.setContentsMargins(26, 22, 26, 22)
-        self.body.setSpacing(16)
+        super().__init__(owner, "安装目录" if paths else "高级设置", (760, 720))
         body = self.scroll()
-        body.setContentsMargins(2, 2, 14, 8)
-        body.setSpacing(18)
+        body.setSpacing(12)
         self.fields = {}
         self.folder_notices = {}
         self.detection_generations = {}
         value = owner.settings.value
-        def section(title):
-            card = GlassFrame()
-            stack = column(card, 20, 14)
-            heading = label(title, size=15, bold=True)
-            if title == "编程端程序路径":
-                self.detect_button = button("检测", self.detect_paths, icon="search", compact=True)
-                self.detect_button.setAccessibleName("检测所有编程端程序路径")
-                stack.addWidget(row(heading, None, self.detect_button))
-            else:
-                stack.addWidget(heading)
-            body.addWidget(card)
+
+        def section(title, trailing=None):
+            item = Card()
+            stack = column(item, 0, 0)
+            stack.setContentsMargins(18, 12, 18, 8)
+            heading = label(title, "section", selectable=False)
+            stack.addWidget(row(heading, None, *([trailing] if trailing else [])))
+            stack.addSpacing(6)
+            body.addWidget(item)
             return stack
+
         def field(stack, key, title, initial, limits=None):
             control = StepValue() if limits else QLineEdit(str(initial))
             control.setAccessibleName(title)
+            if stack.count() > 2:
+                stack.addWidget(divider())
             if limits:
                 control.setRange(*limits)
                 control.setValue(initial)
-                control.setFixedWidth(108)
+                control.setFixedWidth(100)
                 control.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 minus = button("−", control.stepDown, compact=True)
                 plus = button("+", control.stepUp, compact=True)
                 for item, verb in ((minus, "减少"), (plus, "增加")):
-                    item.setFixedSize(36, 42)
+                    item.setFixedSize(34, 34)
                     item.setAccessibleName(verb + title)
-                stack.addWidget(row(label(title, size=12), None, minus, control, plus))
+                line = row(label(title, selectable=False), None, minus, control, plus, spacing=6)
+                line.setMinimumHeight(52)
+                stack.addWidget(line)
             else:
-                block = GlassFrame()
-                group = column(block, 14, 8)
-                group.addWidget(label(title, size=12, bold=True))
+                block = QWidget()
+                group = column(block, 0, 6)
+                group.setContentsMargins(0, 10, 0, 12)
+                group.addWidget(label(title, "strong", selectable=False))
                 control.setPlaceholderText("自动检测" if key.startswith("exe:") else "默认目录")
                 if key.startswith("exe:"):
                     picker = button("添加文件夹", lambda k=key: self.browse(k), icon="folder", compact=True)
                     picker.setAccessibleName("添加文件夹 · " + title)
                     group.addWidget(row(control, picker))
-                    notice = label("", size=11, role="secondary", wrap=True)
+                    notice = label("", "caption", role="secondary", wrap=True)
                     notice.hide()
                     group.addWidget(notice)
                     self.folder_notices[key] = notice
@@ -230,23 +284,28 @@ class Preferences(Detail):
                     group.addWidget(control)
                 stack.addWidget(block)
             self.fields[key] = control
+
         if paths:
-            field(body, "data_dir", "共享数据目录（备份、日志、收据与运行时）", value["data_dir"])
+            storage = section("共享数据")
+            field(storage, "data_dir", "共享数据目录（备份、日志、收据与运行时）", value["data_dir"])
             self.fields["data_dir"].setEnabled(owner.settings.portable_data is None)
+            overrides = section("客户端目录变量")
             for key in sorted(ENV_KEYS):
-                field(body, key, key, value["environment_overrides"].get(key, ""))
-            body.addWidget(button("查看当前实际目录", lambda: globals()["paths"](owner)))
+                field(overrides, key, key, value["environment_overrides"].get(key, ""))
         else:
             connection = section("连接与日志")
             for key, title, limits in (("health_timeout", "连接检查超时（秒）", (5, 180)), ("log_retention_days", "日志保留天数", (1, 365)), ("log_max_mb", "日志总容量上限（MB）", (5, 500))):
                 field(connection, key, title, value[key], limits)
-            clients = section("编程端程序路径")
+            self.detect_button = button("检测", self.detect_paths, icon="search", compact=True)
+            self.detect_button.setAccessibleName("检测所有编程端程序路径")
+            clients = section("编程端程序路径", self.detect_button)
             for key, profile in owner.service.backend.clients.items():
                 name = owner.selection.states[key].display_name if key in owner.selection.states else "Codex 桌面端" if key == "codex" else profile.name
                 field(clients, "exe:" + key, name, value["client_executables"].get(key, ""))
             QTimer.singleShot(0, self.detect_paths)
         body.addStretch()
-        self.body.addWidget(row(button("恢复本页默认", lambda: self.save(True)), None, button("取消", self.close), button("保存", self.save, primary=True)))
+        extra = [button("查看当前实际目录", lambda: globals()["paths"](owner), icon="folder")] if paths else []
+        self.actions(button("恢复本页默认", lambda: self.save(True)), *extra, None, button("取消", self.close), button("保存", self.save, primary=True))
 
     def browse(self, key):
         if self.owner.busy:
@@ -330,35 +389,42 @@ class Preferences(Detail):
 
 class Backups(Detail):
     def __init__(self, owner):
-        super().__init__(owner, "配置与恢复", (820, 620))
-        self.body.setContentsMargins(24, 22, 24, 22)
+        super().__init__(owner, "配置与恢复", (760, 600))
         body = self.scroll()
+        body.setSpacing(8)
         records = [item for item in owner.service.backups() if not item.get("batch_id")]
         operations = {"install": "安装前备份", "install_batch": "安装前备份", "backup": "手动备份", "upgrade": "升级前备份", "uninstall": "卸载前备份", "repair": "修复前备份", "restore": "恢复前备份", "adopt": "接入前备份"}
         states = {"committed": "可恢复", "prepared": "待恢复", "writing": "待恢复", "recovery_required": "需检查", "rolled_back": "已撤销"}
         for record in records[:100]:
-            card = GlassFrame()
-            stack = column(card, 20, 12)
+            item = Card()
+            stack = column(item, 0, 6)
+            stack.setContentsMargins(18, 14, 14, 14)
             keys = record.get("profiles") or [record["profile_id"]]
             name = "、".join(CLIENT_NAMES.get(key, key) for key in keys)
-            status = label(states.get(record["state"], "需检查"), size=11, role="success" if record["state"] == "committed" else "secondary")
-            status.setProperty("badge", True)
-            stack.addWidget(row(label(name, size=14, bold=True, wrap=True), None, status))
+            tone = "success" if record["state"] == "committed" else "warning" if record["state"] in {"prepared", "writing", "recovery_required"} else "neutral"
+            title = row(label(name, "strong", wrap=True), pill(states.get(record["state"], "需检查"), tone), None)
             when = datetime.fromtimestamp(record.get("time") or 0).strftime("%Y-%m-%d  %H:%M")
-            metadata = label(operations.get(record["operation"], "配置备份") + "  ·  " + when, size=11, role="secondary")
+            metadata = label(operations.get(record["operation"], "配置备份") + "  ·  " + when, "caption", role="secondary")
             if len(keys) > 1:
+                stack.addWidget(title)
                 stack.addWidget(metadata)
                 choice = QComboBox()
                 for key in keys:
                     choice.addItem(CLIENT_NAMES.get(key, key), key)
-                stack.addWidget(row(choice, None, button("恢复配置…", lambda item=record, selected=choice: self.preview(item, selected.currentData()))))
+                stack.addWidget(row(choice, None, button("恢复配置…", lambda item=record, selected=choice: self.preview(item, selected.currentData()), compact=True)))
             else:
-                stack.addWidget(row(metadata, None, button("恢复配置…", lambda item=record, key=keys[0]: self.preview(item, key))))
-            body.addWidget(card)
+                details = QWidget()
+                text = column(details, 0, 4)
+                text.addWidget(title)
+                text.addWidget(metadata)
+                stack.addWidget(row(details, None, button("恢复配置…", lambda item=record, key=keys[0]: self.preview(item, key), compact=True)))
+            body.addWidget(item)
         if not records:
-            body.addWidget(label("暂无备份", role="secondary"))
+            empty = Card(tone="subtle")
+            column(empty, 24, 0).addWidget(label("暂无备份。安装、卸载或修复前会自动创建备份，也可以手动创建。", role="secondary", wrap=True))
+            body.addWidget(empty)
         body.addStretch()
-        self.body.addWidget(row(button("创建配置备份", lambda: Targets(owner, "backup"), icon="backup"), None, button("关闭", self.close)))
+        self.actions(button("创建配置备份", lambda: Targets(owner, "backup"), icon="backup"), None, button("关闭", self.close))
 
     def preview(self, item, key):
         owner = self.owner
@@ -377,27 +443,24 @@ class Backups(Detail):
 
 class Updates(Detail):
     def __init__(self, owner):
-        super().__init__(owner, "检查更新", (700, 520))
+        super().__init__(owner, "检查更新", (640, 500))
         self.updater = UpdateService(owner.service.backend.data, owner.version, portable=owner.settings.portable_data is not None)
         self.release = None
         self.pending_release = None
-        self.body.setContentsMargins(24, 22, 24, 22)
-        self.body.setSpacing(16)
-        card = GlassFrame()
-        status = column(card, 20, 10)
-        status.addWidget(label(f"Actilo  ·  {owner.version}", size=12, role="secondary"))
-        self.notice = label("正在检查更新…", size=17, bold=True, wrap=True)
-        status.addWidget(self.notice)
-        status.addWidget(label("安装新版时，已安装的 Skill 与 MCP 会自动同步。", role="secondary", wrap=True))
-        self.body.addWidget(card)
-        self.check_button = button("检查更新", self.check, icon="refresh")
-        self.download_button = button("更新并同步", self.download, primary=True)
-        self.download_button.setEnabled(False)
-        self.body.addWidget(row(self.check_button, None, self.download_button))
+        item = Card()
+        status = column(item, 0, 4)
+        status.setContentsMargins(18, 16, 18, 16)
+        text = QWidget()
+        lines = column(text, 0, 4)
+        lines.addWidget(label(f"Actilo  ·  {owner.version}", "caption", role="secondary"))
+        self.notice = label("正在检查更新…", "section", wrap=True)
+        lines.addWidget(self.notice)
+        lines.addWidget(label("安装新版时，已安装的 Skill 与 MCP 会自动同步。", "caption", role="secondary", wrap=True))
+        status.addWidget(row(IconChip("update", 40), text, spacing=14))
+        self.body.addWidget(item)
         self.bar = QProgressBar()
         self.bar.setRange(0, 10000)
         self.bar.setTextVisible(False)
-        self.bar.setFixedHeight(6)
         self.bar.hide()
         self.body.addWidget(self.bar)
         owner.progress.valueChanged.connect(self.bar.setValue)
@@ -407,7 +470,10 @@ class Updates(Detail):
         self.notes.hide()
         self.body.addWidget(self.notes, 1)
         self.body.addStretch()
-        self.body.addWidget(row(None, button("关闭", self.close)))
+        self.check_button = button("检查更新", self.check, icon="refresh")
+        self.download_button = button("更新并同步", self.download, primary=True)
+        self.download_button.setEnabled(False)
+        self.actions(self.check_button, None, button("关闭", self.close), self.download_button)
         owner.operation_changed.connect(self.controls)
         owner.release_checked.connect(self.checked)
         if owner.update_release:
@@ -484,11 +550,11 @@ POLICIES = (
 
 class About(Detail):
     def __init__(self, owner):
-        super().__init__(owner, "关于 Actilo", (980, 760))
-        self.body.addWidget(label("Actilo · " + owner.version, role="secondary"))
+        super().__init__(owner, "关于 Actilo", (940, 740))
+        self.body.addWidget(label("Actilo · " + owner.version, "caption", role="secondary"))
         from installer.release_notes import show_release_notes
-        self.body.addWidget(button("本次重大更新 / 更新日志", lambda: show_release_notes(owner)))
         self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
         self.body.addWidget(self.tabs, 1)
         self.documents = {}
         for title, filename in POLICIES:
@@ -501,7 +567,7 @@ class About(Detail):
             box.anchorClicked.connect(self.open_reference)
             self.documents[title] = box
             self.tabs.addTab(box, title)
-        self.body.addWidget(row(button("项目主页", lambda: webbrowser.open(REPOSITORY)), None, button("关闭", self.close)))
+        self.actions(button("项目主页", lambda: webbrowser.open(REPOSITORY), icon="link"), button("本次重大更新 / 更新日志", lambda: show_release_notes(owner), icon="document"), None, button("关闭", self.close))
 
     def open_reference(self, url):
         notices = {
@@ -511,10 +577,10 @@ class About(Detail):
         }
         if url.toString() in notices:
             title, relative = notices[url.toString()]
-            dialog = Detail(self.owner, title, (900, 740))
+            dialog = Detail(self.owner, title, (880, 720))
             text = QTextBrowser()
             text.setPlainText((self.owner.base / relative).read_text(encoding="utf-8"))
             dialog.body.addWidget(text, 1)
-            dialog.body.addWidget(row(None, button("关闭", dialog.close)))
+            dialog.actions(None, button("关闭", dialog.close))
         elif url.scheme() in {"https", "mailto"}:
             webbrowser.open(url.toString())

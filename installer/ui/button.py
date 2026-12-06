@@ -1,20 +1,33 @@
-"""Native QPushButton semantics with a restrained, animated tactile glass skin."""
+"""Native QPushButton semantics with a flat Fluent skin.
+
+Tones: primary (solid accent), neutral (card button) and subtle (no chrome until hover).
+Activation follows native rules: mouse/touch release inside, Space/Enter on key release,
+no repeats, disabled and loading states block every route.
+"""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QEvent, QSize, QRectF, QTimer, QVariantAnimation, QEasingCurve
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QAccessible, QAccessibleEvent, QMouseEvent, QIcon
-from PySide6.QtWidgets import QPushButton, QStyle, QStyleOptionButton
+from PySide6.QtCore import Qt, QEvent, QSize, QRectF, QPointF, QTimer, QVariantAnimation, QEasingCurve
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QAccessible, QAccessibleEvent, QMouseEvent
+from PySide6.QtWidgets import QPushButton
 
-from installer.ui.tactile_material import manager_theme, paint_glass, rounded_path, tokens_for
+from installer.ui.theme import CONTROL_RADIUS, PALETTES, theme
+
+MOTION_MS, PRESS_MS = 120, 70
 
 
-class TactileGlassButton(QPushButton):
-    def __init__(self, text="", parent=None, *, variant="pill", tone="neutral", size=44, material=None):
-        if variant not in {"circle", "pill"} or tone not in {"neutral", "primary"} or size < 30:
-            raise ValueError("Invalid tactile button variant, tone or size")
+def mix(first, second, amount):
+    a, b = QColor(first), QColor(second)
+    amount = max(0.0, min(1.0, amount))
+    return QColor(round(a.red() + (b.red() - a.red()) * amount), round(a.green() + (b.green() - a.green()) * amount),
+                  round(a.blue() + (b.blue() - a.blue()) * amount), round(a.alpha() + (b.alpha() - a.alpha()) * amount))
+
+
+class Button(QPushButton):
+    def __init__(self, text="", parent=None, *, tone="neutral", compact=False):
+        if tone not in {"neutral", "primary", "subtle"}:
+            raise ValueError("Invalid button tone")
         super().__init__(text, parent)
-        self.variant, self.tone, self.material = variant, tone, material
-        self._minimum_height = size
+        self.tone, self.compact = tone, compact
         self._hover = self._press = 0.0
         self._keyboard_focus = self._enter_held = self._loading = False
         self._requested_enabled, self._progress = True, None
@@ -31,22 +44,21 @@ class TactileGlassButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents)
-        self.setMinimumSize(size if variant == "circle" else 44, size)
+        self.setMinimumSize(32, self.base_height())
         self.hover_animation = self.animation("_hover")
         self.press_animation = self.animation("_press")
-        self.pressed.connect(lambda: self.animate(self.press_animation, 1.0, self.tokens.press_ms))
-        self.released.connect(lambda: self.animate(self.press_animation, 0.0, self.tokens.motion_ms))
+        self.pressed.connect(lambda: self.animate(self.press_animation, 1.0, PRESS_MS))
+        self.released.connect(lambda: self.animate(self.press_animation, 0.0, MOTION_MS))
         self.spinner = QTimer(self)
-        self.spinner.setInterval(50)
+        self.spinner.setInterval(40)
         self.spinner.timeout.connect(self.advance_spinner)
 
-    @property
-    def tokens(self):
-        return self.material or tokens_for(self.tone)
+    def base_height(self):
+        return 32 if self.compact else 36
 
     @property
     def reduced_motion(self):
-        current = manager_theme()
+        current = theme()
         return self._reduce_motion if self._reduce_motion is not None else bool(current and current.appearance["reduce_motion"])
 
     def setReducedMotion(self, value):
@@ -60,6 +72,7 @@ class TactileGlassButton(QPushButton):
                     final = animation.endValue()
                     animation.stop()
                     setattr(self, name, float(final))
+        self._icon_cache = None
         self.sync_spinner()
         self.update()
 
@@ -80,12 +93,19 @@ class TactileGlassButton(QPushButton):
         animation.setDuration(0 if self.reduced_motion else duration)
         animation.start()
 
+    def inset(self):
+        if self.property("flush"):
+            return 6
+        if self.content_alignment & Qt.AlignmentFlag.AlignLeft:
+            return 12 if self.compact else 14
+        return 12 if self.compact else 18
+
     def sizeHint(self):
-        height = max(self._minimum_height, self.fontMetrics().height() + 22)
-        if self.variant == "circle":
-            return QSize(height, height)
+        height = max(self.base_height(), self.fontMetrics().height() + 14)
         icon = self.iconSize().width() + 8 if not self.icon().isNull() else 0
-        return QSize(max(60, self.fontMetrics().horizontalAdvance(self.text()) + icon + 40), height)
+        extra = 22 if self.notification_dot or self.property("expander") else 0
+        text = self.fontMetrics().horizontalAdvance(self.text())
+        return QSize(max(height if not text else 56, text + 2 + icon + self.inset() * 2 + 4 + extra), height)
 
     def minimumSizeHint(self):
         return self.sizeHint()
@@ -99,15 +119,15 @@ class TactileGlassButton(QPushButton):
         self.update()
 
     def hitButton(self, point):
-        return rounded_path(QRectF(self.rect()), 10 if self.property("actiloModern") else min(self.width(), self.height()) / 2).contains(point)
+        return self.rect().contains(point)
 
     def enterEvent(self, event):
         if self.isEnabled():
-            self.animate(self.hover_animation, 1.0, self.tokens.motion_ms)
+            self.animate(self.hover_animation, 1.0, MOTION_MS)
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self.animate(self.hover_animation, 0.0, self.tokens.motion_ms)
+        self.animate(self.hover_animation, 0.0, MOTION_MS)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -120,12 +140,12 @@ class TactileGlassButton(QPushButton):
             self._enter_held = False
             self._touch_id = None
             self.setDown(False)
-            self.animate(self.press_animation, 0.0, self.tokens.motion_ms)
+            self.animate(self.press_animation, 0.0, MOTION_MS)
         if kind in {QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd, QEvent.Type.TouchCancel} and hasattr(self, "_touch_id"):
             if kind == QEvent.Type.TouchCancel:
                 self._touch_id = None
                 self.setDown(False)
-                self.animate(self.press_animation, 0.0, self.tokens.motion_ms)
+                self.animate(self.press_animation, 0.0, MOTION_MS)
                 event.accept()
                 return True
             if kind == QEvent.Type.TouchBegin:
@@ -156,7 +176,7 @@ class TactileGlassButton(QPushButton):
     def focusOutEvent(self, event):
         self._keyboard_focus = self._enter_held = False
         self.setDown(False)
-        self.animate(self.press_animation, 0.0, self.tokens.motion_ms)
+        self.animate(self.press_animation, 0.0, MOTION_MS)
         super().focusOutEvent(event)
 
     def keyPressEvent(self, event):
@@ -186,7 +206,7 @@ class TactileGlassButton(QPushButton):
                 self.setDown(False)
                 if activate:
                     self.click()
-                self.animate(self.press_animation, 0.0, self.tokens.motion_ms)
+                self.animate(self.press_animation, 0.0, MOTION_MS)
             event.accept()
             return
         super().keyReleaseEvent(event)
@@ -256,81 +276,80 @@ class TactileGlassButton(QPushButton):
             self._icon_cache = (key, tinted)
         return self._icon_cache[1]
 
+    def palette_colors(self):
+        current = theme()
+        c = current.colors if current else PALETTES["light"]
+        hover, press, _ = self.visual_state()
+        active = self.isEnabled() or self._loading
+        selected = self.isCheckable() and self.isChecked() and not self.property("expander")
+        if not active:
+            hover = press = 0.0
+        if self.tone == "primary":
+            if not active:
+                return QColor(c["pressed"]), QColor(c["pressed"]), QColor(c["tertiary"])
+            fill = mix(mix(c["accent_fill"], c["accent_fill_hover"], hover), c["accent_fill_pressed"], press)
+            return fill, fill, QColor(c["on_accent"])
+        if self.tone == "subtle":
+            base = c["tint"] if selected else QColor(0, 0, 0, 0)
+            fill = mix(mix(base, c["tint_strong"] if selected else c["hover"], hover), c["pressed"], press)
+            text = c["accent_text"] if selected or self.property("accent") else c["text"]
+            return fill, QColor(0, 0, 0, 0), QColor(text if active else c["tertiary"])
+        if not active:
+            return QColor(c["subtle"]), QColor(c["divider"]), QColor(c["tertiary"])
+        fill = mix(mix(c["surface"], c["hover"], hover), c["pressed"], press)
+        return fill, QColor(c["border"]), QColor(c["text"] if press < .5 else c["secondary"])
+
     def paintEvent(self, event):
-        current = manager_theme()
-        modern = bool(self.property("actiloModern")) and current is not None and self.material is None
-        native = self.material is None and current and not current.appearance["glass_strength"]
-        aligned_left = bool(self.content_alignment & Qt.AlignmentFlag.AlignLeft)
-        if native and not aligned_left:
-            return super().paintEvent(event)
+        current = theme()
+        c = current.colors if current else PALETTES["light"]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        tokens = self.tokens
-        hover, press, focus = self.visual_state()
-        if not self.isEnabled():
-            hover = press = 0.0
-        physical_press = 0.0 if self.reduced_motion else press
-        rect = QRectF(self.rect()).adjusted(6, 5, -6, -7)
-        if modern:
-            rect = QRectF(self.rect()).adjusted(3, 3, -3, -3)
-        if self.variant == "circle":
-            side = min(rect.width(), rect.height())
-            rect = QRectF(rect.center().x() - side / 2, rect.center().y() - side / 2, side, side)
-        if native:
-            option = QStyleOptionButton()
-            self.initStyleOption(option)
-            option.text, option.icon = "", QIcon()
-            self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
-        elif modern:
-            active = self.isEnabled() or self._loading
-            primary = self.tone == "primary" and active
-            fill = QColor(current.colors["accent" if primary else "glass"])
-            if not active:
-                fill = QColor(current.colors["bg"])
-            elif press:
-                fill = fill.darker(round(100 + press * 8))
-            elif hover:
-                fill = fill.lighter(round(100 + hover * 3))
-            painter.setBrush(fill)
-            painter.setPen(QPen(QColor(current.colors["accent" if primary else "border"]), 1))
-            painter.drawRoundedRect(rect.translated(0, physical_press), 10, 10)
-            if focus:
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(QColor(current.colors["accent"]), 2))
-                painter.drawRoundedRect(rect.adjusted(-2, -2, 2, 2), 12, 12)
-        else:
-            paint_glass(painter, rect, min(rect.width(), rect.height()) / 2, tokens, hover=hover, press=press, enabled=self.isEnabled() or self._loading, focus=focus, motion_scale=0.0 if self.reduced_motion else 1.0)
-        content = rect.translated(0, tokens.press_distance * physical_press)
-        if native:
-            color = QColor(current.colors["text" if self.isEnabled() else "secondary"])
-        elif modern:
-            color = QColor(("#14283C" if current.mode == "dark" else "#FFFFFF") if primary else current.colors["text" if active else "secondary"])
-        else:
-            color = QColor(tokens.text if self.isEnabled() or self._loading else "#344852")
+        _, _, focus = self.visual_state()
+        fill, border, color = self.palette_colors()
+        rect = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
+        painter.setBrush(fill)
+        painter.setPen(QPen(border, 1) if border.alpha() else Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(rect.adjusted(.5, .5, -.5, -.5), CONTROL_RADIUS, CONTROL_RADIUS)
+        if focus:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(c["accent"]), 2))
+            painter.drawRoundedRect(rect.adjusted(-.5, -.5, .5, .5), CONTROL_RADIUS + 1, CONTROL_RADIUS + 1)
+        aligned_left = bool(self.content_alignment & Qt.AlignmentFlag.AlignLeft)
+        expander = bool(self.property("expander"))
+        trailing = 22 if self.notification_dot or expander else 0
+        inset = self.inset()
         painter.setFont(self.font())
-        text = "" if self.variant == "circle" else self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, max(0, round(content.width() - (40 if aligned_left else 24) - (26 if self._loading or not self.icon().isNull() else 0))))
-        icon_size = min(self.iconSize().width(), round(content.height() * .55)) if not self.icon().isNull() else 18 if self._loading else 0
+        icon_size = min(self.iconSize().width(), round(rect.height() * .5)) if not self.icon().isNull() else 16 if self._loading else 0
+        available = max(0, round(rect.width() - inset * 2 - trailing - (icon_size + 8 if icon_size else 0)))
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, available + 2)
         width = self.fontMetrics().horizontalAdvance(text) + (icon_size + 8 if icon_size and text else icon_size)
-        x = content.left() + 24 if aligned_left else content.center().x() - width / 2
-        if self.notification_dot:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#E53E4F"))
-            painter.drawEllipse(QRectF(content.right() - 15, content.center().y() - 3, 6, 6))
+        x = rect.left() + inset if aligned_left else rect.center().x() - width / 2
         if icon_size:
-            target = QRectF(x, content.center().y() - icon_size / 2, icon_size, icon_size)
+            target = QRectF(x, rect.center().y() - icon_size / 2, icon_size, icon_size)
             if self._loading:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(color, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-                painter.drawArc(target.adjusted(2, 2, -2, -2), -self._angle * 16, round((self._progress * 360 if self._progress is not None else 250) * 16))
+                painter.drawArc(target.adjusted(1, 1, -1, -1), -self._angle * 16, round((self._progress * 360 if self._progress is not None else 250) * 16))
             else:
-                painter.drawPixmap(target.topLeft(), self.tinted_icon(icon_size, color, self.devicePixelRatioF()))
+                icon_color = QColor(c["accent_text"]) if self.tone != "primary" and self.isEnabled() and not self.property("plainIcon") else color
+                painter.drawPixmap(target.topLeft(), self.tinted_icon(icon_size, icon_color, self.devicePixelRatioF()))
             x += icon_size + (8 if text else 0)
         if text:
-            text_rect = QRectF(x, content.top(), self.fontMetrics().horizontalAdvance(text) + 1, content.height())
-            if not modern:
-                painter.setPen(QColor(26, 43, 53, 90))
-                painter.drawText(text_rect.translated(.2, .8), Qt.AlignmentFlag.AlignCenter, text)
             painter.setPen(color)
-            painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, text)
+            painter.drawText(QRectF(x, rect.top(), self.fontMetrics().horizontalAdvance(text) + 2, rect.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+        if expander:
+            cx, cy = rect.right() - 16, rect.center().y()
+            path = QPainterPath()
+            flip = -1 if self.isChecked() else 1
+            path.moveTo(cx - 4.5, cy - 2.2 * flip)
+            path.lineTo(cx, cy + 2.2 * flip)
+            path.lineTo(cx + 4.5, cy - 2.2 * flip)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(c["secondary"]), 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            painter.drawPath(path)
+        if self.notification_dot:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(c["dot"]))
+            painter.drawEllipse(QPointF(rect.right() - 14, rect.center().y()), 3.5, 3.5)

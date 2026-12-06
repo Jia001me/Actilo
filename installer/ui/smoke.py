@@ -52,9 +52,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
         example.parent.mkdir()
         example.write_bytes(b"isolated fixture; never executed")
         settings.discovery = lambda: IsolatedDiscovery(example)
-        if case == "navigation-plain":
-            settings.value["appearance"]["glass_strength"] = 0
-        if case in {"dark", "warm"}:
+        if case == "dark":
             settings.value["theme"] = case
             settings.value["appearance"]["log_background"] = case
         backend = Installer(settings.home, root / "data", base / "skills/actilo", Path(sys.executable), {})
@@ -87,7 +85,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 subject = subject or window
                 app.processEvents()
                 capture(subject, target)  # Keep evidence even when geometry validation fails.
-                for control in (window.settings_button, window.about_button, window.install_button, window.uninstall_button, *window.action_buttons, window.selector.trigger):
+                for control in (window.settings_button, window.about_button, window.install_button, window.uninstall_button, *window.action_buttons, window.paths_button):
                     if control.isVisible():
                         require(control.height() >= 30, "Primary control squeezed: " + control.text())
                         if control.window() is window:
@@ -108,14 +106,13 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 profile = backend.clients["codex"]
                 paths = [profile.config, profile.skill_root / "actilo/SKILL.md", backend.receipt_path(profile)]
                 before = {path: path.read_bytes() for path in paths}
-                window.selector.toggle()
                 window.selector.select_all()
                 window.selector.clear_button.click()
                 require(not window.selection.selected and not window.install_button.isEnabled(), 'Native UI acceptance failed: not window.selection.selected and not window.install_button.isEnabled()')
                 require(not window.selector.checks["codex"].isEnabled(), 'Native UI acceptance failed: not window.selector.checks["codex"].isEnabled()')
                 require({path: path.read_bytes() for path in paths} == before, 'Native UI acceptance failed: {path: path.read_bytes() for path in paths} == before')
                 verified_steps.extend(["select_all_then_clear", "installed_files_unchanged"])
-                QTimer.singleShot(200, lambda: take(window.selector.popup))
+                QTimer.singleShot(200, take)
             elif case in {"backups", "restore-preview", "upgrade-preview", "undo-preview"}:
                 if case == "backups":
                     service.backup(["codex"])
@@ -146,15 +143,14 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 if case == "selection":
                     window.selection.choose("deepseek", True)
                     window.selection_changed()
-                window.selector.toggle()
                 if case == "selection-bottom":
                     def show_last_clients():
                         scrollbar = window.selector.scroll.verticalScrollBar()
                         scrollbar.setValue(scrollbar.maximum())
-                        take(window.selector.popup)
+                        take()
                     QTimer.singleShot(400, show_last_clients)
                     return
-                QTimer.singleShot(400, lambda: take(window.selector.popup))
+                QTimer.singleShot(400, take)
             elif case in {"uninstall", "repair", "verify"}:
                 dialog = Targets(window, case)
                 require(not any(value.isChecked() for value in dialog.variables.values()), 'Native UI acceptance failed: not any(value.isChecked() for value in dialog.variables.values())')
@@ -209,10 +205,9 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 if case == "processing":
                     QTimer.singleShot(600, take)
             elif case == "selection-all":
-                window.selector.toggle()
                 window.selector.select_all()
                 require(window.selector.clear_button.isEnabled(), 'Native UI acceptance failed: window.selector.clear_button.isEnabled()')
-                QTimer.singleShot(180, lambda: take(window.selector.popup))
+                QTimer.singleShot(180, take)
             elif case == "update-available":
                 from installer.ui.settings_dialog import Updates
                 window.update_release = {"available": True, "current": window.version, "latest": "99.0.0", "kind": "installer", "notes": "隔离界面示例：用户点击更新安装后才会下载。更新只显示进度页，首次安装保留安装向导。"}
@@ -220,9 +215,9 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 require(dialog.download_button.isEnabled(), 'Native UI acceptance failed: dialog.download_button.isEnabled()')
                 verified_steps.append("automatic_hint_shown_without_downloading_until_user_click")
                 QTimer.singleShot(150, lambda: take(dialog))
-            elif case in {"choice-popup", "choice-strength"}:
+            elif case == "choice-popup":
                 dialog = Appearance(window)
-                choice = dialog.controls["log_background"] if case == "choice-popup" else dialog.strength
+                choice = dialog.controls["log_background"]
                 def popup():
                     initial = choice.currentIndex()
                     choice.showPopup()
@@ -249,7 +244,7 @@ def run(base, target, case="ready", size=None, scale=1.0, *, interactive=False):
                 require(panels["targets"].y() == panels["maintenance"].y() and panels["actions"].x() == panels["maintenance"].x(), "Fixed layout placement changed")
                 verified_steps.append("all_four_direction_drags_on_titles_and_borders_leave_panels_fixed")
                 take()
-            elif case in {"navigation", "navigation-plain"}:
+            elif case == "navigation":
                 from PySide6.QtTest import QTest
                 for control in (window.settings_button, window.about_button):
                     window.logs.setFocus()

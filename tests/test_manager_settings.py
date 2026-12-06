@@ -96,6 +96,19 @@ def test_settings_roundtrip_and_unsupported_environment(tmp_path):
         settings.save(value)
 
 
+def test_retired_warm_palette_loads_as_light_and_stays_readable_by_older_managers(tmp_path):
+    home = tmp_path / "home"
+    settings = SettingsService(home, env={"LOCALAPPDATA": str(home / "AppData")})
+    saved = {**settings.value, "theme": "warm", "appearance": {**settings.value["appearance"], "log_background": "warm", "glass_strength": 40}}
+    settings.path.parent.mkdir(parents=True, exist_ok=True)
+    settings.path.write_text(json.dumps(saved), encoding="utf-8")
+    loaded = SettingsService(home, env={"LOCALAPPDATA": str(home / "AppData")}).value
+    assert loaded["theme"] == "light" and loaded["appearance"]["log_background"] == "blue"
+    assert loaded["appearance"]["glass_strength"] == 40  # Kept so an older manager still validates the file.
+    with pytest.raises(ManagerError, match="INVALID_THEME"):
+        settings.save({**settings.value, "theme": "warm"})
+
+
 def test_settings_no_silent_migration(tmp_path):
     home = tmp_path / "home"
     settings = SettingsService(home, env={"LOCALAPPDATA": str(home / "AppData")})

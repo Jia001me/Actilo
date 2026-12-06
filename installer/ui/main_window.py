@@ -6,9 +6,9 @@ import queue
 import threading
 import traceback
 
-from PySide6.QtCore import QTimer, QVariantAnimation, QEasingCurve, Signal
+from PySide6.QtCore import Qt, QSize, QTimer, QVariantAnimation, QEasingCurve, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QAbstractButton, QMainWindow, QWidget, QApplication, QScrollArea, QFrame
+from PySide6.QtWidgets import QAbstractButton, QLabel, QMainWindow, QWidget, QApplication, QScrollArea, QFrame
 
 from installer.diagnostics import EventLog
 from installer.health import HealthChecker
@@ -17,8 +17,9 @@ from installer.operations import InstallerService
 from installer.progress import TaskProgress, segment
 from installer.ui.log_view import LogView
 from installer.ui.controls import NavigationButton
-from installer.ui.multiselect import MultiSelect
-from installer.ui.theme import Theme, button, column, label, row, backdrop
+from installer.ui.client_list import ClientList
+from installer.ui.overview import MetricTile
+from installer.ui.theme import Card, Theme, backdrop, button, column, divider, label, notice, pill, row
 from installer.ui.workspace import Workspace
 from installer.ui.task_strip import TaskStrip
 from actilo.product import NAME
@@ -50,11 +51,11 @@ class MainWindow(QMainWindow):
         self.release_checking = False
         self.task_progress = TaskProgress()
         self.reload_service(initial=True)
-        mode = "本地预览 · 3D 触感玻璃" if executable.name.lower() == "actilo-preview.exe" else "便携版" if settings.portable_data else ""
+        mode = "本地预览" if executable.name.lower() == "actilo-preview.exe" else "便携版" if settings.portable_data else ""
         self.setWindowTitle(f"{NAME}  v{self.version}" + (" · " + mode if mode else ""))
         self.setWindowIcon(QIcon(str(base / "installer/resources/actilo.ico")))
         available = self.screen().availableGeometry()
-        self.resize(min(1160, available.width() - 30), min(840, available.height() - 45))
+        self.resize(min(1120, available.width() - 30), min(780, available.height() - 45))
         self.setMinimumSize(min(680, available.width() - 30), min(520, available.height() - 45))
         root = QWidget()
         self.setCentralWidget(root)
@@ -64,62 +65,103 @@ class MainWindow(QMainWindow):
         self.about_button = NavigationButton("关于", lambda: About(self), self.theme.icon("info"))
         self.settings_button.setProperty("iconName", "settings")
         self.about_button.setProperty("iconName", "info")
-        self.top_bar = row(label(NAME, size=24, bold=True), label(f"v{self.version}", role="secondary"), None, self.settings_button, self.about_button)
-        self.top_bar.layout().setContentsMargins(24, 14, 18, 12)
+        brand = QLabel()
+        brand.setPixmap(self.windowIcon().pixmap(QSize(26, 26), self.devicePixelRatioF()))
+        brand.setFixedSize(26, 26)
+        brand.setScaledContents(True)
+        title = label(NAME, "title", selectable=False)
+        badges = [pill(f"v{self.version}", "accent")] + ([pill(mode, "neutral")] if mode else [])
+        self.top_bar = row(brand, title, *badges, None, self.settings_button, self.about_button, spacing=10)
+        self.top_bar.layout().setContentsMargins(20, 12, 14, 8)
         layout.addWidget(self.top_bar)
         from actilo.infrastructure.execution_security import require_standard, ExecutionDenied
         try:
             require_standard()
         except ExecutionDenied:
-            layout.addWidget(label("当前程序权限高于 AI 允许范围：AI 执行将被拒绝。请正常重新启动客户端与 Actilo。", role="warning", wrap=True))
+            warning = notice("当前程序权限高于 AI 允许范围：AI 执行将被拒绝。请正常重新启动客户端与 Actilo。", "warning")
+            holder = QWidget()
+            column(holder, 0, 0).setContentsMargins(16, 0, 16, 8)
+            holder.layout().addWidget(warning)
+            layout.addWidget(holder)
         self.workspace = Workspace(self)
         self.workspace_scroll = QScrollArea()
         self.workspace_scroll.setWidgetResizable(True)
         self.workspace_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.workspace_scroll.setWidget(self.workspace)
         layout.addWidget(self.workspace_scroll, 1)
+        self.footer_host = QWidget()
+        column(self.footer_host, 0, 0).setContentsMargins(16, 0, 16, 14)
+        self.footer_host.hide()
+        layout.addWidget(self.footer_host)
 
         left = QWidget()
-        left.setMinimumWidth(285)
-        left_body = column(left, 20, 14)
-        self.selector = MultiSelect(left, self.selection, self.selection_changed)
-        left_body.addWidget(self.selector)
-        left_body.addStretch()
-        left_body.addWidget(button("查看安装路径", self.show_paths, icon="folder"))
-        self.workspace.add("targets", "安装目标", left)
+        left_body = column(left, 0, 0)
+        left_body.setContentsMargins(10, 0, 10, 10)
+        self.selector = ClientList(left, self.selection, self.selection_changed)
+        left_body.addWidget(self.selector, 1)
+        left_body.addSpacing(6)
+        left_body.addWidget(divider())
+        left_body.addSpacing(6)
+        self.paths_button = button("查看安装路径", self.show_paths, icon="folder", subtle=True)
+        self.paths_button.setContentAlignment(Qt.AlignmentFlag.AlignLeft)
+        left_body.addWidget(self.paths_button)
+        self.workspace.add("targets", "编程端", left, trailing=self.selector.tools)
 
         right = QWidget()
-        right.setMinimumSize(510, 260)
-        right_body = column(right, 20, 12)
-        self.badges = [label("编程端：检测中", role="secondary"), label("Skill：检测中", role="secondary"), label("MCP：未验证", role="secondary")]
-        right_body.addWidget(row(*self.badges, None))
+        right.setMinimumSize(510, 300)
+        right_body = column(right, 0, 12)
         from installer.ui.dialogs import Targets
-        self.action_buttons = [button(text, callback, icon=icon) for text, icon, callback in (("安装状态", "search", lambda: self.scan(details=True)), ("验证 MCP 连接", "link", lambda: Targets(self, "verify")), ("智能修复", "repair", lambda: Targets(self, "repair")))]
-        right_body.addWidget(row(*self.action_buttons))
+        tiles = (("clients", "编程端", "apps", "安装状态", "search", lambda: self.scan(details=True)),
+                 ("mcp", "MCP 连接", "plug", "验证 MCP 连接", "link", lambda: Targets(self, "verify")),
+                 ("skill", "Skill", "skill", "智能修复", "repair", lambda: Targets(self, "repair")))
+        self.tiles = {key: MetricTile(title, icon, text, action_icon, callback) for key, title, icon, text, action_icon, callback in tiles}
+        self.tiles["clients"].set_value("–", "检测中")
+        self.tiles["skill"].set_value("–", "检测中")
+        self.tiles["mcp"].set_value("未验证", role="secondary")
+        overview = row(*(self.tiles[key] for key in ("clients", "skill", "mcp")), spacing=12)
+        right_body.addWidget(overview)
+        self.action_buttons = [self.tiles[key].action for key in ("clients", "mcp", "skill")]
+        log_card = Card()
+        log_body = column(log_card, 0, 0)
+        log_body.setContentsMargins(18, 12, 12, 14)
         self.task_strip = TaskStrip()
         self.progress = self.task_strip.bar
         self.status_label, self.percent_label = self.task_strip.status, self.task_strip.percent
-        right_body.addWidget(self.task_strip)
         self.logs = LogView()
-        self.undo_button = button("撤销", self.undo_install, icon="restore", compact=True)
-        right_body.addWidget(row(label("安装日志", size=14, bold=True), None, self.undo_button, button("复制", self.logs.copy_all, icon="copy", compact=True), button("清空", self.logs.clear, icon="delete", compact=True)))
-        right_body.addWidget(self.logs, 1)
+        self.undo_button = button("撤销", self.undo_install, icon="restore", compact=True, subtle=True)
+        log_tools = row(self.undo_button, button("复制", self.logs.copy_all, icon="copy", compact=True, subtle=True), button("清空", self.logs.clear, icon="delete", compact=True, subtle=True), spacing=2)
+        log_body.addWidget(row(label("安装日志", "section", selectable=False), None, log_tools))
+        log_body.addSpacing(4)
+        task_holder = QWidget()
+        column(task_holder, 0, 0).setContentsMargins(0, 0, 6, 0)
+        task_holder.layout().addWidget(self.task_strip)
+        log_body.addWidget(task_holder)
+        log_wrap = QWidget()
+        column(log_wrap, 0, 0).setContentsMargins(0, 0, 6, 0)
+        log_wrap.layout().addWidget(self.logs)
+        log_body.addWidget(log_wrap, 1)
+        right_body.addWidget(log_card, 1)
         self.workspace.add("maintenance", "安装与维护", right)
 
         footer = QWidget()
         footer.setMinimumWidth(510)
-        footer_body = column(footer, 20, 10)
-        footer_body.setContentsMargins(16, 20, 16, 20)
+        footer_body = column(footer, 0, 0)
+        footer_body.setContentsMargins(18, 0, 14, 0)
+        self.selection_title = label("未选择编程端", "strong", selectable=False)
+        self.selection_detail = label("在左侧勾选要安装的编程端", "caption", role="secondary", selectable=False)
+        summary = QWidget()
+        summary_body = column(summary, 0, 1)
+        summary_body.addStretch()
+        summary_body.addWidget(self.selection_title)
+        summary_body.addWidget(self.selection_detail)
+        summary_body.addStretch()
         self.install_button = button("安装 Skill + MCP", self.install, primary=True)
         self.uninstall_button = button("卸载 Skill + MCP", lambda: Targets(self, "uninstall"))
-        footer_row = row(None, self.uninstall_button, self.install_button)
-        footer_row.layout().setSpacing(4)
+        footer_row = row(summary, None, self.uninstall_button, self.install_button, spacing=8)
+        footer_body.addWidget(footer_row, 1)
         for control in (self.uninstall_button, self.install_button):
             control.ensurePolished()
-        # Keep complete action controls within the fixed-height lower panel.
-        footer_row.setMinimumSize(footer_row.sizeHint().width(), 44)
-        footer.setMinimumWidth(max(510, footer_row.minimumWidth() + 32))
-        footer_body.addWidget(footer_row)
+        footer.setMinimumWidth(max(510, footer_row.sizeHint().width() + 32))
         self.workspace.add("actions", "安装操作", footer)
         self.progress_animation = QVariantAnimation(self)
         self.progress_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -155,11 +197,11 @@ class MainWindow(QMainWindow):
         self.service = InstallerService(backend, self.manifest, discovery=self.settings.discovery(), log=log, health=HealthChecker(self.manifest, value["health_timeout"]))
 
     def apply_appearance(self):
-        from installer.ui.tactile_button import TactileGlassButton
+        from installer.ui.button import Button
         self.theme.apply()
         self.logs.apply_appearance()
         for widget in QApplication.allWidgets():
-            if isinstance(widget, TactileGlassButton):
+            if isinstance(widget, Button):
                 widget.refresh_appearance()
             if isinstance(widget, QAbstractButton) and widget.property("iconName"):
                 widget.setIcon(self.theme.icon(widget.property("iconName")))
@@ -343,11 +385,23 @@ class MainWindow(QMainWindow):
 
     def render_status(self):
         states = self.selection.states
-        self.badges[0].setText(f"编程端  {sum(s.presence == Presence.DETECTED for s in states.values())} 个已检测")
-        self.badges[1].setText(f"Skill  {sum(s.status == IntegrationStatus.INSTALLED_MANAGED for s in states.values())} 个已安装")
+        detected = sum(s.presence == Presence.DETECTED for s in states.values())
+        installed = sum(s.status == IntegrationStatus.INSTALLED_MANAGED for s in states.values())
+        self.tiles["clients"].set_value(str(detected), f"/ {len(states)} 个已检测")
+        self.tiles["skill"].set_value(str(installed), "个已安装")
         results = list(self.service.health_results.values())
         latest = max(results, key=lambda value: value["checked_at"]) if results else None
-        self.badges[2].setText("MCP  最近验证通过" if latest and latest["ok"] else "MCP  验证未通过" if latest else "MCP  尚未验证")
+        if latest:
+            self.tiles["mcp"].set_value("通过" if latest["ok"] else "未通过", "最近一次验证", role="success" if latest["ok"] else "error")
+        else:
+            self.tiles["mcp"].set_value("未验证", "", role="secondary")
+
+    def render_selection(self):
+        names = [self.selection.states[key].display_name for key in sorted(self.selection.selected) if key in self.selection.states]
+        self.selection_title.setText(f"已选择 {len(names)} 个编程端" if names else "未选择编程端")
+        detail = "、".join(names) if names else "在左侧勾选要安装的编程端"
+        self.selection_detail.setText(self.selection_detail.fontMetrics().elidedText(detail, Qt.TextElideMode.ElideRight, 260))
+        self.selection_detail.setToolTip("、".join(names))
 
     def selection_changed(self):
         self.selector.refresh()
@@ -360,7 +414,8 @@ class MainWindow(QMainWindow):
         self.uninstall_button.setEnabled(not self.busy and any(state.receipt_valid for state in self.selection.states.values()))
         for widget in self.action_buttons:
             widget.setEnabled(not self.busy)
-        self.selector.trigger.setEnabled(not self.busy)
+        self.selector.setEnabled(not self.busy)
+        self.render_selection()
 
     def install(self):
         if self.busy or not self.selection.selected:

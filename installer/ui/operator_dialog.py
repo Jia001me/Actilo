@@ -6,48 +6,51 @@ from datetime import datetime
 from PySide6.QtCore import QPropertyAnimation, QEasingCurve, Qt
 from PySide6.QtWidgets import QGraphicsOpacityEffect
 from installer.ui.controls import ChoiceBox as QComboBox
-from installer.ui.controls import GlassCheckBox as QCheckBox
+from installer.ui.controls import Switch
 from installer.ui.dialogs import Detail, text_box
-from installer.ui.theme import GlassFrame, button, label, row, column
+from installer.ui.overview import IconChip
+from installer.ui.theme import Card, button, label, notice, row, column
 from actilo.infrastructure.trust import TrustStore
 
 
 class OperatorCenter(Detail):
     def __init__(self, owner, store, request_id=None):
-        super().__init__(owner, "本机操作审批", (760, 430), show=False)
+        super().__init__(owner, "本机操作审批", (700, 470), show=False)
         self.store, self.request_id, self.rows = store, request_id, {}
         self.trust = TrustStore(store.directory)
-        self.body.setContentsMargins(24, 20, 24, 20)
-        self.body.setSpacing(16)
-        card = GlassFrame()
-        content = column(card, 18, 8)
-        self.auto_approve = QCheckBox("持续全自动 · 完全访问")
+        card = Card()
+        content = column(card, 0, 2)
+        content.setContentsMargins(16, 10, 14, 12)
+        self.auto_approve = Switch("持续全自动 · 完全访问")
         self.auto_approve.setAccessibleDescription("点击立即保存。在当前用户非提升权限内访问文件、网络和已开放操作，直到手动关闭；不能提权。")
-        content.addWidget(self.auto_approve)
-        self.trust_hint = label("", role="secondary", wrap=True)
+        content.addWidget(row(IconChip("shield", 32), self.auto_approve, spacing=12))
+        self.trust_hint = label("", "caption", role="secondary", wrap=True)
+        self.trust_hint.setContentsMargins(44, 0, 0, 0)
         content.addWidget(self.trust_hint)
         self.body.addWidget(card)
-        self.default_notice = label("", role="warning", wrap=True)
+        self.default_notice = notice("", "error")
         self.default_notice.hide()
         self.body.addWidget(self.default_notice)
-        self.state = label("", size=14, bold=True, wrap=True)
+        self.state = label("", "section", wrap=True)
+        self.body.addSpacing(4)
         self.body.addWidget(self.state)
         self.selector = QComboBox()
         self.body.addWidget(self.selector)
         self.summary = label("", role="secondary", wrap=True)
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.body.addWidget(self.summary)
-        self.detail_button = button("查看请求详情", self.toggle_details, compact=True)
-        self.body.addWidget(self.detail_button)
+        self.detail_button = button("查看请求详情", self.toggle_details, compact=True, subtle=True)
+        self.detail_button.setProperty("accent", True)
+        self.body.addWidget(row(self.detail_button, None))
         self.details = text_box(self.body, "")
         self.details.setMinimumHeight(100)
         self.details.hide()
-        self.expiry = label("", role="warning")
+        self.expiry = label("", "caption", role="warning")
         self.body.addWidget(self.expiry)
         self.body.addStretch()
         self.reject_button = button("拒绝本次操作", lambda: self.decide(False))
         self.approve_button = button("批准一次", lambda: self.decide(True), primary=True)
-        self.body.addWidget(row(self.reject_button, None, button("关闭", self.close), self.approve_button))
+        self.actions(self.reject_button, None, button("关闭", self.close), self.approve_button)
         self.effect = QGraphicsOpacityEffect(self.state)
         self.state.setGraphicsEffect(self.effect)
         self.animation = QPropertyAnimation(self.effect, b"opacity", self)

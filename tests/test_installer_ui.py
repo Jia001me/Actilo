@@ -9,15 +9,16 @@ import pytest
 from PySide6.QtCore import Qt, QPoint, QPointF, QEvent, QUrl
 from PySide6.QtGui import QAccessible, QWheelEvent, QColor, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QPlainTextEdit, QProgressBar, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPlainTextEdit, QProgressBar, QPushButton
 
 from installer.settings import SettingsService
 from installer.models import SelectionModel
 from installer.ui.dialogs import Targets, StatusDialog, Preview
 from installer.ui.main_window import MainWindow
-from installer.ui.controls import GlassCheckBox
+from installer.ui.controls import CheckBox
 from installer.ui.settings_dialog import Appearance, SettingsHub, Preferences, Backups, Updates
-from installer.ui.theme import application
+from installer.ui.task_strip import HEIGHT
+from installer.ui.theme import Flyout, application
 from tests.installer_helpers import make_service
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,8 +34,6 @@ def native_window(tmp_path_factory):
     window.show()
     QTest.qWait(100)
     yield window
-    if window.selector.popup:
-        window.selector.popup.close()
     window.close()
     app.processEvents()
 
@@ -49,8 +48,6 @@ def window(native_window, tmp_path, monkeypatch):
     monkeypatch.setattr(native_window.settings, "discovery", lambda: IsolatedDiscovery(tmp_path))
     for dialog in list(native_window.dialogs):
         dialog.close()
-    if native_window.selector.popup:
-        native_window.selector.popup.close()
     service = make_service(tmp_path)
     service.install_targets(["codex"])
     native_window.service = service
@@ -69,7 +66,6 @@ def window(native_window, tmp_path, monkeypatch):
 
 
 def test_installed_checkbox_and_select_all_cannot_override_eligibility(window):
-    window.selector.toggle()
     checkbox = window.selector.checks["codex"]
     assert not checkbox.isEnabled()
     checkbox.click()
@@ -91,48 +87,50 @@ def test_uninstall_chooses_installed_target_independently(window):
     dialog.close()
 
 
-def test_refresh_preserves_popup_and_clears_only_ineligible_selections(window):
-    window.selector.toggle()
-    popup = window.selector.popup
+def test_refresh_keeps_rows_and_clears_only_ineligible_selections(window):
+    rows = dict(window.selector.entries)
     window.selector.choose("claude", True)
-    assert window.selector.popup is popup and popup.isVisible()
+    assert window.selector.entries["claude"].property("selected")
     window.service.install_targets(["claude"])
     window.accept_states(window.service.inspect_all())
     assert not window.selection.selected
     assert not window.install_button.isEnabled()
-    assert window.selector.popup is popup
+    assert window.selector.entries == rows
     assert not window.selector.checks["claude"].isEnabled()
+    assert window.selector.statuses["claude"].text() == "已安装"
 
 
-def test_client_dropdown_second_click_closes_and_next_click_reopens(window):
-    trigger = window.selector.trigger
-    QTest.mouseClick(trigger, Qt.MouseButton.LeftButton)
-    assert window.selector.popup is not None and window.selector.popup.isVisible()
-    QTest.mouseClick(trigger, Qt.MouseButton.LeftButton)
-    assert window.selector.popup is None
-    QTest.mouseClick(trigger, Qt.MouseButton.LeftButton)
-    assert window.selector.popup is not None and window.selector.popup.isVisible()
+def test_client_row_click_toggles_eligible_clients_and_ignores_installed(window):
+    status = window.selector.statuses["deepseek"]
+    QTest.mouseClick(status, Qt.MouseButton.LeftButton)
+    assert "deepseek" in window.selection.selected and window.install_button.isEnabled()
+    assert window.selection_title.text() == "已选择 1 个编程端"
+    QTest.mouseClick(status, Qt.MouseButton.LeftButton)
+    assert "deepseek" not in window.selection.selected and not window.install_button.isEnabled()
+    QTest.mouseClick(window.selector.statuses["codex"], Qt.MouseButton.LeftButton)
+    assert "codex" not in window.selection.selected
 
 
-def test_client_popup_is_centered_scrollable_and_marks_installed_clients(window):
-    original = window.pos()
-    window.move(window.screen().availableGeometry().topLeft() + QPoint(300, 80))
+def test_client_list_is_visible_without_a_popup_scrolls_when_compact_and_marks_installed(window):
+    assert window.selector.isVisible() and not window.selector.findChildren(QDialog)
+    assert "opencode" not in window.selector.checks
+    assert {"zcode", "trae"} <= window.selector.checks.keys()
+    assert all(entry.isVisibleTo(window) for entry in window.selector.entries.values())
+    installed = window.selector.checks["codex"]
+    assert installed.property("installed") and not installed.isChecked() and not installed.isEnabled()
+    original = window.size()
     try:
-        window.selector.toggle()
-        QTest.qWait(40)
-        popup, trigger = window.selector.popup, window.selector.trigger
-        assert abs(popup.geometry().center().x() - trigger.mapToGlobal(trigger.rect().center()).x()) <= 1
-        assert window.selector.scroll.verticalScrollBar().maximum() > 0
-        assert "opencode" not in window.selector.checks
-        assert {"zcode", "trae"} <= window.selector.checks.keys()
-        installed = window.selector.checks["codex"]
-        assert installed.property("installed") and not installed.isChecked() and not installed.isEnabled()
-        window.selector.scroll.verticalScrollBar().setValue(window.selector.scroll.verticalScrollBar().maximum())
-        assert window.selector.scroll.verticalScrollBar().value() > 0
+        window.resize(760, 620)
+        QTest.qWait(60)
+        assert window.workspace.compact and window.footer_host.isAncestorOf(window.install_button)
+        bar = window.selector.scroll.verticalScrollBar()
+        assert bar.maximum() > 0
+        bar.setValue(bar.maximum())
+        assert bar.value() > 0
     finally:
-        if window.selector.popup:
-            window.selector.popup.close()
-        window.move(original)
+        window.resize(original)
+        QTest.qWait(60)
+    assert not window.workspace.compact and window.workspace.panels["actions"].isAncestorOf(window.install_button)
 
 
 def test_details_fit_short_content_and_keep_wheel_inside_the_detail(window):
@@ -182,12 +180,13 @@ def test_appearance_commits_only_when_done_without_rescanning(window):
     mode = window.theme.mode
     stylesheet = window.logs.styleSheet()
     popup = Appearance(window)
-    popup.controls["theme"].setCurrentIndex(popup.controls["theme"].findData("warm"))
+    assert [popup.controls["theme"].itemData(index) for index in range(popup.controls["theme"].count())] == ["light", "dark", "system"]
+    popup.controls["theme"].setCurrentIndex(popup.controls["theme"].findData("dark"))
     popup.controls["log_background"].setCurrentIndex(popup.controls["log_background"].findData("dark"))
     assert window.theme.mode == mode and window.logs.styleSheet() == stylesheet
     assert window.settings.value == original
     popup.save()
-    assert window.theme.mode == "warm" and "#18283D" in window.logs.styleSheet()
+    assert window.theme.mode == "dark" and "#161C22" in window.logs.styleSheet()
     assert window.service is service and window.service.log.events == events
     window.settings.save(original)
     window.apply_appearance()
@@ -196,7 +195,8 @@ def test_appearance_commits_only_when_done_without_rescanning(window):
 def test_appearance_wheel_and_cancel_never_change_saved_preferences(window, monkeypatch):
     original = copy.deepcopy(window.settings.value)
     popup = Appearance(window)
-    for choice in (*popup.controls.values(), popup.strength):
+    assert not hasattr(popup, "strength")
+    for choice in popup.controls.values():
         choice.setFocus()
         initial = choice.currentIndex()
         event = QWheelEvent(QPointF(20, 20), QPointF(choice.mapToGlobal(QPoint(20, 20))), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
@@ -205,7 +205,7 @@ def test_appearance_wheel_and_cancel_never_change_saved_preferences(window, monk
     monkeypatch.setattr("installer.ui.settings_dialog.QColorDialog.getColor", lambda *_: QColor("#ABCDEF"))
     popup.choose_color()
     popup.controls["theme"].setCurrentIndex(2)
-    popup.strength.setCurrentIndex(0)
+    popup.reduced.click()
     popup.close()
     QTest.qWait(250)
     assert window.settings.value == original
@@ -347,13 +347,11 @@ def test_fixed_panels_ignore_title_and_boundary_drags_and_old_layout(window, del
     window.resize(original_size)
 
 
-@pytest.mark.parametrize("mode", ["light", "warm", "dark"])
-@pytest.mark.parametrize("strength", [0, 65])
-def test_navigation_paints_no_frame_or_dark_background_in_pointer_states(window, mode, strength):
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_navigation_paints_no_frame_or_dark_background_in_pointer_states(window, mode):
     from installer.ui.controls import NavigationButton
     original = copy.deepcopy(window.settings.value)
     window.settings.value["theme"] = mode
-    window.settings.value["appearance"]["glass_strength"] = strength
     window.apply_appearance()
     clicks = []
     control = NavigationButton("设置", lambda: clicks.append(True), window.theme.icon("settings"))
@@ -376,10 +374,10 @@ def test_navigation_paints_no_frame_or_dark_background_in_pointer_states(window,
         window.apply_appearance()
 
 
-@pytest.mark.parametrize("key", ["theme", "log_background", "strength"])
+@pytest.mark.parametrize("key", ["theme", "log_background"])
 def test_appearance_choices_toggle_on_repeated_trigger_clicks(window, key):
     dialog = Appearance(window)
-    choice = dialog.strength if key == "strength" else dialog.controls[key]
+    choice = dialog.controls[key]
     QTest.qWait(30)
     original = choice.currentIndex()
     for expected in (True, False, True, False):
@@ -488,9 +486,9 @@ def test_settings_approval_entry_opens_defaults_before_any_request(window, monke
     dialog.close()
 
 
-def test_plain_settings_keep_left_alignment_and_update_dot(window):
-    previous = window.settings.value["appearance"]["glass_strength"]
-    window.settings.value["appearance"]["glass_strength"] = 0
+def test_dark_settings_keep_left_alignment_and_update_dot(window):
+    previous = window.settings.value["theme"]
+    window.settings.value["theme"] = "dark"
     window.apply_appearance()
     popup = SettingsHub(window)
     try:
@@ -502,7 +500,7 @@ def test_plain_settings_keep_left_alignment_and_update_dot(window):
                    for x in range(image.width() * 4 // 5, image.width()) for y in range(image.height()))
     finally:
         popup.close()
-        window.settings.value["appearance"]["glass_strength"] = previous
+        window.settings.value["theme"] = previous
         window.apply_appearance()
 
 
@@ -810,10 +808,9 @@ def test_advanced_settings_groups_values_without_helper_descriptions(window):
     dialog.close()
 
 
-def test_glass_selection_keeps_keyboard_accessibility_and_disabled_protection(window):
-    window.selector.toggle()
+def test_client_check_boxes_keep_keyboard_accessibility_and_disabled_protection(window):
     control = window.selector.checks["deepseek"]
-    assert isinstance(control, GlassCheckBox)
+    assert isinstance(control, CheckBox)
     control.setFocus()
     QTest.keyClick(control, Qt.Key.Key_Space)
     assert control.isChecked() and "deepseek" in window.selection.selected
@@ -852,7 +849,7 @@ def test_progress_fades_without_moving_logs_and_new_task_cancels_old_timeout(win
     assert strip.delay.interval() == 8000
     strip.delay.start(40)
     QTest.qWait(420)
-    assert strip.content.isHidden() and strip.height() == 58
+    assert strip.content.isHidden() and strip.height() == HEIGHT
     assert window.logs.geometry() == before
     strip.begin()
     strip.complete(True)
@@ -934,7 +931,7 @@ def test_choice_popup_has_rounded_delegate_and_commits_only_explicit_selection(w
     view = choice.popup.list
     assert isinstance(view.itemDelegate(), ChoiceDelegate)
     assert choice.popup.windowFlags() & Qt.WindowType.FramelessWindowHint
-    assert choice.popup.layout().contentsMargins().top() == 9
+    assert choice.popup.layout().contentsMargins().top() == Flyout.MARGIN + 4
     target = choice.model().index(1, 0)
     QTest.mouseMove(view.viewport(), view.visualRect(target).center())
     assert choice.currentIndex() == original
@@ -991,21 +988,21 @@ def test_user_requested_update_launches_without_another_wizard_preview(window, m
     window.update_release = None
 
 
-def test_clear_all_selection_keeps_popup_and_does_not_change_installed_files(window):
+def test_clear_all_selection_keeps_rows_and_does_not_change_installed_files(window):
     selector, service = window.selector, window.service
     profile = service.backend.clients["codex"]
     files = [profile.config, profile.skill_root / "actilo/SKILL.md", service.backend.receipt_path(profile)]
     before = {path: path.read_bytes() for path in files}
-    selector.toggle()
-    popup = selector.popup
+    rows = dict(selector.entries)
     selector.select_all()
-    buttons = popup.findChildren(QPushButton)
-    names = [control.text() for control in buttons]
+    names = [control.accessibleName() for control in selector.tools.findChildren(QPushButton)]
     assert names.index("清除所选") == names.index("全选可安装项") + 1
     assert selector.clear_button.isEnabled() and window.install_button.isEnabled()
+    assert not selector.select_all_button.isEnabled()
+    assert window.selection_title.text() == f"已选择 {len(window.selection.selected)} 个编程端"
     selector.clear_button.click()
     assert not window.selection.selected and not window.install_button.isEnabled()
-    assert selector.popup is popup and popup.isVisible() and not selector.clear_button.isEnabled()
+    assert selector.entries == rows and not selector.clear_button.isEnabled()
     assert all(not checkbox.isChecked() for checkbox in selector.checks.values())
     assert not selector.checks["codex"].isEnabled()
     window.accept_states(service.inspect_all())

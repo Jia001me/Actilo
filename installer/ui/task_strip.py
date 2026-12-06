@@ -4,19 +4,22 @@ from PySide6.QtWidgets import QWidget, QProgressBar, QGraphicsOpacityEffect
 
 from installer.ui.theme import column, label, row, theme
 
+HEIGHT = 34
+
 
 class TaskStrip(QWidget):
     SUCCESS_DELAY = 8000
 
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(58)
+        self.setFixedHeight(HEIGHT)
         self.content = QWidget(self)
         body = column(self, 0, 0)
         body.addWidget(self.content)
-        stack = column(self.content, 0, 7)
-        self.status = label("准备就绪", size=11, role="secondary")
-        self.percent = label("0%", size=11, bold=True)
+        stack = column(self.content, 0, 6)
+        stack.setContentsMargins(2, 2, 2, 4)
+        self.status = label("准备就绪", "caption", role="secondary")
+        self.percent = label("0%", "caption", role="accent")
         stack.addWidget(row(self.status, None, self.percent))
         self.bar = QProgressBar()
         self.bar.setRange(0, 10000)

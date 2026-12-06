@@ -59,7 +59,7 @@ class SettingsService:
             return copy.deepcopy(self.defaults)
         check_path(path, self.portable_data or self.home)
         try:
-            value = {**self.defaults, **json.loads(path.read_text(encoding="utf-8"))}
+            value = self.retire_legacy_appearance({**self.defaults, **json.loads(path.read_text(encoding="utf-8"))})
             if self.portable_data is not None and value["data_dir"] != str(self.portable_data):
                 if any((self.portable_data / "receipts").glob("*.json")):
                     raise ManagerError("PORTABLE_DIRECTORY_MOVED", "便携目录已移动且仍有受管接入；请移回原目录卸载后再移动")
@@ -68,6 +68,19 @@ class SettingsService:
             return value
         except (ValueError, TypeError, OSError) as exc:
             raise ManagerError("SETTINGS_INVALID", "管理器设置无法读取，原文件已保留") from exc
+
+    @staticmethod
+    def retire_legacy_appearance(value):
+        """1.2.919 retired the warm palette; earlier saves fall back to the light theme and log.
+
+        glass_strength stays stored and validated so an older manager can still read this file.
+        """
+        if value.get("theme") == "warm":
+            value["theme"] = "light"
+        appearance = value.get("appearance")
+        if isinstance(appearance, dict) and appearance.get("log_background") == "warm":
+            value["appearance"] = {**appearance, "log_background": "blue"}
+        return value
 
     def scoped_directory(self, path: Path):
         path = check_path(path).resolve()
@@ -102,10 +115,10 @@ class SettingsService:
     def validate(self, value: dict):
         if self.portable_data is not None and Path(value["data_dir"]).absolute() != self.portable_data:
             raise ManagerError("PORTABLE_DATA_FIXED", "便携版的数据目录固定为程序旁的 data 文件夹")
-        if value.get("theme") not in {"light", "warm", "dark", "system"}:
+        if value.get("theme") not in {"light", "dark", "system"}:
             raise ManagerError("INVALID_THEME", "主题设置无效")
         appearance = value.get("appearance", self.defaults["appearance"])
-        if not isinstance(appearance, dict) or appearance.get("log_background") not in {"blue", "warm", "dark", "custom"} or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(appearance.get("log_custom_color", ""))):
+        if not isinstance(appearance, dict) or appearance.get("log_background") not in {"blue", "dark", "custom"} or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(appearance.get("log_custom_color", ""))):
             raise ManagerError("INVALID_APPEARANCE", "日志背景设置无效")
         strength = appearance.get("glass_strength")
         if type(strength) is not int or not 0 <= strength <= 100 or type(appearance.get("reduce_motion")) is not bool:

@@ -1,25 +1,31 @@
-"""Fixed manager panels; window resizing never changes their placement."""
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QVBoxLayout, QWidget, QBoxLayout
+"""Fixed manager panels; window resizing never changes their placement.
 
-from installer.ui.theme import GlassFrame, label
+Wide: the client list fills the left column; overview and log fill the right
+column above a slim action bar. Narrow (< 900px): everything stacks and the
+action bar docks to the bottom of the window.
+"""
+from PySide6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
+
+from installer.ui.theme import Card, label, row
+
+LIST_WIDTH = 300
+ACTION_HEIGHT = 68
 
 
-class FixedPanel(GlassFrame):
-    def __init__(self, parent, key, title, content):
-        super().__init__(parent)
+class FixedPanel(Card):
+    def __init__(self, parent, key, title, content, *, trailing=None, card=True, heading=True):
+        super().__init__(parent, tone="surface" if card else "plain")
         self.setObjectName("panel-" + key)
         self.setWindowTitle(title)
         self.content = content
-        if key in {"targets", "maintenance"}:
-            self.setProperty("cornerRadius", 0)
         body = QVBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
-        self.heading = label(title, size=17, bold=True)
-        self.heading.setContentsMargins(20, 14, 16, 5)
-        self.heading.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        body.addWidget(self.heading)
+        self.heading = label(title, "section", selectable=False)
+        self.header = row(self.heading, None, *([trailing] if trailing else []))
+        self.header.layout().setContentsMargins(18, 14, 12, 6)
+        self.header.setVisible(heading)
+        body.addWidget(self.header)
         body.addWidget(content, 1)
 
 
@@ -29,25 +35,29 @@ class Workspace(QWidget):
         self.owner = owner
         self.setObjectName("fixed-workspace")
         self.panels = {}
+        self.compact = None
         self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(12, 0, 12, 12)
-        self.grid.setSpacing(12)
+        self.grid.setContentsMargins(16, 4, 16, 16)
+        self.grid.setHorizontalSpacing(12)
+        self.grid.setVerticalSpacing(12)
         self.grid.setColumnStretch(1, 1)
         self.grid.setRowStretch(0, 1)
 
-    def add(self, key, title, content):
-        panel = FixedPanel(self, key, title, content)
-        self.panels[key] = panel
+    def add(self, key, title, content, **options):
         if key == "targets":
-            panel.setFixedWidth(300)
+            panel = FixedPanel(self, key, title, content, **options)
+            panel.setFixedWidth(LIST_WIDTH)
             self.grid.addWidget(panel, 0, 0, 2, 1)
         elif key == "maintenance":
+            panel = FixedPanel(self, key, title, content, card=False, heading=False, **options)
             self.grid.addWidget(panel, 0, 1)
         elif key == "actions":
-            panel.setFixedHeight(128)
+            panel = FixedPanel(self, key, title, content, heading=False, **options)
+            panel.setFixedHeight(ACTION_HEIGHT)
             self.grid.addWidget(panel, 1, 1)
         else:
             raise ValueError("Unknown workspace panel")
+        self.panels[key] = panel
         return panel
 
     def reset(self):
@@ -67,36 +77,27 @@ class Workspace(QWidget):
         if len(self.panels) != 3:
             return
         compact = self.width() < 900
-        if getattr(self, "compact", None) == compact:
+        if self.compact == compact:
             return
         self.compact = compact
+        targets, maintenance, actions = (self.panels[key] for key in ("targets", "maintenance", "actions"))
         for panel in self.panels.values():
             self.grid.removeWidget(panel)
-        targets = self.panels["targets"]
-        targets.setMinimumWidth(0 if compact else 300)
-        targets.setMaximumWidth(16777215 if compact else 300)
-        target_layout = targets.content.layout()
-        target_layout.setDirection(QBoxLayout.Direction.LeftToRight if compact else QBoxLayout.Direction.TopToBottom)
-        target_layout.setContentsMargins(16, 8, 16, 12) if compact else target_layout.setContentsMargins(20, 20, 20, 20)
-        targets.heading.setVisible(not compact)
-        targets.setMaximumHeight(76 if compact else 16777215)
-        actions = self.panels["actions"]
-        actions.heading.setVisible(not compact)
-        actions.setFixedHeight(84 if compact else 128)
-        actions.content.layout().setContentsMargins(16, 16, 16, 16) if compact else actions.content.layout().setContentsMargins(16, 20, 16, 20)
-        maintenance = self.panels["maintenance"].content.layout()
-        maintenance.setContentsMargins(16, 12, 16, 12) if compact else maintenance.setContentsMargins(20, 20, 20, 20)
-        maintenance.setSpacing(8 if compact else 12)
-        self.owner.task_strip.setFixedHeight(44 if compact else 58)
-        self.panels["maintenance"].content.setMinimumHeight(maintenance.minimumSize().height())
+        targets.setMinimumWidth(0 if compact else LIST_WIDTH)
+        targets.setMaximumWidth(16777215 if compact else LIST_WIDTH)
+        targets.setFixedHeight(236) if compact else (targets.setMinimumHeight(0), targets.setMaximumHeight(16777215))
+        host = self.owner.footer_host
         if compact:
-            self.owner.centralWidget().layout().addWidget(actions)
+            host.layout().addWidget(actions)
+            host.show()
             self.grid.addWidget(targets, 0, 0, 1, 2)
-            self.grid.addWidget(self.panels["maintenance"], 1, 0, 1, 2)
+            self.grid.addWidget(maintenance, 1, 0, 1, 2)
         else:
-            self.owner.centralWidget().layout().removeWidget(actions)
+            host.layout().removeWidget(actions)
+            host.hide()
             self.grid.addWidget(targets, 0, 0, 2, 1)
-            self.grid.addWidget(self.panels["maintenance"], 0, 1)
-            self.grid.addWidget(self.panels["actions"], 1, 1)
+            self.grid.addWidget(maintenance, 0, 1)
+            self.grid.addWidget(actions, 1, 1)
         self.grid.setRowStretch(0, 0 if compact else 1)
         self.grid.setRowStretch(1, 1 if compact else 0)
+        maintenance.content.setMinimumHeight(maintenance.content.layout().minimumSize().height())

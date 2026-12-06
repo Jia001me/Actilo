@@ -1,16 +1,26 @@
 <div align="center">
   <h1>Actilo 1.2.919</h1>
-  <p>让已连接的 AI 观察、操作并核对真实 Windows 应用</p>
+  <p>新版 Windows 11 Fluent 管理器，连接 AI 客户端和本机桌面</p>
 </div>
 
 [![Tests](https://github.com/Jia001me/Actilo/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Jia001me/Actilo/actions/workflows/test.yml)
 [![Windows EXE setup](https://github.com/Jia001me/Actilo/actions/workflows/setup.yml/badge.svg?branch=main)](https://github.com/Jia001me/Actilo/actions/workflows/setup.yml)
-[![Release](https://img.shields.io/github/v/release/Jia001me/Actilo)](https://github.com/Jia001me/Actilo/releases/latest)
+[![Release 1.2.919 Fluent](https://img.shields.io/badge/Release-1.2.919%20Fluent-1976D2)][release]
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 
-**下载 1.2.919（Windows x64）**　[安装包][setup] · [便携包][portable] · [SHA-256 校验][sha256] · [发行页](https://github.com/Jia001me/Actilo/releases/latest)
+**下载 1.2.919 新界面版（Windows x64）**　[安装包][setup] · [便携包][portable] · [SHA-256 校验][sha256] · [发行页][release]
 
-[用途](#工具用途) · [功能与边界](#功能简介) · [安装指南](#安装指南) · [工具清单](#工具一览) · [更新记录](CHANGELOG.md) · [参数参考](skills/actilo/references/advanced.md)
+[新版管理器](#新版管理器) · [安装指南](#安装指南) · [功能与边界](#功能简介) · [工具清单](#工具一览) · [更新记录](CHANGELOG.md) · [参数参考](skills/actilo/references/advanced.md)
+
+## 新版管理器
+
+![Actilo 1.2.919 新界面，左侧平铺编程端，右侧显示编程端、Skill 与 MCP 三张概览卡](assets/manager.png)
+
+截图取自本次发布的 `Actilo.exe`，编程端状态来自隔离测试环境。
+
+- 左侧直接列出编程端和安装状态。勾选需要接入的编程端，底部即可核对选择并安装 Skill + MCP。
+- 右侧三张概览卡片分别汇总编程端、Skill 和 MCP 连接。可直接打开安装状态、智能修复或验证连接，操作结果显示在安装日志中。
+- 设置支持浅色、深色和跟随系统，日志背景可独立设置，并可开启减少动画。窗口变窄时，编程端列表与概览上下排列。
 
 ## 工具用途
 
@@ -25,10 +35,6 @@ Actilo 1.2.919 提供四档交互速度。按标签滚动会复核目标，坐�
 | 安装与维护管理器 | 检测客户端，接入 Skill + MCP，验证连接、修复、备份恢复、撤销安装与安全卸载 |
 
 适合窗口控件操作、表单填写、应用内文本编辑、重复桌面流程和结果检查。网页聊天或云端模型需要能够连接本机 MCP 的客户端，打开本仓库网页不会自动获得桌面控制能力。
-
-![Actilo 1.2.919 安装与维护管理器](assets/manager.png)
-
-截图来自 1.2.919 安装与维护管理器，客户端状态来自独立测试目录。
 
 遵循 MIT 许可证，保留上游及第三方组件的许可声明。[许可证](LICENSE.md) · [上游仓库](https://github.com/CyanQX/Actilo)
 
@@ -128,7 +134,7 @@ profile 只决定公布哪些工具，不授予额外权限。精简 profile 的
 | 安装版 | 下载并运行安装向导，选择安装位置。[Actilo_1.2.919_setup.exe][setup] | 新安装的服务数据位于 `%LOCALAPPDATA%\Actilo`，已有安装沿用原数据目录，管理器设置位于 `~/.actilo` |
 | 便携版 | 完整解压 ZIP 后运行 `Actilo.exe`。[Actilo-PortableBundle-v1.2.919-x64.zip][portable] | 程序旁的 `data` 目录保存配置、日志、备份、收据、运行时与审批数据 |
 
-下载完成后，可用 PowerShell 的 `Get-FileHash 文件路径 -Algorithm SHA256` 核对文件。[SHA256SUMS.txt][sha256]
+下载完成后，可用 PowerShell 的 `Get-FileHash 文件路径 -Algorithm SHA256` 核对文件。新界面安装包的 SHA-256 为 `791b6a2e031322942a8956f39071e4738e568868c84996de5006d676278334c1`。[校验文件][sha256]
 
 按版本号排序，`1.2.919` 低于上游此前发布的 `1.9.14`。已安装上游版本的用户可手动使用本页的安装向导，或将便携包解压到独立目录后预览接入目标。
 
@@ -164,13 +170,13 @@ Codex 的目标是 **Codex 桌面端**，管理器不安装或调用 Codex CLI�
 
 ### 更新、修复、备份和卸载
 
-- **更新**：设置中“检查更新”发现版本后显示红点，用户点击“更新安装”才下载，先校验 SHA-256。安装版保留原位置；便携版保留 data，由独立助手替换、重启并验证，失败保留回滚副本。
+- **更新**：本站的新界面包可从本页发行链接下载。管理器的“检查更新”读取内置的上游发行源，点击“更新安装”后下载并校验 SHA-256。安装版沿用安装位置，便携版保留 `data` 并由独立助手验证更新。
 - **升级接入**：更新管理器后检查受管接入是否也完成升级和验证；已运行的 MCP 进程需由客户端重连后使用新版本。
-- **验证与修复**：右侧提供连接验证和修复；健康检查明确区分版本、工具清单、模式、Session 结果及可选组件状态。OCR 缺失只作单独提示。
+- **验证与修复**：概览卡片提供安装状态、连接验证和智能修复；健康检查明确区分版本、工具清单、模式、Session 结果及可选组件状态。OCR 缺失只作单独提示。
 - **备份与撤销**：支持预览备份恢复、撤销安装批次；后续个人修改或共享引用存在时报告冲突，不强行覆盖。
 - **卸载**：从独立卸载窗口选择具体客户端接入，保留其他配置与仍被引用的运行时。
 
-管理器保留固定三面板布局、浅白/暖色护眼/深色/跟随系统主题、独立日志背景、常规/玻璃拟态视觉强度、真实任务进度及六个离线“关于”页面。界面图是实拍，版本与接入是否更新以程序内真实验证结果为准。
+旧版保存的暖色主题会按浅色主题显示。主题和日志背景可在“设置 → 外观”调整。
 
 ### 源码运行
 
@@ -309,6 +315,7 @@ Windows 11 是当前本地验收平台。Win32 与 WPF 专用夹具、浏览器�
 
 旧版本自动安装若被识别为低于 1.7.0 会中止并提供 GitHub 引导。经明确授权的部署／CI 可直接运行手动下载的新安装包并传入 `/ACTILOMANUALMIGRATION=1` 进行无界面迁移；这不是旧更新器的新权限，也不提供系统提升。
 
-[setup]: https://github.com/Jia001me/Actilo/releases/download/v1.2.919/Actilo_1.2.919_setup.exe
-[portable]: https://github.com/Jia001me/Actilo/releases/download/v1.2.919/Actilo-PortableBundle-v1.2.919-x64.zip
-[sha256]: https://github.com/Jia001me/Actilo/releases/download/v1.2.919/SHA256SUMS.txt
+[release]: https://github.com/Jia001me/Actilo/releases/tag/ui-v1.2.919
+[setup]: https://github.com/Jia001me/Actilo/releases/download/ui-v1.2.919/Actilo_1.2.919_setup.exe
+[portable]: https://github.com/Jia001me/Actilo/releases/download/ui-v1.2.919/Actilo-PortableBundle-v1.2.919-x64.zip
+[sha256]: https://github.com/Jia001me/Actilo/releases/download/ui-v1.2.919/SHA256SUMS.txt

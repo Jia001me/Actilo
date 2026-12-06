@@ -257,10 +257,6 @@ def main():
     parser.add_argument("--update-nonce")
     parser.add_argument("--ui-smoke", type=Path)
     parser.add_argument("--ui-preview", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--glass-demo", action="store_true", help="Open the interactive tactile glass component preview")
-    parser.add_argument("--glass-capture", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--glass-verify", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--glass-background", choices=["cold", "dark"], default="cold", help=argparse.SUPPRESS)
     parser.add_argument("--ui-smoke-select", nargs="*", default=[])
     parser.add_argument("--ui-smoke-size", nargs=2, type=int)
     from installer.ui.scenarios import SMOKE_CASES
@@ -296,9 +292,6 @@ def main():
         except Exception as exc:
             service.log.emit("update", "已安装接入未完成同步", level="ERROR", detail=str(exc))
             raise SystemExit(1) from exc
-    elif args.glass_demo:
-        from installer.ui.glass_demo import run
-        run(resources(), capture_path=args.glass_capture, size=args.ui_smoke_size, scale=args.ui_smoke_scale, verify=args.glass_verify, dark=args.glass_background == "dark")
     elif args.self_test:
         isolated_test(args.self_test)
     elif args.portable_check:
@@ -341,7 +334,7 @@ if __name__ == "__main__":
             # A windowed PyInstaller bootloader shows an error dialog for an
             # unhandled exception. Acceptance commands must fail and report,
             # so a headless runner never hangs waiting for that dialog.
-            for flag in ("--portable-check", "--ui-smoke", "--self-test", "--glass-capture"):
+            for flag in ("--portable-check", "--ui-smoke", "--self-test"):
                 value = argument_value(sys.argv[1:], flag)
                 if value is not None:
                     destination = Path(value)
