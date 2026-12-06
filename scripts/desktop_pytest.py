@@ -40,6 +40,8 @@ def run_restricted(args):
             )
 
         startup = win32process.STARTUPINFO()
+        # CreateProcessAsUser needs an explicit desktop for an interactive child.
+        startup.lpDesktop = r"WinSta0\Default"
         startup.dwFlags = win32con.STARTF_USESTDHANDLES
         for stream, fields in ((stdin, ("hStdInput",)), (output, ("hStdOutput", "hStdError"))):
             handle = win32api.DuplicateHandle(
