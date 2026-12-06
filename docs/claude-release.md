@@ -12,6 +12,7 @@ uv sync --locked --python 3.12.14 --group build --extra dev --extra installer --
 $python = (Resolve-Path build/claude-venv/Scripts/python.exe).Path
 & $python scripts/build_claude_directory.py
 & $python scripts/check_claude_directory_size.py --ref HEAD --output dist/claude/directory-size.json
+git -c core.autocrlf=false archive --format=zip --prefix=claude-directory/ -o dist/claude/Actilo-Claude-Directory-1.3.920-source-windows-x64.zip 'HEAD:plugins/claude-directory'
 & $python scripts/verify_claude_distribution.py plugins/claude-directory --claude-code $cli --output dist/claude/directory-windows-test.json
 ```
 

@@ -39,7 +39,7 @@ def main():
                                        text=True).strip()
     with tempfile.TemporaryDirectory(prefix="Actilo Git archive ") as work:
         archive = Path(work) / "repository.zip"
-        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), revision], check=True)
+        subprocess.run(["git", "-c", "core.autocrlf=false", "archive", "--format=zip", "-o", str(archive), revision], check=True)
         report = {"commit": revision, **measure(archive)}
     result = json.dumps(report, indent=2) + "\n"
     if args.output:
