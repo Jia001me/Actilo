@@ -10,6 +10,7 @@ from contextlib import ExitStack
 
 import win32api
 import win32con
+import win32console
 import win32event
 import win32process
 import win32security
@@ -50,9 +51,14 @@ def run_restricted(args):
             handles.callback(handle.Close)
             for field in fields:
                 setattr(startup, field, handle)
+        # Reuse the parent's console. Creating one as the restricted process
+        # can fail before Python gets a chance to report an error.
+        if not win32console.GetConsoleCP():
+            win32console.AllocConsole()
+            handles.callback(win32console.FreeConsole)
         command = subprocess.list2cmdline([sys.executable, "-B", __file__, "--restricted-child", *args])
         process, thread, _, _ = win32process.CreateProcessAsUser(
-            limited, sys.executable, command, None, None, True, subprocess.CREATE_NO_WINDOW, None, None, startup
+            limited, sys.executable, command, None, None, True, 0, None, None, startup
         )
         handles.callback(process.Close)
         thread.Close()
