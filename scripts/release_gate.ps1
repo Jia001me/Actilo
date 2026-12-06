@@ -20,7 +20,7 @@ try {
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($report)) | Out-Null
     $env:ACTILO_DESKTOP_TESTS = '1'
     Write-Host "Running $Speed on the real desktop. Leave the pointer and keyboard idle until pytest finishes."
-    & $interpreter -m pytest tests/desktop --fixture-cursor --fixture-speed $Speed -q -rs "--junitxml=$report"
+    & $interpreter -B scripts/desktop_pytest.py tests/desktop --fixture-cursor --fixture-speed $Speed -q -rs "--junitxml=$report"
     if ($LASTEXITCODE -ne 0) { throw "Desktop tests failed with exit code $LASTEXITCODE. Report: $report" }
     [xml]$results = Get-Content -Raw -LiteralPath $report
     $cases = $results.SelectNodes('//testcase')
