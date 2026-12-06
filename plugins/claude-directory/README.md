@@ -10,7 +10,7 @@ Install [64-bit Node.js 22 or newer](https://nodejs.org/en/download) and make su
 node .\install-runtime.cjs
 ```
 
-Setup fetches the exact PSF CPython archive and uv installation wheel in `RUNTIME.json`, plus the exact Windows wheels from PyPI in `requirements.lock`. It verifies SHA-256 hashes, includes the required Microsoft app-local DLLs and installs the dependencies into `.actilo-runtime` in this plugin folder. Prepare each newly installed copy before launching it. The setup step needs no preinstalled Python, uv, Actilo or API key. It does not edit PATH, machine runtimes, approval grants, or Claude settings.
+Setup fetches the exact PSF CPython archive, uv wheel and Microsoft Visual C++ runtime package in `RUNTIME.json`, plus the exact Windows wheels from PyPI in `requirements.lock`. It verifies the archives and wheels by SHA-256. Setup extracts the four locked app-local DLLs from the official Microsoft package and also verifies each DLL by SHA-256. It installs these dependencies into `.actilo-runtime` in this plugin folder. Prepare each newly installed copy before launching it. The setup step needs no preinstalled Python, uv, Actilo or API key. It does not edit PATH, machine runtimes, approval grants, or Claude settings.
 
 Claude runs the included `server/start.cjs`, which invokes that isolated interpreter on the included `server/entry.py`. Each approval and capture helper uses the same interpreter and source. Launch and tool calls do not install or update dependencies. The source, exact dependencies, native imports, notices and file checksums accompany this release.
 

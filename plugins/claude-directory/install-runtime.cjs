@@ -34,17 +34,24 @@ function run(program, args, directory) {
     }
 }
 
+function installRedistributable(tar, archive, candidate, staging, redistributable) {
+    // Extract only the four app-local libraries selected in the lock from the verified Microsoft payload.
+    const redist = path.join(staging, "redist");
+    fs.mkdirSync(redist);
+    run(tar, ["-xf", archive, "--strip-components", "7", "-C", redist, ...Object.values(redistributable.entries)], staging);
+    for (const [name, expected] of Object.entries(redistributable.files)) {
+        const dll = fs.readFileSync(path.join(redist, name));
+        if (sha256(dll) !== expected) {
+            throw new Error("Microsoft redistributable hash mismatch: " + name);
+        }
+        fs.writeFileSync(path.join(candidate, name), dll);
+    }
+}
+
 function installPackages(runtime, candidate, packageManager, requirements, staging) {
     const { abi } = runtime.lock.python;
     fs.writeFileSync(path.join(candidate, `python${abi}._pth`),
         [`python${abi}.zip`, ".", "packages", "packages/win32", "packages/win32/lib", ""].join("\n"), "ascii");
-    for (const [name, expected] of Object.entries(runtime.lock.redistributable)) {
-        const dll = fs.readFileSync(path.join(__dirname, "redist", name));
-        if (sha256(dll) !== expected) {
-            throw new Error(`Microsoft redistributable hash mismatch: ${name}`);
-        }
-        fs.writeFileSync(path.join(candidate, name), dll);
-    }
     const uv = path.join(packageManager, `uv-${runtime.lock.uv.version}.data`, "scripts", "uv.exe");
     run(uv, ["--no-config", "--no-cache", "pip", "install", "--no-python-downloads", "--no-deps",
         "--only-binary", ":all:", "--require-hashes", "--no-index", "--link-mode", "copy",
@@ -83,13 +90,16 @@ async function install() {
     try {
         const pythonArchive = path.join(staging, "cpython.zip");
         const uvArchive = path.join(staging, "uv.whl");
+        const redistArchive = path.join(staging, "microsoft-vc.vsix");
         await download(runtime.lock.python, pythonArchive, "www.python.org");
         await download(runtime.lock.uv, uvArchive, "files.pythonhosted.org");
+        await download(runtime.lock.redistributable, redistArchive, "download.visualstudio.microsoft.com");
         const tar = path.join(windowsEnvironment().SYSTEMROOT, "System32", "tar.exe");
         const candidate = fs.mkdirSync(path.join(staging, "python"), { recursive: true });
         const packageManager = fs.mkdirSync(path.join(staging, "uv"), { recursive: true });
         run(tar, ["-xf", pythonArchive, "-C", candidate], staging);
         run(tar, ["-xf", uvArchive, "-C", packageManager], staging);
+        installRedistributable(tar, redistArchive, candidate, staging, runtime.lock.redistributable);
         installPackages(runtime, candidate, packageManager, requirements, staging);
 
         // Publish the directory only after every artifact is verified and installed.
