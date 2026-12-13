@@ -89,29 +89,33 @@ def _timeout_ms(name: str, default: int) -> int:
         return default
 
 
-def _create_automation(module):
-    """Prefer CUIAutomation8 so cross-process calls can time out.
+uia_timeouts = "not_set"
 
-    The legacy ``CUIAutomation`` coclass has no ConnectionTimeout/TransactionTimeout; one hung
-    application could block a UIA call (and the single desktop thread) for 20 s or more. With
-    IUIAutomation2 the defaults are tightened (ACTILO_UIA_CONNECTION_TIMEOUT_MS,
-    ACTILO_UIA_TRANSACTION_TIMEOUT_MS). IUIAutomation2 extends IUIAutomation, so every existing
-    call keeps working. Falls back to the legacy coclass on systems without it.
+
+def _create_automation(module):
+    """Create the classic CUIAutomation object and, where possible, give it timeouts.
+
+    The CUIAutomation8 coclass changes how Win32 controls are exposed (a multi-line EDIT becomes
+    a Document, for example), which would change what Find and Snapshot report. So the classic
+    coclass stays, and ConnectionTimeout/TransactionTimeout are set through IUIAutomation2 only
+    when the same object answers that interface. Without them one hung application could block
+    a UIA call, and the single desktop thread, for 20 s or more; the hung-window probes and the
+    pending-action timeout still cover that case.
     """
-    try:
-        automation = comtypes.client.CreateObject(
-            "{e22ad333-b25f-460c-83d0-0581107395c9}",  # CUIAutomation8
-            interface=module.IUIAutomation2,
-        )
-        automation.ConnectionTimeout = _timeout_ms("ACTILO_UIA_CONNECTION_TIMEOUT_MS", 2000)
-        automation.TransactionTimeout = _timeout_ms("ACTILO_UIA_TRANSACTION_TIMEOUT_MS", 5000)
-        return automation
-    except (COMError, OSError, AttributeError, ValueError) as exc:
-        logger.debug("CUIAutomation8 unavailable, using CUIAutomation: %s", exc)
-    return comtypes.client.CreateObject(
+    global uia_timeouts
+    automation = comtypes.client.CreateObject(
         "{ff48dba4-60ef-4201-aa87-54103eef594e}",
         interface=module.IUIAutomation,
     )
+    try:
+        timed = automation.QueryInterface(module.IUIAutomation2)
+        timed.ConnectionTimeout = _timeout_ms("ACTILO_UIA_CONNECTION_TIMEOUT_MS", 2000)
+        timed.TransactionTimeout = _timeout_ms("ACTILO_UIA_TRANSACTION_TIMEOUT_MS", 5000)
+        uia_timeouts = "set"
+    except (COMError, OSError, AttributeError, ValueError) as exc:
+        uia_timeouts = "unavailable"
+        logger.debug("UIA timeouts unavailable on CUIAutomation: %s", exc)
+    return automation
 
 
 # set Windows dll restype
