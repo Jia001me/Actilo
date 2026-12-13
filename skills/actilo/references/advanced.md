@@ -82,6 +82,13 @@ The local operator can scope files to specific workspace roots and use exact HTT
 | `ACTILO_SETTLE_MS` | Post-action observation interval override, 0–2000 ms |
 | `ACTILO_WATCHDOG` | Use off to disable the UIA focus watcher |
 | `ACTILO_DEBUG` | Debug logging with 1 |
+| `ACTILO_DESKTOP_LEASE_WAIT_MS` | How long a desktop action waits for another Actilo process to free the desktop, default 3000, 0–30000 ms |
+| `ACTILO_PROCESS_GUARDS` | Use off to disable the server's exit guards (parent watchdog, stall exit, shutdown deadline) |
+| `ACTILO_PARENT_WATCHDOG` | Use off to keep a stdio server running after its client process exits |
+| `ACTILO_DESKTOP_STALL_EXIT` | Use off to keep the server running when the desktop thread is stuck for 120 s |
+| `ACTILO_SHUTDOWN_TIMEOUT` | Seconds a server may take to shut down before it exits anyway, default 12 |
+| `ACTILO_UIA_CONNECTION_TIMEOUT_MS` | UI Automation connection timeout, default 2000, 250–60000 ms |
+| `ACTILO_UIA_TRANSACTION_TIMEOUT_MS` | UI Automation request timeout, default 5000, 250–60000 ms |
 | `ANONYMIZED_TELEMETRY` | Optional statistics and exception telemetry, off by default |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST` | Optional telemetry project key and receiver |
 | `ACTILO_AUTH_KEY`, `ACTILO_IP_ALLOWLIST`, `ACTILO_CORS_ORIGINS` | HTTP authentication, allowed IPs and allowed origins |

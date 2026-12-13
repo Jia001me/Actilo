@@ -82,6 +82,13 @@ profile = "ui-core"
 | `ACTILO_SETTLE_MS` | 操作後の確認時間を 0～2000 ms で指定 |
 | `ACTILO_WATCHDOG` | off で UIA フォーカス監視を停止 |
 | `ACTILO_DEBUG` | 1 でデバッグログを有効化 |
+| `ACTILO_DESKTOP_LEASE_WAIT_MS` | 別の Actilo プロセスがデスクトップを解放するまでの待ち時間。既定 3000、0–30000 ms |
+| `ACTILO_PROCESS_GUARDS` | off でサーバーの終了ガード（親プロセス監視、停止時の終了、終了期限）を無効化 |
+| `ACTILO_PARENT_WATCHDOG` | off でクライアント終了後も stdio サーバーを動かし続ける |
+| `ACTILO_DESKTOP_STALL_EXIT` | off でデスクトップスレッドが 120 秒止まってもサーバーを終了しない |
+| `ACTILO_SHUTDOWN_TIMEOUT` | 終了処理の上限秒数。超えると強制終了。既定 12 |
+| `ACTILO_UIA_CONNECTION_TIMEOUT_MS` | UI Automation の接続タイムアウト。既定 2000、250–60000 ms |
+| `ACTILO_UIA_TRANSACTION_TIMEOUT_MS` | UI Automation の要求タイムアウト。既定 5000、250–60000 ms |
 | `ANONYMIZED_TELEMETRY` | 任意の統計と例外テレメトリー。既定は無効 |
 | `POSTHOG_API_KEY`、`POSTHOG_HOST` | 任意テレメトリーのキーと接続先 |
 | `ACTILO_AUTH_KEY`、`ACTILO_IP_ALLOWLIST`、`ACTILO_CORS_ORIGINS` | HTTP の認証、許可 IP、許可 origin |
