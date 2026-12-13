@@ -104,8 +104,10 @@ async def test_late_uia_effects_block_new_input_until_finished_and_acknowledged(
             await mcp.tools["Shortcut"](shortcut="enter")
         with pytest.raises(ActionInProgress):
             await mcp.tools["Session"](operation="acknowledge", action_id=action_id)
-        with pytest.raises(ValueError):
+        with pytest.raises(ActionInProgress):
             runtime.pending.acknowledge("another-client", action_id)
+        with pytest.raises(ValueError):
+            runtime.pending.acknowledge("another-client", "action_unknown")
         await mcp.tools["Session"](operation="cancel")
         assert runtime.pending.status()["state"] == "RUNNING"
         release.set()

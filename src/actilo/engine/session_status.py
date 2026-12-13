@@ -28,6 +28,8 @@ async def run_session_operation(runtime, session, operation: str, action_id: str
     from actilo.desktop.coordination import status as desktop_status
     from actilo.vision.capture_worker import worker
     from actilo.desktop.nearby import SHADOW_RADIUS
+    from actilo.dpi import ensure_per_monitor_v2
+    from actilo.lifecycle import desktop_stall_status
 
     with session.lock:
         outcomes = dict(session.click_outcomes)
@@ -47,6 +49,8 @@ async def run_session_operation(runtime, session, operation: str, action_id: str
             "workspace_roots": [str(root) for root in runtime.policy.roots],
             "full_access": runtime.policy.trust.full_access(),
             "r3_enabled": runtime.policy.allow_r3, "pending_action": runtime.pending.status(),
+            "pending_action_released": runtime.pending.last_released(),
+            "desktop_thread": desktop_stall_status(), "dpi": ensure_per_monitor_v2(),
             "trust_mode": (trust or {}).get("mode"), "trust_scope": trust,
             "network_grants": runtime.policy.network.status(session.session_id),
             "allowed_network_origins": sorted(runtime.policy.allowed_network_origins)}

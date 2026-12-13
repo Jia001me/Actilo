@@ -31,7 +31,25 @@ def require_runtime_available(directory=None):
     raise InstallationInProgress("AI actions are paused until Actilo finishes installation or recovery. If Setup has exited, rerun it to recover.")
 
 
+_own_token: dict | None = None
+
+
 def token_status(pid=None):
+    """Token facts for ``pid`` (or this process).
+
+    This process's own token cannot gain elevation, integrity, UIAccess or privileges after it
+    started, so it is read once: the check runs several times per pointer-motion frame.
+    """
+    global _own_token
+    if pid is None and _own_token is not None:
+        return {**_own_token, "privileged_rights": list(_own_token["privileged_rights"])}
+    state = _read_token_status(pid)
+    if pid is None:
+        _own_token = {**state, "privileged_rights": list(state["privileged_rights"])}
+    return state
+
+
+def _read_token_status(pid=None):
     if os.name != "nt":
         raise ExecutionDenied("Actilo AI execution requires a verifiable Windows user token")
     import win32api

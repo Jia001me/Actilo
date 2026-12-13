@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import contextvars
 import json
+import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from actilo.profiling import action_stage
+
+# Inside one gesture, the expensive checks (process token, operator review window scan, signed
+# trust file) are repeated at most this often by the per-frame "light" checks. Every press,
+# key batch and dispatch boundary still runs the full check.
+LIGHT_RECHECK_SECONDS = 0.1
 
 DESKTOP_TOOLS = frozenset({"Click", "Type", "Shortcut", "MultiSelect", "MultiEdit", "Act", "Execute", "Move", "Scroll", "App"})
 TRUST_TOOLS = DESKTOP_TOOLS | {"Browser", "FileSystem", "NativeAPI"}
@@ -150,12 +156,20 @@ class DispatchAuthorization:
     trusted: bool
     generation: int | None = None
     capability_one_use: bool = False
+    _verified_at: float = field(default=-1.0, init=False, repr=False, compare=False)
 
     @action_stage("authorization")
-    def check(self) -> None:
-        from actilo.infrastructure.execution_security import require_standard, require_runtime_available
-        require_standard()
-        require_runtime_available()
+    def check(self, light: bool = False) -> None:
+        """Full dispatch check; ``light`` reuses the expensive parts for LIGHT_RECHECK_SECONDS.
+
+        Light checks run between pointer-motion frames (~90 Hz). Cancellation, the session
+        generation and pending actions are still checked every time.
+        """
+        recent = light and self._verified_at >= 0 and time.monotonic() - self._verified_at < LIGHT_RECHECK_SECONDS
+        if not recent:
+            from actilo.infrastructure.execution_security import require_standard, require_runtime_available
+            require_standard()
+            require_runtime_available()
         from actilo.engine.sessions import get_runtime
         from actilo.infrastructure.policy import PolicyBlocked
 
@@ -168,12 +182,15 @@ class DispatchAuthorization:
             runtime.pending.check()
         from actilo.infrastructure.operator_ui import operator_review_active
 
-        if self.tool in DESKTOP_TOOLS and operator_review_active():
-            raise PolicyBlocked("Local operator review is open; input is paused")
+        if self.tool in DESKTOP_TOOLS and not recent and operator_review_active():
+            raise PolicyBlocked("Local operator review is open; input is paused until the person answers it in the "
+                                "Actilo review window (it may be behind other windows; look for the flashing taskbar button)")
         if self.risk == 3 and not self.policy.allow_r3 and not self.capability_one_use:
             raise PolicyBlocked("R3 was disabled after authorization")
-        if self.trusted and not self.policy.trusted(self.session_id, self.tool, self.arguments, self.scope):
+        if self.trusted and not recent and not self.policy.trusted(self.session_id, self.tool, self.arguments, self.scope):
             raise PolicyBlocked("Scoped automatic authorization expired or was revoked")
+        if not recent:
+            self._verified_at = time.monotonic()
 
     @action_stage("authorization")
     def check_window(self, hwnd: int) -> None:
@@ -228,10 +245,10 @@ def check_window_dispatch(hwnd: int) -> None:
         authorization.check_window(hwnd)
 
 
-def check_dispatch() -> None:
+def check_dispatch(light: bool = False) -> None:
     authorization = _dispatch.get()
     if authorization is not None:
-        authorization.check()
+        authorization.check(light=light)
 
 
 def check_browser_dispatch(scope: dict) -> None:

@@ -2,6 +2,11 @@
 
 Callbacks only set flags. They never suppress input, call UIA or retain key contents.
 The event tag identifies this server's own injected events; it is not a security boundary.
+
+The low-level mouse/keyboard hooks are installed only while a gesture is armed. A Python
+low-level hook makes every mouse move and key press in the whole session wait for this
+process's GIL; keeping it installed between gestures slowed the user's own pointer whenever
+the server was busy, and Windows silently removes hooks that answer too slowly.
 """
 
 from __future__ import annotations
@@ -9,9 +14,13 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes as wt
 import threading
+import time
 from dataclasses import dataclass, field
 
 
+_WM_HOOKS_ON = 0x8001  # WM_APP + 1, posted to the monitor thread
+_WM_HOOKS_OFF = 0x8002
+_OBJID_CURSOR = -9
 _HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wt.WPARAM, wt.LPARAM)
 _EVENTPROC = ctypes.WINFUNCTYPE(None, wt.HANDLE, wt.DWORD, wt.HWND, wt.LONG, wt.LONG, wt.DWORD, wt.DWORD)
 
@@ -51,6 +60,9 @@ class PointerMonitor:
         self._thread_id = 0
         self._active: GestureToken | None = None
         self._error = None
+        self._hooks_changed = threading.Event()
+        self._hook_error: str | None = None
+        self.hooks_installed = False
         self.window_events = False
 
     def start(self):
@@ -69,10 +81,12 @@ class PointerMonitor:
 
         if any(_user32.GetAsyncKeyState(key) & 0x8000 for key in (1, 2, 4)):
             raise RuntimeError("USER_INTERRUPTED: a mouse button is already held; finish manual input first")
-        token = GestureToken(ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF, window)
         with self._lock:
             if self._active is not None:
                 raise RuntimeError("POINTER_BUSY: another pointer gesture is active")
+            if not self._request_hooks(True):
+                raise RuntimeError("POINTER_MONITOR_UNAVAILABLE: external-input monitoring could not start")
+            token = GestureToken(ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF, window)
             self._active = token
         return token
 
@@ -80,6 +94,28 @@ class PointerMonitor:
         with self._lock:
             if self._active is token:
                 self._active = None
+                self._post(_WM_HOOKS_OFF)  # No wait: the next arm is queued behind it.
+
+    def _post(self, message: int) -> bool:
+        if not self._thread_id:
+            return False
+        return bool(ctypes.windll.user32.PostThreadMessageW(self._thread_id, message, 0, 0))
+
+    def _request_hooks(self, on: bool, timeout: float = 1.0) -> bool:
+        self._hooks_changed.clear()
+        if not self._post(_WM_HOOKS_ON if on else _WM_HOOKS_OFF):
+            return False
+        # An earlier, unawaited OFF may complete first; wait for the state we asked for.
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not self._hooks_changed.wait(remaining):
+                return False
+            self._hooks_changed.clear()
+            if self._hook_error is not None:
+                return False
+            if self.hooks_installed == on:
+                return True
 
     def healthy(self):
         return self._thread is not None and self._thread.is_alive() and self._error is None
@@ -107,6 +143,23 @@ class PointerMonitor:
         kernel32.GetModuleHandleW.restype = wt.HMODULE
         hooks, events = [], []
 
+        def install_hooks() -> None:
+            if hooks:
+                return
+            for kind, callback in ((14, callbacks[0]), (13, callbacks[1])):
+                handle = user32.SetWindowsHookExW(kind, callback, module, 0)
+                if not handle:
+                    remove_hooks()
+                    raise OSError("Input hook registration failed")
+                hooks.append(handle)
+            self.hooks_installed = True
+
+        def remove_hooks() -> None:
+            for handle in hooks:
+                user32.UnhookWindowsHookEx(handle)
+            hooks.clear()
+            self.hooks_installed = False
+
         def mouse(code, message, address):
             token = self._active
             if code >= 0 and token is not None:
@@ -127,6 +180,8 @@ class PointerMonitor:
 
         def changed(hook, event, hwnd, object_id, child_id, thread_id, timestamp):
             token = self._active
+            if object_id == _OBJID_CURSOR:
+                return  # our own pointer moving is not the target moving
             if token is not None and (not token.window or hwnd == token.window or user32.IsChild(token.window, hwnd)):
                 token.dirty.set()
 
@@ -137,11 +192,6 @@ class PointerMonitor:
             message = wt.MSG()
             user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 0)
             module = kernel32.GetModuleHandleW(None)
-            for kind, callback in ((14, callbacks[0]), (13, callbacks[1])):
-                handle = user32.SetWindowsHookExW(kind, callback, module, 0)
-                if not handle:
-                    raise OSError("Input hook registration failed")
-                hooks.append(handle)
             for event in (0x0003, 0x800B):  # foreground and location changes
                 handle = user32.SetWinEventHook(event, event, None, callbacks[2], 0, 0, 0)
                 if handle:
@@ -154,6 +204,14 @@ class PointerMonitor:
                     break
                 if result < 0:
                     raise OSError("Pointer monitor message pump failed")
+                if message.message in (_WM_HOOKS_ON, _WM_HOOKS_OFF) and not message.hWnd:
+                    try:
+                        install_hooks() if message.message == _WM_HOOKS_ON else remove_hooks()
+                        self._hook_error = None
+                    except OSError as exc:
+                        self._hook_error = str(exc)
+                    self._hooks_changed.set()
+                    continue
                 user32.TranslateMessage(ctypes.byref(message))
                 user32.DispatchMessageW(ctypes.byref(message))
         except BaseException as exc:
@@ -163,8 +221,7 @@ class PointerMonitor:
             if token is not None:
                 token.reason = "pointer_monitor_stopped"
                 token.interrupted.set()
-            for handle in hooks:
-                user32.UnhookWindowsHookEx(handle)
+            remove_hooks()
             for handle in events:
                 user32.UnhookWinEvent(handle)
             self._ready.set()

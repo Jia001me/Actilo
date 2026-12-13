@@ -143,23 +143,43 @@ class EngineRuntime:
         return self.normalizers[tool](arguments)
 
     async def close(self) -> None:
+        """Release everything; each step is bounded so one stuck resource cannot block exit."""
+        import logging
+
+        logger = logging.getLogger(__name__)
+
+        async def step(label: str, awaitable, seconds: float) -> None:
+            try:
+                await asyncio.wait_for(awaitable, seconds)
+            except asyncio.TimeoutError:
+                logger.warning("Close step '%s' did not finish within %.0f s; skipped", label, seconds)
+            except Exception:
+                logger.warning("Close step '%s' failed", label, exc_info=True)
+
         for state in self.sessions.values():
             state.cancelled.set()
         if self.browser:
-            await self.browser.close_all()
+            await step("browser", self.browser.close_all(), 3.0)
         if self.terminals:
-            await asyncio.to_thread(self.terminals.close_owner, None)
+            await step("terminals", asyncio.to_thread(self.terminals.close_owner, None), 2.0)
         from actilo.desktop.pointer_monitor import monitor
 
-        await asyncio.to_thread(monitor.stop)
+        await step("pointer monitor", asyncio.to_thread(monitor.stop), 1.0)
         from actilo.vision.capture_worker import worker
 
-        await asyncio.to_thread(worker.close)
-        from actilo.runtime import run_on_desktop
+        await step("capture worker", asyncio.to_thread(worker.close), 2.0)
+        from actilo.runtime import run_on_desktop_unleased
 
-        for state in self.sessions.values():
-            await run_on_desktop(self._release, state)
+        # Dropping Python references injects no input: no cross-process lease, and a stuck
+        # desktop thread only costs a bounded wait instead of blocking exit forever.
+        states = list(self.sessions.values())
+        await step("release sessions", run_on_desktop_unleased(self._release_all, states), 3.0)
         self.sessions.clear()
+
+    @classmethod
+    def _release_all(cls, states: list[SessionState]) -> None:
+        for state in states:
+            cls._release(state)
 
     @staticmethod
     def _release(state: SessionState) -> None:
@@ -170,22 +190,31 @@ class EngineRuntime:
         state.observations.clear()
 
     async def sweep(self) -> None:
-        from actilo.runtime import run_on_desktop
+        import logging
+
+        from actilo.runtime import run_on_desktop_unleased
 
         with self._lock:
             snapshot = list(self.sessions.items())
         expired = [(owner, state) for owner, state in snapshot
-                   if state.active_calls == 0 and not self.pending.owns(state.session_id)
+                   if state.active_calls == 0 and not self.pending.blocks_cleanup(state.session_id)
                    and time.monotonic() - state.touched > 900]
         for owner, state in expired:
-            state.cancelled.set()
-            if self.browser:
-                await self.browser.close_session(state.session_id)
-            if self.terminals:
-                await asyncio.to_thread(self.terminals.close_owner, state.session_id)
-            await run_on_desktop(self._release, state)
-            with self._lock:
-                self.sessions.pop(owner, None)
+            try:
+                state.cancelled.set()
+                if self.browser:
+                    await self.browser.close_session(state.session_id)
+                if self.terminals:
+                    await asyncio.to_thread(self.terminals.close_owner, state.session_id)
+                await run_on_desktop_unleased(self._release, state, timeout=5.0)
+            except Exception:  # one bad session must not stop cleanup of the rest
+                logging.getLogger(__name__).warning("Cleanup of an idle session failed", exc_info=True)
+            finally:
+                # A finished, unacknowledged action of a reaped client would otherwise lock
+                # every other client out of the desktop forever.
+                self.pending.forget_session(state.session_id)
+                with self._lock:
+                    self.sessions.pop(owner, None)
 
 
 _runtime: EngineRuntime | None = None

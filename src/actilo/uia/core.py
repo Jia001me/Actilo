@@ -11,6 +11,7 @@ uiautomation is shared under the Apache Licene 2.0.
 This means that the code can be freely copied and distributed, and costs nothing to use.
 """
 
+import logging
 import math
 import os
 import sys
@@ -36,6 +37,7 @@ MAX_PATH = 260
 DEBUG_SEARCH_TIME = False
 DEBUG_EXIST_DISAPPEAR = False
 S_OK = 0
+logger = logging.getLogger(__name__)
 
 IsPy38OrHigher = sys.version_info[:2] >= (3, 8)
 IsNT6orHigher = os.sys.getwindowsversion().major >= 6
@@ -70,10 +72,7 @@ class _AutomationClient:
                 self.UIAutomationCore = safe_get_module(
                     "UIAutomationCore.dll", required_attr="IUIAutomation"
                 )
-                self.IUIAutomation = comtypes.client.CreateObject(
-                    "{ff48dba4-60ef-4201-aa87-54103eef594e}",
-                    interface=self.UIAutomationCore.IUIAutomation,
-                )
+                self.IUIAutomation = _create_automation(self.UIAutomationCore)
                 self.ViewWalker = self.IUIAutomation.RawViewWalker
                 # self.ViewWalker = self.IUIAutomation.ControlViewWalker
                 break
@@ -81,6 +80,38 @@ class _AutomationClient:
                 if retry + 1 == tryCount:
                     raise from_com_error(ex) from ex
                 time.sleep(0.1)
+
+
+def _timeout_ms(name: str, default: int) -> int:
+    try:
+        return max(250, min(int(os.environ.get(name, default)), 60000))
+    except ValueError:
+        return default
+
+
+def _create_automation(module):
+    """Prefer CUIAutomation8 so cross-process calls can time out.
+
+    The legacy ``CUIAutomation`` coclass has no ConnectionTimeout/TransactionTimeout; one hung
+    application could block a UIA call (and the single desktop thread) for 20 s or more. With
+    IUIAutomation2 the defaults are tightened (ACTILO_UIA_CONNECTION_TIMEOUT_MS,
+    ACTILO_UIA_TRANSACTION_TIMEOUT_MS). IUIAutomation2 extends IUIAutomation, so every existing
+    call keeps working. Falls back to the legacy coclass on systems without it.
+    """
+    try:
+        automation = comtypes.client.CreateObject(
+            "{e22ad333-b25f-460c-83d0-0581107395c9}",  # CUIAutomation8
+            interface=module.IUIAutomation2,
+        )
+        automation.ConnectionTimeout = _timeout_ms("ACTILO_UIA_CONNECTION_TIMEOUT_MS", 2000)
+        automation.TransactionTimeout = _timeout_ms("ACTILO_UIA_TRANSACTION_TIMEOUT_MS", 5000)
+        return automation
+    except (COMError, OSError, AttributeError, ValueError) as exc:
+        logger.debug("CUIAutomation8 unavailable, using CUIAutomation: %s", exc)
+    return comtypes.client.CreateObject(
+        "{ff48dba4-60ef-4201-aa87-54103eef594e}",
+        interface=module.IUIAutomation,
+    )
 
 
 # set Windows dll restype
@@ -1134,11 +1165,32 @@ def GetEditText(handle: int) -> str:
     handle: int, the handle of a native window.
     Return str.
     """
-    textLen = SendMessage(handle, 0x000E, 0, 0) + 1  # WM_GETTEXTLENGTH
+    # SendMessageTimeout with SMTO_ABORTIFHUNG: a plain SendMessage to a hung application
+    # never returns and would freeze the desktop thread.
+    textLen = _send_message_timeout(handle, 0x000E, 0, 0)  # WM_GETTEXTLENGTH
+    if textLen is None:
+        return ""
+    textLen += 1
     arrayType = ctypes.c_wchar * textLen
     values = arrayType()
-    SendMessage(handle, 0x000D, textLen, ctypes.addressof(values))  # WM_GETTEXT
+    if _send_message_timeout(handle, 0x000D, textLen, ctypes.addressof(values)) is None:  # WM_GETTEXT
+        return ""
     return values.value
+
+
+_timeout_user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+
+def _send_message_timeout(handle: int, msg: int, wParam: int, lParam: int, timeout_ms: int = 1000) -> int | None:
+    """SendMessageTimeoutW(SMTO_ABORTIFHUNG | SMTO_BLOCK); ``None`` if the window did not answer."""
+    function = _timeout_user32.SendMessageTimeoutW
+    function.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM,
+                         ctypes.c_uint, ctypes.c_uint, ctypes.POINTER(ctypes.c_size_t))
+    function.restype = ctypes.c_ssize_t
+    result = ctypes.c_size_t()
+    if not function(ctypes.c_void_p(handle), msg, wParam, lParam, 0x0002 | 0x0001, timeout_ms, ctypes.byref(result)):
+        return None
+    return int(result.value)
 
 
 def GetConsoleOriginalTitle() -> str:
@@ -1817,8 +1869,11 @@ def SetProcessDpiAwareness(dpiAwareness: int):
             pass
 
 
-# Ensure DPI-aware coordinates at module load (before any UIA calls)
-SetProcessDpiAwareness(ProcessDpiAwareness.PerMonitorDpiAware)
+# Ensure DPI-aware coordinates at module load (before any UIA calls). Per-Monitor V2 is
+# requested centrally; asking for V1 here used to lock the process out of V2.
+from actilo.dpi import ensure_per_monitor_v2 as _ensure_per_monitor_v2  # noqa: E402
+
+_ensure_per_monitor_v2()
 
 
 class tagPROCESSENTRY32(ctypes.Structure):

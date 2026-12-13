@@ -101,6 +101,14 @@ def notify_operator(request_id: str) -> bool:
         return False
     from actilo.infrastructure.process_env import independent_environment
     try:
+        # Let the review window come to the front; otherwise it can open hidden behind the
+        # client while every desktop action waits for it.
+        import ctypes
+
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+    except (AttributeError, OSError):
+        pass
+    try:
         subprocess.Popen([sys.executable, "--review-request", request_id], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW, env=independent_environment())
         return True
     except OSError:

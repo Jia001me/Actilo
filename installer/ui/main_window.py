@@ -476,6 +476,18 @@ class MainWindow(QMainWindow):
             self.operator_window.activateWindow()
         else:
             self.operator_window = OperatorCenter(self, self.approval_store, request_id)
+        self._alert_operator()
+
+    def _alert_operator(self):
+        """Flash the taskbar button: Windows often keeps a window started by a background
+        process behind others, and AI input stays paused until the review is answered."""
+        try:
+            from PySide6.QtWidgets import QApplication
+
+            if self.operator_window is not None:
+                QApplication.alert(self.operator_window, 0)
+        except Exception:  # noqa: BLE001 -- a missing flash must never break the review
+            pass
 
     def poll_activation(self):
         activation = self.wake_signal() if self.wake_signal else None

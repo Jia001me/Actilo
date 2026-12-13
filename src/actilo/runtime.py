@@ -66,9 +66,44 @@ def _desktop_job(func, args, kwargs):
     from actilo.desktop.coordination import desktop_lease
     from actilo.infrastructure.authorization import check_dispatch
 
+    from actilo import lifecycle
+
     with desktop_lease():
         check_dispatch()
+        lifecycle.desktop_job_started()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            lifecycle.desktop_job_finished()
+
+
+def _unleased_job(func, args, kwargs):
+    from actilo import lifecycle
+
+    lifecycle.desktop_job_started()
+    try:
         return func(*args, **kwargs)
+    finally:
+        lifecycle.desktop_job_finished()
+
+
+async def run_on_desktop_unleased(func: Callable[..., T], /, *args: Any, timeout: float | None = None, **kwargs: Any) -> T:
+    """Run housekeeping that injects no input on the desktop thread without the cross-process lease.
+
+    Building the UIA client at startup and dropping Python references at session cleanup never
+    move the pointer or type, so they must not fail (or wait) because another Actilo process is
+    busy. ``timeout`` bounds how long the caller waits when the desktop thread itself is stuck;
+    the job is then abandoned (raises ``TimeoutError``) rather than holding shutdown hostage.
+    """
+    if on_desktop_thread():
+        return func(*args, **kwargs)
+    loop = asyncio.get_running_loop()
+    context = contextvars.copy_context()
+    call = functools.partial(context.run, _unleased_job, func, args, kwargs)
+    future = loop.run_in_executor(desktop_executor(), call)
+    if timeout is None:
+        return await future
+    return await asyncio.wait_for(future, timeout)
 
 
 async def run_on_desktop(func: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:

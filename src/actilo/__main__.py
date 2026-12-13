@@ -7,6 +7,7 @@ import asyncio
 import logging
 import os
 import shlex
+import sys
 
 import click
 from click.core import ParameterSource
@@ -151,6 +152,23 @@ def _run_server(
             )
         case _:
             raise ValueError(f"Invalid transport: {transport}")
+
+
+def _start_process_guards(transport: str) -> bool:
+    """Keep a stuck or orphaned server from lingering (see actilo.lifecycle).
+
+    Never in-process under pytest or an embedding host, and opt-out with
+    ``ACTILO_PROCESS_GUARDS=off``.
+    """
+    if "pytest" in sys.modules or os.environ.get("ACTILO_PROCESS_GUARDS", "").strip().lower() in {"off", "0", "false", "no"}:
+        return False
+    from actilo import lifecycle
+
+    lifecycle.enable_process_guards()
+    lifecycle.start_desktop_stall_watchdog()
+    if transport == Transport.STDIO.value:
+        lifecycle.start_parent_watchdog()
+    return True
 
 
 @click.group(cls=_LegacyAwareGroup, no_args_is_help=False)
@@ -518,6 +536,7 @@ def serve(
         cli_tools or "all",
         cli_exclude or "none",
     )
+    guards = _start_process_guards(transport)
     try:
         with shared_server_slot() if single_instance else nullcontext(True) as acquired:
             if not acquired:
@@ -539,6 +558,11 @@ def serve(
                 stateless_http=stateless_http,
             )
         logger.debug("Server shut down normally")
+        if guards:
+            # A desktop or pool thread that never returns would block interpreter exit forever.
+            from actilo import lifecycle
+
+            lifecycle.arm_exit_deadline(5.0, "worker threads did not stop after the server shut down")
     except DesktopBusyError as exc:
         raise click.ClickException(str(exc)) from exc
     except Exception:

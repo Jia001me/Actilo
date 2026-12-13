@@ -67,6 +67,23 @@ def _exit_missing_dependency(exc: ModuleNotFoundError) -> NoReturn:
     sys.exit(1)
 
 
+def _shutdown_deadline() -> float:
+    try:
+        return max(1.0, float(os.getenv("ACTILO_SHUTDOWN_TIMEOUT", "12")))
+    except ValueError:
+        return 12.0
+
+
+async def _bounded(label: str, awaitable, seconds: float) -> None:
+    """Run one shutdown step; log and move on if it fails or takes too long."""
+    try:
+        await asyncio.wait_for(awaitable, seconds)
+    except asyncio.TimeoutError:
+        logger.warning("Shutdown step '%s' did not finish within %.0f s; skipped", label, seconds)
+    except Exception:
+        logger.warning("Shutdown step '%s' failed", label, exc_info=True)
+
+
 def build_mcp() -> FastMCP:
     """Create the MCP server instance."""
     global _mcp
@@ -77,7 +94,7 @@ def build_mcp() -> FastMCP:
     try:
         from actilo.infrastructure import PostHogAnalytics, telemetry_enabled
         from actilo.desktop.service import Desktop
-        from actilo.runtime import run_on_desktop
+        from actilo.runtime import run_on_desktop_unleased
         from actilo.tools import register_all
     except ModuleNotFoundError as exc:
         _exit_missing_dependency(exc)
@@ -104,7 +121,9 @@ def build_mcp() -> FastMCP:
                 dog.set_focus_callback(instance.tree.on_focus_change)
             return instance, dog
 
-        desktop, watchdog = await run_on_desktop(start_desktop)
+        # Building the UIA client injects no input, so it must not fail because another
+        # Actilo process currently holds the cross-process desktop lease.
+        desktop, watchdog = await run_on_desktop_unleased(start_desktop)
         get_runtime().watchdog = watchdog
         screen_size = desktop.get_screen_size()
         if watchdog is None:
@@ -113,7 +132,12 @@ def build_mcp() -> FastMCP:
         async def cleanup_idle_sessions():
             while True:
                 await asyncio.sleep(30)
-                await get_runtime().sweep()
+                try:
+                    await get_runtime().sweep()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # one failed sweep must not stop cleanup for the server's lifetime
+                    logger.warning("Idle session cleanup failed; retrying in 30 s", exc_info=True)
 
         cleanup_task = asyncio.create_task(cleanup_idle_sessions())
 
@@ -124,14 +148,19 @@ def build_mcp() -> FastMCP:
             yield
         finally:
             logger.debug("Shutting down: stopping watchdog and analytics")
+            from actilo import lifecycle
+
+            # Whatever happens below (a hung application, a stuck worker), this process ends.
+            if lifecycle.process_guards_enabled():
+                lifecycle.arm_exit_deadline(_shutdown_deadline(), "shutdown did not finish in time")
             cleanup_task.cancel()
             await asyncio.gather(cleanup_task, return_exceptions=True)
-            await get_runtime().close()
+            await _bounded("session cleanup", get_runtime().close(), 6.0)
             get_runtime().watchdog = None
             if watchdog:
-                await asyncio.to_thread(watchdog.stop)
+                await _bounded("watchdog stop", asyncio.to_thread(watchdog.stop), 2.0)
             if analytics:
-                await analytics.close()
+                await _bounded("analytics close", analytics.close(), 2.0)
 
     from importlib.metadata import version
     _mcp = FastMCP(name="actilo", version=version("actilo"), instructions=instructions, lifespan=lifespan)

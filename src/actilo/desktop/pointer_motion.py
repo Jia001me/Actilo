@@ -123,12 +123,34 @@ def gesture(target=None, *, budget=3.0):
         _gesture.reset(marker)
 
 
+_monitor_user32 = None
+
+
+def _on_a_monitor(x: int, y: int) -> bool:
+    global _monitor_user32
+    try:
+        if _monitor_user32 is None:
+            library = ctypes.WinDLL("user32", use_last_error=True)
+            library.MonitorFromPoint.argtypes = (wt.POINT, wt.DWORD)
+            library.MonitorFromPoint.restype = wt.HANDLE
+            _monitor_user32 = library
+        return bool(_monitor_user32.MonitorFromPoint(wt.POINT(int(x), int(y)), 0))  # MONITOR_DEFAULTTONULL
+    except (AttributeError, OSError):
+        return True  # cannot tell: keep the previous behaviour
+
+
 def _check_point(point, screen):
     from actilo.desktop import native_input as ni
 
     x, y = point
     if not (screen.left <= x < screen.left + screen.width and screen.top <= y < screen.top + screen.height):
         raise ni.InputBlockedError("INPUT_TARGET_UNREACHABLE: pointer target is outside the virtual desktop")
+    if not _on_a_monitor(x, y):
+        # Misaligned monitors leave holes inside the virtual-desktop rectangle. Windows clamps
+        # the cursor to the nearest monitor, which used to surface as TARGET_MOVING or a
+        # supposed human takeover after several replans.
+        raise ni.InputBlockedError(f"INPUT_TARGET_UNREACHABLE: ({x},{y}) lies between monitors where no display "
+                                   "shows anything; observe again to get on-screen coordinates")
     clip = wt.RECT()
     if not ni._user32.GetClipCursor(ctypes.byref(clip)):
         raise ni.InputBlockedError("INPUT_CURSOR_UNAVAILABLE: cursor restriction could not be queried")
@@ -249,6 +271,7 @@ def click(x, y, *, button="left", count=1, target=None):
                 target(*point)
             return point
         gap = min(0.06, ni._user32.GetDoubleClickTime() / 5000)
+        released = None
         for index in range(count):
             ni._check_active()
             # Re-verify the pinned target immediately before every press (identity, enabled,
@@ -258,11 +281,13 @@ def click(x, y, *, button="left", count=1, target=None):
                 target(*point)
             if ni.cursor_position() != point:
                 raise ni.InputBlockedError("INPUT_TARGET_UNREACHABLE: cursor left the target before pressing")
+            ni.check_multi_click_window(released)
             ni.press(button)
             try:
                 ni._wait(timing.hold_s)
             finally:
                 ni.release(button)
+                released = time.monotonic()
             if index + 1 < count:
                 ni._wait(gap)
         return point

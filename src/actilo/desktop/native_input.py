@@ -98,10 +98,9 @@ class INPUT(ctypes.Structure):
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 # Establish physical coordinates even when imported before the UIA backend. Windows
 # preserves any DPI context already fixed by the host process or its manifest.
-if hasattr(_user32, "SetProcessDpiAwarenessContext"):
-    _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-else:
-    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+from actilo.dpi import ensure_per_monitor_v2  # noqa: E402
+
+ensure_per_monitor_v2()
 _user32.SendInput.argtypes = (wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
 _user32.SendInput.restype = wt.UINT
 _user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
@@ -125,7 +124,10 @@ class InputBlockedError(RuntimeError):
 
 
 def _check_active() -> None:
+    from actilo import lifecycle
     from actilo.engine.sessions import _bound
+
+    lifecycle.desktop_heartbeat()
     from actilo.infrastructure.authorization import check_dispatch
     from actilo.desktop.pointer_motion import check_handoff
 
@@ -133,7 +135,7 @@ def _check_active() -> None:
     session = _bound.get()
     if session is not None and session.cancelled.is_set():
         raise InputBlockedError("CANCELLED: input stopped by the owning session")
-    check_dispatch()
+    check_dispatch(light=True)
 
 
 def _wait(seconds: float) -> None:
@@ -208,7 +210,8 @@ def _send(inputs: Sequence[INPUT]) -> None:
                     point = cursor_position()
                 check_window_dispatch(elements.root_at(*point))
             else:
-                check_dispatch()
+                # Pointer moves without a press (most motion frames) use the light check.
+                check_dispatch(light=all(item.type == INPUT_MOUSE for item in inputs))
     array = (INPUT * len(inputs))(*inputs)
     inserted = _user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
     from actilo.engine.dispatch import record_native
@@ -349,6 +352,7 @@ def click(x: int, y: int, button: str = "left", count: int = 1, glide: float = 0
             before_press(x, y)
         return final
     gap = min(0.06, _user32.GetDoubleClickTime() / 5000.0)
+    released = None
     for index in range(count):
         _check_active()
         if before_press is not None:
@@ -358,10 +362,30 @@ def click(x: int, y: int, button: str = "left", count: int = 1, glide: float = 0
                 "INPUT_TARGET_UNREACHABLE: cursor moved away from the target; "
                 "the next click was not sent. Observe again before retrying."
             )
+        check_multi_click_window(released)
         _send([_mouse(down), _mouse(up)])
+        released = time.monotonic()
         if index + 1 < count:
             _wait(gap)
     return final
+
+
+def check_multi_click_window(previous_release: float | None) -> None:
+    """Refuse a 2nd/3rd press that Windows would no longer count as part of a double click.
+
+    The target is re-verified between presses for safety. When a slow application makes that
+    take longer than the system double-click time, sending the press anyway would turn one
+    double click into two separate single clicks, which can do something else entirely.
+    """
+    if previous_release is None:
+        return
+    limit = max(0.1, _user32.GetDoubleClickTime() / 1000.0) * 0.85
+    if time.monotonic() - previous_release > limit:
+        raise InputBlockedError(
+            "DOUBLE_CLICK_TOO_SLOW: the target took longer than the Windows double-click time to "
+            "re-verify, so the next press was not sent (it would have been a separate click). "
+            "One click was delivered; observe again before retrying."
+        )
 
 
 def press(button: str = "left") -> None:

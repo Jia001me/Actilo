@@ -725,20 +725,29 @@ class Desktop:
         from actilo.infrastructure.authorization import check_window_dispatch
 
         check_window_dispatch(hwnd)
+
+        def settled(condition) -> bool:
+            # ShowWindowAsync never waits on the target's thread (a hung app cannot freeze us),
+            # so poll briefly for the requested state instead of a fixed sleep.
+            deadline = monotonic() + 1.0
+            while True:
+                if condition():
+                    return True
+                if monotonic() >= deadline:
+                    return False
+                sleep(0.05)
+
         match mode:
             case "minimize":
-                win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
-                sleep(0.2)
-                ok = bool(win32gui.IsIconic(hwnd))
+                ctypes.windll.user32.ShowWindowAsync(hwnd, win32con.SW_MINIMIZE)
+                ok = settled(lambda: bool(win32gui.IsIconic(hwnd)))
             case "maximize":
-                win32gui.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
-                sleep(0.2)
-                ok = bool(uia.IsZoomed(hwnd))
+                ctypes.windll.user32.ShowWindowAsync(hwnd, win32con.SW_MAXIMIZE)
+                ok = settled(lambda: bool(uia.IsZoomed(hwnd)))
             case "restore":
-                win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+                ctypes.windll.user32.ShowWindowAsync(hwnd, win32con.SW_RESTORE)
                 self.bring_window_to_top(hwnd)
-                sleep(0.2)
-                ok = not win32gui.IsIconic(hwnd) and not uia.IsZoomed(hwnd)
+                ok = settled(lambda: not win32gui.IsIconic(hwnd) and not uia.IsZoomed(hwnd))
             case "close":
                 # WM_CLOSE is the polite request a click on [X] makes: apps may ask to save.
                 win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
@@ -764,10 +773,18 @@ class Desktop:
         check_window_dispatch(target_handle)
         if not win32gui.IsWindow(target_handle):
             raise ValueError("Invalid window handle")
+        from actilo.desktop.elements import window_hung
+
+        # Cross-thread window calls wait for the target's message loop. On a "Not Responding"
+        # application they never return, freezing every later tool call (and, through the
+        # cross-process lease, every other Actilo client). Fail clearly instead.
+        if window_hung(target_handle):
+            raise RuntimeError("TARGET_NOT_RESPONDING: the target window is not responding (Windows reports it as "
+                               "hung). Wait for the application to recover or close it, then observe again.")
 
         try:
             if win32gui.IsIconic(target_handle):
-                win32gui.ShowWindow(target_handle, win32con.SW_RESTORE)
+                ctypes.windll.user32.ShowWindowAsync(target_handle, win32con.SW_RESTORE)
 
             foreground_handle = win32gui.GetForegroundWindow()
 
@@ -794,6 +811,9 @@ class Desktop:
             foreground_thread, _ = win32process.GetWindowThreadProcessId(foreground_handle)
             target_thread, _ = win32process.GetWindowThreadProcessId(target_handle)
             current_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+            if foreground_thread and foreground_thread != target_thread and window_hung(foreground_handle, 200):
+                # Sharing input state with a hung thread can block focus changes; skip attaching.
+                foreground_thread = 0
 
             if not foreground_thread or not target_thread or foreground_thread == target_thread:
                 win32gui.SetForegroundWindow(target_handle)
@@ -828,7 +848,8 @@ class Desktop:
                     0,
                     0,
                     0,
-                    win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW,
+                    # ASYNCWINDOWPOS: post the request instead of waiting on the target's thread.
+                    win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_SHOWWINDOW | 0x4000,
                 )
 
             finally:

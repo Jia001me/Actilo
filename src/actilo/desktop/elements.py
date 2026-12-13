@@ -192,14 +192,16 @@ def get_pattern(raw: Any, pattern_id: int) -> Any | None:
         return None
 
 
-def call_with_timeout(func: Callable[[], Any], timeout: float = 5.0) -> tuple[bool, Any]:
+def call_with_timeout(func: Callable[[], Any], timeout: float = 5.0, process_id: int | None = None) -> tuple[bool, Any]:
     """Run a UIA pattern call on a helper MTA thread.
 
     Some providers only return from Invoke/Toggle/SetValue after the application handled the
     action -- e.g. after a modal dialog it opened is closed again. Running the call on a helper
     thread keeps the desktop thread responsive. A completed call returns ``(True, result)``.
     A timeout raises ACTION_IN_PROGRESS and blocks further desktop actions until the original
-    call finishes and its owner acknowledges it. The helper cannot safely be force-cancelled.
+    call finishes and a client acknowledges it. The helper cannot safely be force-cancelled.
+    When ``process_id`` is known and that application opens a modal dialog, input is released
+    again so the dialog can be handled (see PendingActions).
     """
     import contextvars
     from actilo.engine.sessions import get_runtime
@@ -208,7 +210,7 @@ def call_with_timeout(func: Callable[[], Any], timeout: float = 5.0) -> tuple[bo
     session = runtime.current()
     session.check()
     generation = session.generation
-    action = runtime.pending.begin(session.session_id)
+    action = runtime.pending.begin(session.session_id, process_id)
     context = contextvars.copy_context()
 
     def runner() -> None:
@@ -599,6 +601,66 @@ def root_at(x: int, y: int) -> int:
 
 def foreground_root() -> int:
     return root_of(int(win32gui.GetForegroundWindow() or 0))
+
+
+_probe_user32 = ctypes.WinDLL("user32", use_last_error=True)
+_probe_user32.IsHungAppWindow.argtypes = (wt.HWND,)
+_probe_user32.IsHungAppWindow.restype = wt.BOOL
+_probe_user32.SendMessageTimeoutW.argtypes = (wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM, wt.UINT, wt.UINT,
+                                              ctypes.POINTER(ctypes.c_size_t))
+_probe_user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+
+
+def window_hung(hwnd: int, timeout_ms: int = 500) -> bool:
+    """True if ``hwnd``'s thread is not processing messages (Windows' "Not Responding").
+
+    Cross-thread SetWindowPos/ShowWindow/SendMessage wait for the target thread; on a hung
+    application they block the desktop thread indefinitely. Probe first, with a bounded wait.
+    """
+    if not hwnd:
+        return False
+    try:
+        if _probe_user32.IsHungAppWindow(int(hwnd)):
+            return True
+        result = ctypes.c_size_t()
+        ok = _probe_user32.SendMessageTimeoutW(int(hwnd), 0x0000, 0, 0,  # WM_NULL
+                                               0x0002 | 0x0001,  # SMTO_ABORTIFHUNG | SMTO_BLOCK
+                                               int(timeout_ms), ctypes.byref(result))
+        if ok:
+            return False
+        return ctypes.get_last_error() in (0, 1460)  # 1460 = ERROR_TIMEOUT
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def process_has_modal_dialog(pid: int) -> bool:
+    """Whether ``pid`` shows an enabled top-level window whose owner window is disabled.
+
+    That is how Windows presents a modal dialog (message box, Save As, confirmation). Used to
+    recognise that a timed-out Invoke is waiting for the dialog it opened.
+    """
+    found = False
+
+    def visit(hwnd: int, _: Any) -> bool:
+        nonlocal found
+        try:
+            if not win32gui.IsWindowVisible(hwnd) or not win32gui.IsWindowEnabled(hwnd):
+                return True
+            if win32process.GetWindowThreadProcessId(hwnd)[1] != pid:
+                return True
+            owner = win32gui.GetWindow(hwnd, win32con.GW_OWNER)
+            if (owner and not win32gui.IsWindowEnabled(owner)) or win32gui.GetClassName(hwnd) == "#32770":
+                found = True
+                return False
+        except win32gui.error:
+            pass
+        return True
+
+    try:
+        win32gui.EnumWindows(visit, None)
+    except win32gui.error:
+        pass  # EnumWindows reports an "error" when the callback stops the enumeration early.
+    return found
 
 
 def _parse_handle(text: str) -> int | None:
@@ -1086,8 +1148,11 @@ def prepare_for_pointer(desktop: Any, element: Element) -> tuple[int, int, Eleme
     if not element.enabled:
         raise NotEnabledError(f"{element.label} is disabled; it cannot be clicked right now.")
     root = element.window_handle or root_at(*element.center)
+    if root and win32gui.IsWindow(root) and window_hung(root):
+        raise RuntimeError("TARGET_NOT_RESPONDING: the target window is not responding (Windows reports it as hung). "
+                           "Wait for the application to recover or close it, then observe again.")
     if root and win32gui.IsWindow(root) and win32gui.IsIconic(root):
-        win32gui.ShowWindow(root, win32con.SW_RESTORE)
+        _user32.ShowWindowAsync(root, win32con.SW_RESTORE)  # never waits on the target's thread
         time.sleep(0.25)
         notes.append("restored the minimised window")
         element = refresh(element) or element
@@ -1252,7 +1317,7 @@ def ensure_foreground(desktop: Any, hwnd: int) -> None:
     if ok():
         return
     if win32gui.IsIconic(target):
-        win32gui.ShowWindow(target, win32con.SW_RESTORE)
+        _user32.ShowWindowAsync(target, win32con.SW_RESTORE)  # never waits on the target's thread
     desktop.bring_window_to_top(target)
     deadline = time.monotonic() + 0.8
     while time.monotonic() < deadline:
@@ -1522,7 +1587,7 @@ def _call_pattern(element: Element, pattern_id: int, method: str, *args: Any, ti
     if pattern is None:
         return False
     operation = getattr(pattern, method)
-    call_with_timeout(lambda: operation(*args), timeout=timeout)
+    call_with_timeout(lambda: operation(*args), timeout=timeout, process_id=getattr(element, "pid", None) or None)
     return True
 
 
